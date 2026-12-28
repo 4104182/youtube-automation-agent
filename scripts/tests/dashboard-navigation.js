@@ -26,6 +26,11 @@ async function checkNavigation() {
       await page.goto(base.origin + '/#pipeline');
       await page.locator('#loading.active').waitFor({ state: 'hidden' });
       assert.match(await page.title(), /^Pipeline · /);
+      await page.keyboard.press('Tab');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'skip-navigation');
+      await page.keyboard.press('Enter');
+      assert.equal(await page.evaluate(() => document.activeElement.id), 'workspace');
+      assert.equal(new URL(page.url()).hash, '#pipeline');
       assert.ok(await page.locator('#generate-button').isDisabled());
       for (const id of ['run-readiness-button','paid-image-probe','paid-video-probe']) {
         assert.ok(await page.locator('#' + id).isDisabled(), id);

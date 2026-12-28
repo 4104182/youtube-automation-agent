@@ -1,12 +1,34 @@
-# YouTube Automation Agent — self-hosted AI video production
+# YouTube Automation Agent — scripts, subtitles and local video rendering
 
-**Turn a script into a YouTube video on your own computer.** This open-source YouTube automation studio runs on Node.js. Use AI agents to research topics and draft scripts, plan shots from narration, render an MP4 locally with FFmpeg and schedule approved uploads. Create captioned YouTube Shorts from footage you already have.
+**Plan shots, draft SRT subtitles and render videos on your own computer.** Start with a plain text script or a browser storyboard. The self-hosted Node.js dashboard adds AI-assisted scriptwriting, local FFmpeg rendering, captioned YouTube Shorts and scheduling for approved uploads. Connected features require setup and may cost money.
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Storyboard_Editor-d64b12?style=for-the-badge)](https://youtube-automation-agent-lime.vercel.app/#demo)
 
 **[Download ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
 
 [![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml)
+
+[Browse beginner-friendly issues](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
+
+## Try a script without installing packages
+
+Download and extract the ZIP. With Node.js installed, open the extracted project folder in a terminal and run
+
+```sh
+node scripts/subtitle-drafts.js examples/train.txt
+```
+
+The [sample script](examples/train.txt) produces three subtitle cues over six seconds. The first cue keeps the name together.
+
+```srt
+1
+00:00:00,000 --> 00:00:02,400
+Dr. Shah waited at the station.
+```
+
+To try your own UTF-8 script, run `node scripts/subtitle-drafts.js "my script.txt" 135`. The optional number sets words per minute (40–400, default 150). Redirect stdout to a **new** file with `> draft.srt` in a UTF-8 shell. Use a different path from the input. Timing is estimated from words separated by spaces. Review pacing, line breaks and synchronization against your audio. The tool works offline on files up to 128 KiB.
+
+## Explore the dashboard
 
 [![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/overview.png)](assets/screenshots/overview.png)
 

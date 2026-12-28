@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Draft SRT subtitles from UTF-8 text offline. The planner recognizes Urdu and Hindi sentence endings and keeps common English titles with names.
+- Keyboard users can skip dashboard navigation without changing the active view.
+
 - The dashboard now requires Node.js 22.9 or newer. Use Node.js 24 and run `npm ci` again before upgrading the dashboard. Back up your studio data first.
 - Updated SQLite, Sharp, Playwright and scheduling dependencies. If the optional bundled FFmpeg executable is absent, the studio tries the system installation.
 - Scheduler health now reflects active timers. Repeated initialization reuses existing timers and scheduled jobs skip overlapping runs.

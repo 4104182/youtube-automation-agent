@@ -45,7 +45,12 @@ function trimRange(text,start,end) {
 function visualUnits(text) {
   const boundaries=new Set([0,text.length]);
   // Sentence endings, paragraph changes and clause changes remain reviewable editorial boundaries.
-  for(const match of text.matchAll(/[.!?;]+(?:["'’”)]*)(?=\s|$)|\n+/gu))boundaries.add(match.index+match[0].length);
+  for(const match of text.matchAll(/[.!?;؟۔؛।॥]+(?:["'’”)]*)(?=\s|$)|\n+/gu)) {
+    // Keep a title with the following name, but still respect paragraph breaks.
+    if(match[0]==='.' && /\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr)$/iu.test(text.slice(Math.max(0,match.index-6),match.index))
+      && /^[ \t]+\p{L}/u.test(text.slice(match.index+1))) continue;
+    boundaries.add(match.index+match[0].length);
+  }
   const action=/\b(?:then|next|afterwards|finally|meanwhile|but|and\s+then|before|after|while|and)\s+(?:(?:Aru|he|she|they|the\s+(?:maker|character|tool|stone|joint|handle|bark))\s+)?(?:looks?|turns?|lifts?|reaches?|touches?|pulls?|pushes?|holds?|places?|moves?|inspects?|notices?|sees?|checks?|drops?|slips?|breaks?|reacts?|smiles?|frowns?|tests?|presses?|reveals?|opens?|closes?|falls?|changes?|tightens?|releases?|points?|examines?|compares?|realizes?|steps?|walks?|runs?|catches|catch|glances?|raises?|lowers?|shifts?|separates?|connects?|binds?|adds?|applies|apply)\b/giu;
   for(const match of text.matchAll(action))if(match.index>0)boundaries.add(match.index);
   const ordered=[...boundaries].sort((a,b)=>a-b),units=[];
@@ -73,7 +78,7 @@ function shotDirection(scene,text,index) {
   const lighting=flow.lighting||'Preserve the approved scene lighting, palette and shadow direction';
   const propsContinuity=flow.propsContinuity||scene.propsContinuity||'Keep named props, orientation, hand dominance and screen direction consistent';
   const prompt=[
-    'Create ONE original Mind Decode US illustrated image, 16:9 clean full-frame composition.',
+    'Create one original illustrated image with a clean 16:9 composition.',
     `Parent story scene: ${scene.label||scene.title||scene.id}. Depict one coherent visual moment: ${action}.`,
     `Camera: ${cameraFraming}. Setting: ${setting}. Lighting: ${lighting}. Props and continuity: ${propsContinuity}.`,
     flow.visualIdentity?`Original Visual Bible direction: ${flow.visualIdentity}.`:'Original expressive stickman storytelling with readable hands, face and silhouette; rich relevant environments, no unnecessary realism.',

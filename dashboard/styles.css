@@ -97,6 +97,18 @@ body::before {
 button, input, select, textarea { font: inherit; }
 button { color: inherit; }
 
+#skip-navigation {
+  position: fixed;
+  z-index: 10000;
+  top: .5rem;
+  left: .5rem;
+  transform: translateY(-200%);
+  background: white;
+  color: #101625;
+  padding: .75rem 1rem;
+  border-radius: .5rem;
+}
+#skip-navigation:focus { transform: none; }
 :focus-visible {
   outline: none;
   box-shadow: var(--ring);

@@ -12,6 +12,9 @@
   const $$ = s => Array.from(document.querySelectorAll(s));
   const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
+  // The hash identifies the active view. Move focus without changing that route.
+  $('#skip-navigation')?.addEventListener('click', () => $('#workspace').focus());
+
   const MINI_LABELS = {
     overview: 'Home', references: 'Research', visuals: 'Visuals', operator: 'Operator', pipeline: 'Pipeline',
     calendar: 'Calendar', analytics: 'Stats', engagement: 'Engage', readiness: 'Checks', settings: 'Setup'

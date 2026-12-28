@@ -4,6 +4,10 @@ Start with the [offline shot planner](examples/README.md) or the [dashboard setu
 
 ## First contributions
 
+[Find an open starter task](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Comment with a short proposed approach before starting to avoid duplicate work. A useful change fixes a specific user problem and includes a way to verify it.
+
+For a dependency-free first check, run `node scripts/tests/subtitle-drafts.js`. If your language needs a different sentence boundary, include a short original input, the expected cues and a case where the same punctuation should stay inside a cue.
+
 For a small offline change, run `node scripts/import-storyboard.js examples/storyboard.json`. Try a sentence with an abbreviation or a question in your own language. Compare the narration with `plan.shots`. If words disappear or the cut changes the meaning, include the smallest original example in a [planner test](scripts/tests/narration-shot-planner.js) and explain the expected cut. Avoid submitting private scripts or unrelated formatting changes.
 
 Other ways to help

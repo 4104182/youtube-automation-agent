@@ -1,0 +1,23 @@
+const assert = require('node:assert/strict');
+const { draft, timestamp } = require('../subtitle-drafts');
+
+function testDrafts() {
+  for (const lines of [
+    ['Dr. Shah arrived.', 'The ticket cost $3.50.'],
+    ['کیا ہوا؟', 'علی گھر گیا۔', 'بارش آئی۔'],
+    ['क्या हुआ?', 'बारिश आई।', 'वह चला गया।'],
+    ['Dr.', 'New paragraph.']
+  ]) {
+    const output = draft(lines.join(lines[0] === 'Dr.' ? '\r\n\r\n' : ' '));
+    assert.deepEqual(output.trim().split('\n\n').map(cue => cue.split('\n')[2]), lines);
+  }
+  assert.equal(draft('Go now. Stop!', 120), '1\n00:00:00,000 --> 00:00:01,000\nGo now.\n\n2\n00:00:01,000 --> 00:00:01,500\nStop!\n');
+  assert.equal(timestamp(3599.9999), '01:00:00,000');
+  assert.throws(() => draft(' '));
+  for (const pace of [0, Infinity, NaN, 401]) assert.throws(() => draft('Hello', pace));
+}
+if (require.main === module) {
+  testDrafts();
+  console.log('Subtitle draft checks passed.');
+}
+module.exports = testDrafts;

@@ -37,6 +37,7 @@ class SystemTest {
       { name: 'Scene Repair Studio', test: () => this.testSceneRepairStudio() },
       { name: 'Scheduled task lifecycle', test: () => require('./scripts/tests/scheduler-lifecycle')() },
       { name: 'Growth report attribution', test: () => require('./scripts/tests/growth-report')() },
+      { name: 'Offline subtitle drafts', test: () => require('./scripts/tests/subtitle-drafts')() },
       { name: 'Live demo storyboard import', test: () => require('./scripts/tests/storyboard-import')() },
       { name: 'Narration Driven Shot Planner', test: () => require('./scripts/tests/narration-shot-planner').narrationShotPlannerTests() },
       { name: 'Manual Production Default', test: () => require('./scripts/tests/manual-production-default').manualProductionDefaultTests() },
