@@ -55,6 +55,7 @@ class SystemTest {
       { name: 'FlowPilot Non Spending Readiness', test: () => require('./scripts/tests/flowpilot-readiness').flowpilotReadinessTests() },
       { name: 'Narration Reliability and Recovery', test: () => this.testNarrationReliability() },
       { name: 'Shorts Repurposing Studio', test: () => this.testShortsRepurposingStudio() },
+      { name: 'Research and Upload Approval Boundaries', test: () => require('./scripts/tests/review-boundaries')() },
       { name: 'Research and Provenance Desk', test: () => this.testProvenanceDesk() },
       { name: 'DarkzSEO Discoverability Preflight', test: () => this.testDiscoverabilityPreflight() },
       { name: 'Open Issue Regressions', test: () => this.testOpenIssueRegressions() },
@@ -1751,7 +1752,13 @@ class SystemTest {
       let uploadRequest;
       const publishing = new PublishingSchedulingAgent(db, {});
       publishing.youtube = {
-        videos: { insert: async request => { uploadRequest = request; return { data: { id: 'provenance-video' } }; } }
+        videos: { insert: async request => {
+          uploadRequest = request;
+          // Finish reading the local stream before the fixture directory is removed.
+          const body = await require('node:stream/consumers').text(request.media.body);
+          if (body !== 'test-video') throw new Error('Unexpected fixture upload body');
+          return { data: { id: 'provenance-video' } };
+        } }
       };
       await publishing.uploadToYouTube({
         publishTime: new Date(Date.now() + 86400000).toISOString(),

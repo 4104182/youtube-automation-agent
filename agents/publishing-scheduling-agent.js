@@ -207,7 +207,9 @@ class PublishingSchedulingAgent {
     // Prepare video metadata
     const requestedPrivacy = metadata.privacyStatus || process.env.DEFAULT_PRIVACY_STATUS || 'private';
     const scheduledFor = new Date(scheduleEntry.publishTime);
-    const futureSchedule = !options.publishNow && Number.isFinite(scheduledFor.getTime()) && scheduledFor.getTime() > Date.now() + 60000;
+    // publishAt makes a private upload public later. Never apply it to private or unlisted content.
+    const futureSchedule = requestedPrivacy === 'public' && !options.publishNow &&
+      Number.isFinite(scheduledFor.getTime()) && scheduledFor.getTime() > Date.now();
     const videoMetadata = {
       snippet: {
         title: safeMetadata.title,

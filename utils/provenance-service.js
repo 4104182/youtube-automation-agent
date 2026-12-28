@@ -17,6 +17,9 @@ class ProvenanceService {
     const sources = this.normalizeSources(production.strategy?.researchSources || []);
     const sourceIdByUrl = new Map(sources.map(source => [source.url, source.id]));
     const claims = this.normalizeClaims(production.script?.claims || [], sources, sourceIdByUrl);
+    // Generated research is a draft. Only a separate review can grant approval.
+    for (const source of sources) if (source.status === 'verified') source.status = 'pending';
+    for (const claim of claims) if (['supported', 'waived'].includes(claim.status)) claim.status = 'pending';
     const provenance = this.build({ sources, claims, containsSyntheticMedia: production.containsSyntheticMedia === true });
     await this.db.saveContentProvenance(productionId, provenance);
     return this.db.getContentProvenance(productionId);
@@ -36,7 +39,7 @@ class ProvenanceService {
   build(input = {}) {
     const sources = this.normalizeSources(input.sources || []);
     const sourceIds = new Set(sources.map(source => source.id));
-    const claims = this.normalizeClaims(input.claims || [], sources);
+    const claims = this.normalizeClaims(input.claims || [], sources, new Map(sources.map(source => [source.url, source.id])));
 
     for (const claim of claims) {
       claim.sourceIds = claim.sourceIds.filter(id => sourceIds.has(id));
@@ -76,13 +79,18 @@ class ProvenanceService {
   normalizeSources(items = []) {
     if (!Array.isArray(items)) throw this.invalid('Sources must be an array');
     const seenUrls = new Set();
-    return items.slice(0, 50).map((item, index) => {
+    if (items.length > 50) throw this.invalid('Review accepts at most 50 sources');
+    const seenIds = new Set();
+    return items.map((item, index) => {
       const url = this.validUrl(item?.url);
       if (!url) throw this.invalid(`Source ${index + 1} requires a valid http or https URL`);
       if (seenUrls.has(url)) throw this.invalid(`Duplicate source URL: ${url}`);
       seenUrls.add(url);
+      const id = this.id(item?.id, 'source');
+      if (seenIds.has(id)) throw this.invalid('Duplicate source ID');
+      seenIds.add(id);
       return {
-        id: this.id(item?.id, 'source'),
+        id,
         url,
         title: this.text(item?.title, 300) || url,
         publisher: this.text(item?.publisher, 200),
@@ -98,7 +106,9 @@ class ProvenanceService {
   normalizeClaims(items = [], sources = [], sourceIdByUrl = new Map()) {
     if (!Array.isArray(items)) throw this.invalid('Claims must be an array');
     const validSourceIds = new Set(sources.map(source => source.id));
-    return items.slice(0, 100).map((item, index) => {
+    if (items.length > 100) throw this.invalid('Review accepts at most 100 claims');
+    const seenIds = new Set();
+    return items.map((item, index) => {
       const text = this.text(item?.text || item?.claim, 1000);
       if (!text) throw this.invalid(`Claim ${index + 1} requires text`);
       const mappedUrls = Array.isArray(item?.sourceUrls)
@@ -108,8 +118,11 @@ class ProvenanceService {
         ...(Array.isArray(item?.sourceIds) ? item.sourceIds : []),
         ...mappedUrls
       ].map(value => String(value)).filter(id => validSourceIds.has(id)))];
+      const id = this.id(item?.id, 'claim');
+      if (seenIds.has(id)) throw this.invalid('Duplicate claim ID');
+      seenIds.add(id);
       return {
-        id: this.id(item?.id, 'claim'),
+        id,
         text,
         riskLevel: CLAIM_RISKS.has(item?.riskLevel) ? item.riskLevel : 'standard',
         sourceIds,
