@@ -90,7 +90,7 @@ function renderManualQualityReview(canReview,hasImage){
 }
 function renderManualIdentityPreview(master){
   const url=manualAssetURL(master?.frontUrl);
-  return master&&url?`<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHTML(url)}" alt="Actual approved ${escapeHTML(master.name||master.id)} front identity"><span>Inspect / save this exact approved front original</span></a><small>${escapeHTML(master.id)} · r${escapeHTML(master.revision)} · SHA-256 ${escapeHTML(master.frontSha256||'')}</small>`:'<p>Select an approved front to inspect the actual identity image before saving the policy.</p>';
+  return master&&url?`<a href="${escapeHTML(url)}" target="_blank" rel="noopener noreferrer"><img data-identity-preview src="${escapeHTML(url)}" alt="Actual approved ${escapeHTML(master.name||master.id)} front identity"><span>Inspect / save this exact approved front original</span></a><small>${escapeHTML(master.id)} · r${escapeHTML(master.revision)} · SHA-256 ${escapeHTML(master.frontSha256||'')}</small>`:'<p>Select an approved front to inspect the actual identity image before saving the policy.</p>';
 }
 function renderManualOutputReview(detail,canReview){
   const output=detail.output;if(!output)return '';

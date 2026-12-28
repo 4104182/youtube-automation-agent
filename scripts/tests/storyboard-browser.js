@@ -1,9 +1,43 @@
-/* global navigator, Blob */
+/* global navigator, Blob, renderManualIdentityPreview */
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { draft } = require('../subtitle-drafts');
 const sample = require('../../examples/storyboard.json');
+
+async function verifyImages(page) {
+  const path = '/api/visual-production/masters/fixture/assets/front';
+  const png = await require('sharp')({
+    create: { width: 80, height: 60, channels: 3, background: '#00aaff' }
+  }).png().toBuffer();
+  await page.route('**' + path + '?*', route => route.fulfill({
+    contentType: 'image/png',
+    body: route.request().url().endsWith('valid') ? png : Buffer.from('broken')
+  }));
+  for (const state of ['valid', 'corrupt']) {
+    const url = path + '?' + state;
+    await page.evaluate(frontUrl => {
+      const box = document.createElement('div');
+      box.id = 'identity-fixture';
+      box.innerHTML = renderManualIdentityPreview({ id: 'fixture', revision: 1, frontUrl });
+      document.body.append(box);
+    }, url);
+    const box = page.locator('#identity-fixture');
+    assert.equal(await box.locator('a').getAttribute('href'), url);
+    if (state === 'valid') {
+      const image = box.locator('img');
+      await image.waitFor();
+      assert.deepEqual(await image.evaluate(async img => {
+        await img.decode();
+        return [img.naturalWidth, img.naturalHeight];
+      }), [80, 60]);
+    } else {
+      await box.getByRole('alert').waitFor();
+      assert.equal(await box.locator('img').count(), 0);
+    }
+    await box.evaluate(element => element.remove());
+  }
+}
 
 async function verify() {
   const base = new URL(process.env.STUDIO_ACCEPTANCE_URL || 'http://127.0.0.1:3456');
@@ -27,6 +61,8 @@ async function verify() {
         configurable: true, value: { writeText: value => window.captureCopy(value) }
       }));
       await page.goto(base.origin + '/#overview');
+      await verifyImages(page);
+      console.log(width + 'px: PNG decoding and corrupt image warning passed');
       await page.getByText('Import storyboard JSON', { exact: true }).click();
       const copy = page.locator('#copy-narration');
       assert.ok(await copy.isHidden());

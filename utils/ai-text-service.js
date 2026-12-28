@@ -178,6 +178,10 @@ class AITextService {
       if (!this._hasText(text)) {
         throw new Error(this._geminiEmptyResponseMessage(response));
       }
+      const reason = this._geminiFinishReason(response);
+      if ((reason && reason !== 'STOP') || response.promptFeedback?.blockReason) {
+        throw new Error('Gemini response was incomplete or refused');
+      }
       return text;
     }
 
@@ -261,13 +265,11 @@ class AITextService {
   }
 
   _extractContent(response) {
-    const content =
-      response &&
-      response.choices &&
-      response.choices[0] &&
-      response.choices[0].message
-        ? response.choices[0].message.content
-        : null;
+    const choice = response?.choices?.[0];
+    if (choice?.message?.refusal || ['length', 'content_filter'].includes(choice?.finish_reason)) {
+      throw new Error(this.providerName + ' response was incomplete or refused');
+    }
+    const content = choice?.message?.content;
 
     if (typeof content !== 'string' || !content.trim()) {
       // A null/empty body used to surface as cryptic "Unexpected end of JSON input"

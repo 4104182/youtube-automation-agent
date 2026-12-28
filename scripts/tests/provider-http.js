@@ -11,6 +11,15 @@ module.exports = async function providerHTTPTests() {
     for await (const chunk of req) text += chunk;
     const body = JSON.parse(text);
     requests.push(body);
+    const outcome = body.messages[0].content;
+    if (['length', 'content_filter', 'refusal'].includes(outcome)) {
+      res.setHeader('Content-Type', 'application/json');
+      res.end(JSON.stringify({ choices: [{
+        finish_reason: outcome === 'refusal' ? 'stop' : outcome,
+        message: { content: 'partial draft', refusal: outcome === 'refusal' ? 'declined' : null }
+      }] }));
+      return;
+    }
     const message = body.messages[0].content === 'invalid'
       ? 'max_completion_tokens must be positive'
       : 'temperature' in body ? 'Unsupported value: temperature'
@@ -29,6 +38,14 @@ module.exports = async function providerHTTPTests() {
     ]);
     await assert.rejects(service.generateText('invalid'), /must be positive/);
     assert.equal(requests.length, 4);
+    for (const reason of ['length', 'content_filter', 'refusal']) {
+      await assert.rejects(service.generateText(reason), /incomplete or refused/);
+    }
+    assert.equal(requests.length, 7, 'Do not retry refused or truncated drafts');
+    service.gemini = { models: { generateContent: async () => ({
+      text: 'partial draft', candidates: [{ finishReason: 'MAX_TOKENS' }]
+    }) } };
+    await assert.rejects(service.generateText('sample'), /incomplete or refused/);
   } finally {
     server.close();
   }

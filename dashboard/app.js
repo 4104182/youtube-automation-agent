@@ -978,6 +978,17 @@ function renderSceneEditor(item, canReview = true) {
     <details class="manual-flowpilot-audit" data-manual-flowpilot-audit="${escapeHTML(item.id)}"><summary>FlowPilot historical jobs and optional adapter · not required for production</summary><p>Unresolved attempts remain preserved for audit. Opening this section reads status only; no generation, retry or pairing is started.</p><div data-manual-flowpilot-body></div></details>`;
 }
 
+// Image errors do not bubble. Keep the original link available for inspection.
+document.addEventListener('error', event => {
+  const image = event.target;
+  if (!image.matches?.('img[data-identity-preview]')) return;
+  const warning = document.createElement('strong');
+  warning.className = 'danger-text';
+  warning.setAttribute('role', 'alert');
+  warning.textContent = 'Identity preview unavailable. Open the original before reviewing this character.';
+  image.replaceWith(warning);
+}, true);
+
 document.addEventListener('toggle',async event=>{
   const node=event.target;
   if(!node.open||!node.matches('[data-manual-legacy-editor],[data-manual-flowpilot-audit]'))return;
