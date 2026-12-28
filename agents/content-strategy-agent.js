@@ -16,6 +16,10 @@ const PSYCHOLOGY_CONCEPTS = [
   'human adaptations', 'scientific discoveries', 'paleolithic sewing', 'eyed needles', 'high altitude adaptation', 'epas1'
 ];
 
+function topicKey(topic) {
+  return String(topic ?? '').normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase();
+}
+
 class ContentStrategyAgent {
   constructor(db, credentials) {
     this.db = db;
@@ -321,7 +325,7 @@ class ContentStrategyAgent {
       "SELECT topic, created_at FROM content_strategies WHERE created_at >= datetime('now', '-90 days') ORDER BY created_at DESC LIMIT 50"
     );
     const approvedLearnings = this.db.listLearningRecommendations
-      ? (await this.db.listLearningRecommendations({ status: 'approved', limit: 10, excludeCategory: 'creative_observation' })).filter(item => item.category !== 'creative_observation' && (!profile?.editorialMetadata?.strategyVersion || item.evidence?.editorialStrategyVersion === profile.editorialMetadata.strategyVersion))
+      ? (await this.db.listLearningRecommendations({ status: 'approved', limit: 10, excludeCategory: 'creative_observation' })).filter(item => item.status === 'approved' && item.category !== 'creative_observation' && (!profile?.editorialMetadata?.strategyVersion || item.evidence?.editorialStrategyVersion === profile.editorialMetadata.strategyVersion))
       : [];
     const signals = this.trendingTopics.slice(0, 15).map(item => ({
       topic: item.topic,
@@ -361,7 +365,7 @@ class ContentStrategyAgent {
     let plan = await this.generateAutonomousPlanWithAI(channelStrategy, research, targetCount);
     plan = this.normalizeAutonomousPlan(plan, channelStrategy, targetCount, research);
     if (plan.length < targetCount) {
-      const fallback = this.buildFallbackAutonomousPlan(channelStrategy, research, targetCount);
+      const fallback = this.buildFallbackAutonomousPlan(channelStrategy, research, targetCount, plan);
       plan = this.normalizeAutonomousPlan([...plan, ...fallback], channelStrategy, targetCount, research);
     }
 
@@ -405,20 +409,34 @@ Do not invent trend data, statistics, sources, URLs, or factual claims. Use only
     }
   }
 
-  buildFallbackAutonomousPlan(channelStrategy, research, targetCount) {
-    const recent = new Set(research.recentTopics.map(topic => String(topic).toLowerCase()));
+  buildFallbackAutonomousPlan(channelStrategy, research, targetCount, alreadyPlanned = []) {
+    const recent = new Set([...research.recentTopics, ...alreadyPlanned.map(item => item.topic)].map(topicKey));
+    const requests = new Map();
+    for (const learning of research.approvedLearnings) {
+      if (learning.category !== 'audience_demand' || learning.proposedChange?.target !== 'future_topics') continue;
+      const topic = String(learning.proposedChange.topic || '').trim().slice(0, 200);
+      if (topic && !requests.has(topic)) requests.set(topic, learning.proposedChange.angle);
+    }
     const readableSignals = research.signals
       .map(signal => signal.topic)
       .filter(topic => topic.includes(' ') && topic.length >= 8 && !recent.has(topic.toLowerCase()));
     const pillars = channelStrategy.contentPillars || [];
     const pillarTopics = pillars.map(pillar => `${pillar}: a practical guide for ${channelStrategy.audience}`);
-    const candidates = [...readableSignals, ...pillarTopics, ...this.getEvergreenFallbackTopics()];
+    const candidates = [...requests.keys(), ...readableSignals, ...pillarTopics, ...this.getEvergreenFallbackTopics()]
+      .filter(topic => {
+        const key = topicKey(topic);
+        if (!key || recent.has(key)) return false;
+        recent.add(key);
+        return true;
+      });
 
     return candidates.slice(0, targetCount).map((topic, index) => ({
       topic,
       pillar: pillars.find(pillar => topic.toLowerCase().includes(String(pillar).toLowerCase())) || pillars[index % Math.max(1, pillars.length)] || '',
-      angle: `${topic} through the lens of ${channelStrategy.value_proposition || channelStrategy.objective}`,
-      rationale: readableSignals.includes(topic)
+      angle: requests.get(topic) ? String(requests.get(topic)).slice(0, 500) : `${topic} through the lens of ${channelStrategy.value_proposition || channelStrategy.objective}`,
+      rationale: requests.has(topic)
+        ? 'Answers an approved audience request. Verify factual statements separately.'
+        : readableSignals.includes(topic)
         ? 'Matches a current YouTube or configured competitor signal and fits the channel strategy.'
         : research.approvedLearnings.length
           ? `Builds an evergreen topic from the channel strategy while applying approved learning: ${research.approvedLearnings[0].title}.`
@@ -434,8 +452,9 @@ Do not invent trend data, statistics, sources, URLs, or factual claims. Use only
     const lengths = new Set(['short', 'medium', 'long']);
     const allowedSourceUrls = new Set((research.sourceCatalog || []).map(source => source.url));
     const pillars = channelStrategy.contentPillars || [];
-    const seen = new Set();
-    return plan
+    const seen = new Set((research.recentTopics || []).map(topicKey));
+    return (Array.isArray(plan) ? plan : [])
+      .filter(item => typeof item?.topic === 'string')
       .map(item => ({
         topic: String(item.topic || '').trim().slice(0, 200),
         pillar: pillars.find(pillar => String(pillar).toLowerCase() === String(item.pillar || '').trim().toLowerCase()) || '',
@@ -452,7 +471,7 @@ Do not invent trend data, statistics, sources, URLs, or factual claims. Use only
           .filter(url => allowedSourceUrls.has(url)))]
       }))
       .filter(item => {
-        const key = item.topic.toLowerCase();
+        const key = topicKey(item.topic);
         if (!item.topic || seen.has(key)) return false;
         seen.add(key);
         return true;

@@ -11,10 +11,11 @@ STUDIO_SETUP_MODE=true PORT=3879 npm start
 ```
 
 ```bash
+PORT=3879 npm run doctor -- --health
 STUDIO_ACCEPTANCE_URL=http://127.0.0.1:3879 node scripts/tests/dashboard-navigation.js
 ```
 
-The navigation test requires Setup Mode. It restricts requests to local GETs, checks disabled generation controls and exercises mobile and desktop navigation. Stop the server after testing.
+These examples use a POSIX shell. The optional health probe contacts only the local loopback port, rejects redirects and times out after four seconds. It accepts Setup Mode as a working offline state. The navigation test requires Setup Mode. It restricts requests to local GETs, checks disabled generation controls and exercises mobile and desktop navigation. Stop the server after testing.
 
 ## Multiple channels
 

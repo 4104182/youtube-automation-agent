@@ -231,10 +231,13 @@ class AnalyticsOptimizationAgent {
       filters: `video==${videoId}`
     });
     
+    const rows = response.data.rows || [];
+    const impressions = rows.reduce((sum, row) => sum + Number(row[2] || 0), 0);
+    const weightedCTR = rows.reduce((sum, row) => sum + Number(row[2] || 0) * Number(row[3] || 0), 0);
     return {
-      totalViews: response.data.rows?.reduce((sum, row) => sum + row[1], 0) || 0,
-      totalImpressions: response.data.rows?.reduce((sum, row) => sum + row[2], 0) || 0,
-      averageCTR: this.calculateAverage(response.data.rows?.map(row => row[3]) || []),
+      totalViews: rows.reduce((sum, row) => sum + Number(row[1] || 0), 0),
+      totalImpressions: impressions,
+      averageCTR: impressions > 0 ? weightedCTR / impressions : 0,
       dailyData: response.data.rows || []
     };
   }
@@ -401,9 +404,9 @@ class AnalyticsOptimizationAgent {
         filters: `video==${videoId}`
       });
       
-      const data = response.data.rows?.[0] || [0, 0];
-      
-      const ctr = data[1] || 0;
+      const data = response.data.rows?.[0];
+      if (!Number.isFinite(data?.[0]) || !Number.isFinite(data?.[1])) throw Error('Missing thumbnail evidence');
+      const ctr = data[1];
       
       return {
         impressions: data[0] || 0,
@@ -415,6 +418,7 @@ class AnalyticsOptimizationAgent {
       return {
         impressions: 0,
         clickThroughRate: 0,
+        available: false,
         ctrQuality: 'unknown',
         recommendations: ['Unable to analyze thumbnail performance']
       };
@@ -488,14 +492,16 @@ class AnalyticsOptimizationAgent {
     }
     
     // Thumbnail insights
-    if (thumbnailMetrics.clickThroughRate > 8) {
+    const measuredCTR = thumbnailMetrics?.available !== false && thumbnailMetrics?.impressions > 0 &&
+      Number.isFinite(thumbnailMetrics.clickThroughRate);
+    if (measuredCTR && thumbnailMetrics.clickThroughRate > 8) {
       insights.push({
         type: 'success',
         category: 'thumbnail',
         message: 'Thumbnail is highly effective at driving clicks',
         impact: 'high'
       });
-    } else if (thumbnailMetrics.clickThroughRate < 3) {
+    } else if (measuredCTR && thumbnailMetrics.clickThroughRate < 3) {
       insights.push({
         type: 'warning',
         category: 'thumbnail',

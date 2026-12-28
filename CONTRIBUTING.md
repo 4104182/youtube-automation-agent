@@ -2,6 +2,14 @@
 
 Start with the [offline shot planner](examples/README.md) or the [dashboard setup](README.md#getting-started). If you find a problem, [check existing issues](https://github.com/bilalsatti12/youtube/issues) and include a minimal example. Use [private reporting](SECURITY.md) for security concerns.
 
+## First contributions
+
+- Reproduce the [offline render](examples/README.md#render-a-local-mp4) on a different operating system and report the exact duration and FFmpeg version if they differ.
+- Add a short, original multilingual narration fixture to [the planner tests](scripts/tests/narration-shot-planner.js). State which words and punctuation must survive the split.
+- Test a thumbnail at small sizes using a synthetic image in [the quality checks](scripts/tests/quality-privacy.js). Include both a clear and a challenging example.
+
+Use the [issue form](https://github.com/bilalsatti12/youtube/issues/new/choose) for unexpected results. These tasks require no channel access, model credits or uploads.
+
 ## Ground rules
 
 1. **One concern per PR.** Explain the user-visible change and link the issue where possible. If your change has independent parts, stack them as separate PRs.

@@ -41,6 +41,21 @@ async function doctor() {
       await browser.close();
     }
   }, 'Run npm ci and npx playwright install chromium. Check the browser libraries on Linux.');
+  if (process.argv.includes('--health')) {
+    await check('Local dashboard', async () => {
+      const port = Number(process.env.PORT || 3456);
+      if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error();
+      const response = await fetch('http://127.0.0.1:' + port + '/health', {
+        signal: AbortSignal.timeout(4000), redirect: 'error'
+      });
+      if (!response.ok) throw Error();
+      const health = await response.json();
+      const expected = health.setupRequired ? 'setup_required' : 'healthy';
+      if (typeof health.setupRequired !== 'boolean' || health.status !== expected ||
+        (!health.setupRequired && !health.initialized)) throw Error();
+      return expected;
+    }, 'Check the running server and PORT. Setup Mode is a valid offline state.');
+  }
   console.log('Optional Windows speech, live providers and YouTube access are not checked.');
 }
 doctor().catch(error => { console.error(error.message); process.exitCode = 1; });

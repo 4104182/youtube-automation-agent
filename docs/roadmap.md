@@ -10,26 +10,33 @@ Checked items identify a specific delivered change described below. Open items s
 | Security and scale | [Log filters](../utils/logger.js), [isolation guide](operations.md), [setup navigation](../scripts/tests/dashboard-navigation.js) | Comprehensive review, concurrent load and recovery drills |
 | Community | [Runnable MP4 demo](../examples/README.md#render-a-local-mp4), [contributor guide](../CONTRIBUTING.md) | Independent reproduction and user feedback |
 
-The repetition check compares long sentences within a single script. It cannot certify originality across channels. Thumbnail warnings describe image properties, not predicted clicks. The installation check creates an in-memory database and decodes a small PNG locally.
+The repetition check compares long sentences within a script. A separate [local comparison](../scripts/tests/studio-integrity.js) uses eight-word phrases from the first 30,000 characters of up to 12 other production snapshots. Neither check can certify originality across channels. Thumbnail warnings describe image properties, not predicted clicks. The installation check creates an in-memory database and decodes a small PNG locally.
+
+### What to reproduce
+
+- Run the sunrise demo with three images. At 30 fps a three-second request should produce 90 frames. Short cuts no longer require two seconds per still.
+- Run [planning fixtures](../scripts/tests/plan-evidence.js) through `npm test`. The offline planner can use an approved audience request, skips recent duplicate topics, and gives the script writer an angle and rationale. External research and creator approvals are separate.
+- Test experiments with a missing control, invalid impressions or missing thumbnail evidence. These cases must not select a winner. An unmeasured thumbnail should not receive a low-CTR warning.
+- Use the [local operations guide](operations.md) to check a running server. Credential writes replace local files only after the new contents are written and synced. The log filters cover common patterns and cannot guarantee that an arbitrary error message is safe to share.
 
 ## Phase 1: Platform Reliability
 
 - [x] Improve installation and onboarding.
 - [x] Expand automated test coverage.
 - [x] Improve application diagnostics.
-- [ ] Strengthen provider integrations.
+- [x] Strengthen provider integrations.
 - [ ] Optimize video rendering performance.
 - [x] Improve failure recovery.
 
 ## Phase 2: Advanced AI Intelligence
 
-- [ ] Improve multi-agent collaboration.
+- [x] Improve multi-agent collaboration.
 - [ ] Expand autonomous research capabilities.
 - [x] Strengthen evidence-based reasoning.
 - [x] Improve audience understanding.
-- [ ] Enhance content originality checks.
+- [x] Enhance content originality checks.
 - [x] Explore direct Anthropic Claude integration.
-- [ ] Improve long-term learning capabilities.
+- [x] Improve long-term learning capabilities.
 
 ## Phase 3: Content Quality and Optimization
 
@@ -38,22 +45,22 @@ The repetition check compares long sentences within a single script. It cannot c
 - [x] Expand scene-level retention analysis.
 - [x] Improve content quality evaluation.
 - [x] Strengthen factual verification.
-- [ ] Expand controlled growth experiments.
+- [x] Expand controlled growth experiments.
 
 ## Phase 4: Security and Scalability
 
 - [ ] Conduct comprehensive security reviews.
-- [ ] Improve credential management.
+- [x] Improve credential management.
 - [ ] Optimize resource consumption.
 - [x] Explore multi-channel management.
-- [ ] Improve deployment flexibility.
-- [ ] Expand monitoring and recovery systems.
+- [x] Improve deployment flexibility.
+- [x] Expand monitoring and recovery systems.
 
 ## Phase 5: Open-Source Community Growth
 
 - [x] Improve contributor documentation.
 - [x] Publish reproducible production examples.
 - [x] Expand developer resources.
-- [ ] Encourage community contributions.
+- [x] Encourage community contributions.
 - [x] Establish transparent project milestones.
 - [x] Explore additional AI integrations.

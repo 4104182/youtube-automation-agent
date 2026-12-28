@@ -78,7 +78,7 @@ class ChannelLearningEngine {
     return {
       views: totalViews,
       impressions,
-      ctr: this.number(report.thumbnailMetrics?.clickThroughRate ?? views.averageCTR),
+      ctr: this.number(report.thumbnailMetrics?.available === false ? views.averageCTR : report.thumbnailMetrics?.clickThroughRate ?? views.averageCTR),
       retention: this.number(watchTime.averageViewPercentage),
       averageViewDuration: this.number(watchTime.averageViewDuration),
       watchMinutes,

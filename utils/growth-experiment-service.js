@@ -317,7 +317,10 @@ class GrowthExperimentService {
       return { ...arm, result: { ...arm.result, trafficSourceShiftPoints: trafficShift } };
     });
     await Promise.all(arms.map(arm => this.db.updateExperimentArm(arm.id, { result: arm.result })));
-    const eligible = arms.filter(arm => arm.result.impressions >= experiment.minImpressions && arm.result.clicks >= 10);
+    const eligible = arms.filter(({ result }) =>
+      [result.impressions, result.clicks, result.ctr, result.averageViewPercentage].every(Number.isFinite) &&
+      result.impressions >= experiment.minImpressions && result.clicks >= 10 && result.clicks <= result.impressions &&
+      result.ctr >= 0 && result.ctr <= 100 && result.averageViewPercentage >= 0);
     const result = {
       primaryMetric: 'ctr',
       minImpressions: experiment.minImpressions,
@@ -328,6 +331,10 @@ class GrowthExperimentService {
       reason: '',
       guardrails: { passed: false }
     };
+    if (arms.length < 2 || arms.filter(arm => arm.isControl).length !== 1) {
+      result.reason = 'Inconclusive: one control and at least one comparison are required.';
+      return result;
+    }
     if (eligible.length !== arms.length) {
       result.reason = 'Inconclusive: every arm must reach the minimum qualified impressions and clicks.';
       return result;
@@ -409,7 +416,14 @@ class GrowthExperimentService {
       throw this.error('Real YouTube analytics are unavailable; simulated evidence cannot advance an experiment', 409, 'EXPERIMENT_EVIDENCE_UNAVAILABLE');
     }
     const views = report.analytics?.views || {};
-    const ctr = Number(report.thumbnailMetrics?.clickThroughRate ?? views.averageCTR ?? 0);
+    const rawCtr = report.thumbnailMetrics?.clickThroughRate ?? views.averageCTR;
+    const required = [rawCtr, report.thumbnailMetrics?.impressions ?? views.totalImpressions,
+      views.totalViews, report.analytics?.watchTime?.averageViewPercentage];
+    if (report.thumbnailMetrics?.available === false || report.analytics?.available === false || required.some(value =>
+      !Number.isFinite(value) || value < 0) || rawCtr > 100) {
+      throw this.error('Incomplete experiment evidence', 409, 'EXPERIMENT_EVIDENCE_UNAVAILABLE');
+    }
+    const ctr = rawCtr;
     const impressions = Number(report.thumbnailMetrics?.impressions ?? views.totalImpressions ?? 0);
     const dailyRows = Array.isArray(views.dailyData) ? views.dailyData : [];
     const clicks = dailyRows.length
