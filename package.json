@@ -25,6 +25,7 @@
     "pack:offline": "node scripts/packaging/pack-offline.js",
     "demo:storyboard": "node scripts/docs/record-storyboard.js",
     "test:speech": "node scripts/tests/verify-installed-speech.js",
+    "test:offline": "node --test scripts/tests/offline.test.js",
     "test:dashboard": "node scripts/tests/dashboard-suite.js",
     "doctor": "node scripts/doctor.js",
     "demo:render": "node examples/render-storyboard.js",

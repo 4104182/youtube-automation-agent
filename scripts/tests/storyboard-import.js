@@ -21,7 +21,7 @@ module.exports = function testImport() {
     { shots: [second, first] }, { shots: [], totalShots: 0 }]) {
     assert.throws(() => importPlan({ ...data, ...change }));
   }
-  for (const change of [{ text: ' ' }, { frameKind: {} }, { durationSec: -1 }]) {
+  for (const change of [{ text: ' ' }, { frameKind: {} }, { frameKind: '   ' }, { durationSec: -1 }]) {
     assert.throws(() => importPlan({ ...data, shots: [{ ...first, ...change }, second] }));
   }
 };

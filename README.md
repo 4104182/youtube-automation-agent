@@ -8,7 +8,7 @@
 
 [![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml)
 
-[Try a first contribution](CONTRIBUTING.md#first-contributions) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
+[Browse good first issues](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Run offline tests](CONTRIBUTING.md#try-a-change-without-installing-dependencies) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
 
 ## Try a script without installing packages
 

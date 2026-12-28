@@ -13,7 +13,7 @@ function readStoryboard(data) {
     const scene = index + 1;
     if (shot?.scene !== scene || typeof shot.text !== 'string' || !shot.text.trim() ||
         shot.text.length > 10000 || !Number.isFinite(shot.durationSec) || shot.durationSec <= 0 ||
-        typeof shot.frameKind !== 'string' || shot.frameKind.length > 100) {
+        typeof shot.frameKind !== 'string' || !shot.frameKind.trim() || shot.frameKind.length > 100) {
       throw new Error('Check the order, narration, visual and duration of scene ' + scene + '.');
     }
     return { id: 'demo-' + scene, scriptText: shot.text.trim(),
