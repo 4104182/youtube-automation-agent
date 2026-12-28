@@ -1,0 +1,52 @@
+name: Manual verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      check:
+        description: Choose a single verification
+        type: choice
+        required: true
+        options:
+          - windows-speech
+          - openssf-criticality
+
+permissions:
+  contents: read
+
+jobs:
+  speech:
+    if: inputs.check == 'windows-speech'
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-fund
+      - name: Require both real acoustic checks
+        run: npm run test:speech
+
+  criticality:
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+    if: inputs.check == 'openssf-criticality'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install the versioned OpenSSF tool
+        run: go install github.com/ossf/criticality_score/v2/cmd/criticality_score@v2.0.4
+      - name: Collect public GitHub signals without Google Cloud
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          TARGET: ${{ github.server_url }}/${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$(go env GOPATH)/bin/criticality_score" -depsdev-disable "$TARGET" | tee score.txt
+          grep -E '^default_score: [0-9]' score.txt >> "$GITHUB_STEP_SUMMARY"

@@ -18,6 +18,12 @@ Other ways to help
 
 Use the [issue form](https://github.com/bilalsatti12/youtube/issues/new/choose) for unexpected results. These tasks require no channel access, model credits or uploads.
 
+## Verification options
+
+- Run `npm run test:dashboard` after installing Chromium. The command uses disposable data, a private browser context and a simulated clipboard. Both browser checks must pass.
+- The **Manual verification** workflow runs only on request. Choose **windows-speech** to run the installed recognizer checks. A Windows runner missing the recognizer or voice cannot pass. The same checks run locally with `npm run test:speech`.
+- Choose **openssf-criticality** to request a public GitHub signal report using OpenSSF criticality_score v2.0.4 with deps.dev disabled. The score is a point-in-time estimate. Missing output fails the job and must not be interpreted as a zero score. Check hosted runner availability and costs before running either job.
+
 ## Ground rules
 
 1. **One concern per PR.** Explain the user-visible change and link the issue where possible. If your change has independent parts, stack them as separate PRs.

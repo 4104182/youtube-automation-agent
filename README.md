@@ -8,7 +8,7 @@
 
 [![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml)
 
-[Browse beginner-friendly issues](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
+[Try a first contribution](CONTRIBUTING.md#first-contributions) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
 
 ## Try a script without installing packages
 
@@ -105,6 +105,8 @@ For an illustrated or faceless YouTube video, import the recording and artwork, 
 ## Getting Started
 
 **Just exploring?** Run the [shot planner example](examples/README.md) with Node.js alone. For the dashboard, use a current Node.js LTS release and npm. The package declares Node.js 22.9 as its minimum for the dashboard. Use Node.js 24 LTS for a fresh installation. Git is optional.
+
+To verify a download after installing dependencies and Chromium, run `npm run test:dashboard`. It starts a temporary Setup Mode instance on localhost, checks the navigation and storyboard controls at two widths, then removes its test data. It does not need your channel credentials.
 
 ### 1. Get the source
 

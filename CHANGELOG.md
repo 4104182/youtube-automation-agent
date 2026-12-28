@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Run isolated Chromium checks with `npm run test:dashboard`. CI also checks the offline archive. Manual workflows cover Windows speech and OpenSSF reporting separately.
+
 - Copy narration with keyboard support and a manual fallback. Export a printable shot list with `--text` or WebVTT subtitles with `--vtt`.
 - Build a local archive containing just the offline tools and examples with `npm run pack:offline`.
 

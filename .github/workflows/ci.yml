@@ -36,3 +36,9 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Check isolated dashboard and storyboard in Chromium
+        run: npm run test:dashboard
+
+      - name: Verify offline archive contents
+        run: npm run pack:offline

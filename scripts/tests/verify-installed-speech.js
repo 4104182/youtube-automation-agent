@@ -10,7 +10,7 @@ async function verifyInstalledSpeech() {
       const reason = result.blocker || result.skipped?.[0] || 'Missing recognition evidence';
       console.error(`${check.name} unavailable. ${reason}`);
       process.exitCode = 2;
-      return;
+      continue;
     }
     console.log(`${check.name} passed with the installed recognizer.`);
   }
