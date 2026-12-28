@@ -1,6 +1,6 @@
-# YouTube Automation Agent
+# YouTube Automation Agent — self-hosted AI video production
 
-**A self-hosted YouTube studio for turning a script into a reviewed video.** Use AI agents to research topics and draft scripts, plan shots from narration, render an MP4 locally with FFmpeg and schedule approved uploads. Create captioned YouTube Shorts from footage you already have.
+**Turn a script into a YouTube video on your own computer.** Use AI agents to research topics and draft scripts, plan shots from narration, render an MP4 locally with FFmpeg and schedule approved uploads. Create captioned YouTube Shorts from footage you already have.
 
 **[Download ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
 
@@ -9,6 +9,12 @@
 [![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/overview.png)](assets/screenshots/overview.png)
 
 *Dashboard preview with sample data. Select any screenshot to see it full size.*
+
+## Render a sample video without an API key
+
+After [installation](#getting-started), run `npm run doctor` to check Node.js, SQLite, FFmpeg and Chromium. Then run `npm run demo:render` to create a three-second, silent 1080p sunrise video from three original illustrations. The command prints the local MP4 path after decoding the output. It uses no stock footage, cloud generation or YouTube account.
+
+[Read the rendering example](examples/README.md#render-a-local-mp4) · [Inspect the source](examples/render-storyboard.js) · [Report an issue](https://github.com/bilalsatti12/youtube/issues)
 
 ## From narration to storyboard
 
@@ -56,6 +62,7 @@ cd youtube
 ```bash
 npm ci
 npx playwright install chromium
+npm run doctor
 npm start
 ```
 

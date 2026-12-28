@@ -3126,6 +3126,17 @@ class SystemTest {
         throw new Error(`Crossfades changed the requested 6s slideshow duration to ${renderedDuration}s`);
       }
 
+      // Short cuts must retain all images without stretching a three-second timeline.
+      for (const [name, frames] of [['short', 90], ['uneven', 43], ['hard-cut', 3]]) {
+        const target = path.join(dir, name + '.mp4');
+        await generator.renderSlidesToVideo(stills, frames / 30, target);
+        const duration = await getMediaDuration(target);
+        if (Math.round(duration * 30) !== frames) throw new Error('Incorrect frame count for ' + name);
+      }
+      await require('node:assert/strict').rejects(
+        generator.renderSlidesToVideo(stills, 0.01, videoPath), /at least one frame/
+      );
+
       // Missing narration must fail closed unless the operator explicitly confirmed silence.
       const finalPath = path.join(dir, 'final.mp4');
       let missingNarrationBlocked = false;

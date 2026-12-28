@@ -58,3 +58,16 @@ For each example, provide:
 ```
 
 The preferred launch gallery contains three materially different niches and preserves truthful failures, retries, and manual edits in the notes.
+
+
+## Render a local MP4
+
+Install dependencies from the repository root with `npm ci`. The sample uses Sharp and the studio's local FFmpeg renderer. Run the command below from that same folder.
+
+```bash
+npm run demo:render
+```
+
+Open the printed path under `temp/sunrise-*/sunrise.mp4`. The sun should rise over the mountains in three shots. The file is silent, 1920 × 1080, 30 fps and three seconds long. Each run uses a fresh directory. Delete that generated directory when finished.
+
+The [source](render-storyboard.js) checks the duration and decodes the entire MP4. To experiment, change the three sky colours and run it again. Missing provider warnings do not affect this local example. If it fails, run `npm run doctor` and include the failing check, Node version and operating system in your issue. Never include credentials.

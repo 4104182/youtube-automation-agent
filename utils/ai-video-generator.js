@@ -642,13 +642,19 @@ class AIVideoGenerator {
       throw new Error('No slides to render');
     }
 
-    const fade = 0.5;
-    const overlapDuration = fade * Math.max(0, stills.length - 1);
-    const perSlide = Math.max(2, (totalDuration + overlapDuration) / stills.length);
-
+    const fps = 30;
+    const frames = Math.round(Number(totalDuration) * fps);
+    if (!Number.isSafeInteger(frames) || frames < stills.length) {
+      throw new Error('Slideshow duration must allow at least one frame per image');
+    }
+    const seconds = count => (count / fps).toFixed(6);
+    const fadeFrames = Math.min(15, Math.floor(frames / (2 * stills.length)));
+    const boundary = index => Math.round(index * frames / stills.length);
     const args = ['-y'];
-    for (const still of stills) {
-      args.push('-loop', '1', '-t', perSlide.toFixed(2), '-framerate', '30', '-i', still);
+    for (const [index, still] of stills.entries()) {
+      const overlap = index === stills.length - 1 ? 0 : fadeFrames;
+      const count = boundary(index + 1) - boundary(index) + overlap;
+      args.push('-loop', '1', '-framerate', String(fps), '-t', seconds(count), '-i', still);
     }
 
     if (stills.length === 1) {
@@ -668,8 +674,10 @@ class AIVideoGenerator {
     let prev = '[s0]';
     for (let i = 1; i < stills.length; i++) {
       const out = `[v${i}]`;
-      const offset = (i * (perSlide - fade)).toFixed(2);
-      filters.push(`${prev}[s${i}]xfade=transition=fade:duration=${fade}:offset=${offset}${out}`);
+      const transition = fadeFrames
+        ? `xfade=transition=fade:duration=${seconds(fadeFrames)}:offset=${seconds(boundary(i))}`
+        : 'concat=n=2:v=1:a=0';
+      filters.push(`${prev}[s${i}]${transition}${out}`);
       prev = out;
     }
     filters.push(`${prev}format=yuv420p[vfinal]`);

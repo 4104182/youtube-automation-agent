@@ -22,6 +22,8 @@
   ],
   "main": "index.js",
   "scripts": {
+    "doctor": "node scripts/doctor.js",
+    "demo:render": "node examples/render-storyboard.js",
     "start": "node index.js",
     "setup": "node setup.js",
     "walkthrough": "node walkthrough.js",
