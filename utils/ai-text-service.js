@@ -182,6 +182,7 @@ class AITextService {
           /(unsupported value|does not support|only the default)/i.test(message);
 
         if (unsupportedTemperature) {
+          delete params.temperature; // Persist the rejection across token-parameter retries.
           const { temperature: _temperature, ...withoutTemperature } = request;
           try {
             const response = await this.client.chat.completions.create(withoutTemperature);
@@ -197,7 +198,8 @@ class AITextService {
         if (
           index === 0 &&
           lastError?.status === 400 &&
-          /max(_completion)?_tokens/i.test(lastError.message || '')
+          /max_completion_tokens/i.test(lastError.message || '') &&
+          /unsupported|not supported|does not support|unrecognized|unknown parameter|use max_tokens instead/i.test(lastError.message || '')
         ) {
           continue;
         }

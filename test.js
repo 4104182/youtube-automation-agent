@@ -65,6 +65,7 @@ class SystemTest {
       { name: 'Publishing Safety', test: () => this.testPublishingSafety() },
       { name: 'Upload Receipt Verification', test: () => require('./scripts/tests/upload-receipt')() },
       { name: 'Multi-Provider Credential Validation', test: () => this.testCredentialValidation() },
+      { name: 'AI Provider Local HTTP Integration', test: () => require('./scripts/tests/provider-http')() },
       { name: 'AI Text Service Token Compatibility', test: () => this.testAITextServiceTokenParams() },
       { name: 'Placeholder Scheduling Guard', test: () => this.testPlaceholderSchedulingGuard() },
       { name: 'FFmpeg Resolution', test: () => this.testFFmpegResolution() },
@@ -3088,13 +3089,16 @@ class SystemTest {
       if (browser) {
         try {
           const page = await browser.newPage();
-          await page.setContent(generator.createSlideshowHTML({ title: 'Image loading test' }, embeddedAssets));
+          const script = { title: 'Image loading test', mainContent: { sections: [{ title: 'Second' }, { title: 'Third' }] } };
+          await page.setContent(generator.createSlideshowHTML(script, embeddedAssets));
           const imageState = await page.$$eval('.background-image', images => images.map(image => ({
+            source: image.getAttribute('src'),
             complete: image.complete,
             width: image.naturalWidth,
             height: image.naturalHeight
           })));
-          if (!imageState.length || imageState.some(image => !image.complete || !image.width || !image.height)) {
+          if (imageState.length !== embeddedAssets.length || imageState.some((image, index) =>
+            image.source !== embeddedAssets[index] || !image.complete || image.width !== 320 || image.height !== 180)) {
             throw new Error('Embedded slideshow images did not load in Chromium');
           }
         } finally {

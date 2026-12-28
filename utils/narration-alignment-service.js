@@ -93,6 +93,10 @@ class NarrationAlignmentService {
   async capabilities(){
     if(this.probe)return this.probe();
     if(this.cachedCapabilities)return this.cachedCapabilities;
+    if(process.platform!=='win32')return {
+      available:false, automaticAvailable:false, localOnly:true, downloadBytes:0,
+      blocker:'Local speech alignment requires Windows with an installed en-US System.Speech recognizer. Use playback boundary review.'
+    };
     try{const binary=await this.executable(),{stdout}=await execute(binary,['--capabilities'],{windowsHide:true,timeout:15000,maxBuffer:1024*1024}),result=JSON.parse(stdout.replace(/^\uFEFF/,''));
       this.cachedCapabilities={available:result.available===true,automaticAvailable:result.available===true,method:METHOD,localOnly:true,downloadBytes:0,engine:result.engines?.find(e=>e.culture==='en-US')?.id||null,blocker:result.available?null:'No installed en-US Windows speech recognizer. Use playback boundary review.'};
     }catch(error){this.cachedCapabilities={available:false,automaticAvailable:false,localOnly:true,downloadBytes:0,blocker:`Local speech alignment unavailable (${error.code||'engine startup'}). Use playback boundary review; no software or model was downloaded.`};}
