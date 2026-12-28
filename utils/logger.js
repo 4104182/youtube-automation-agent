@@ -2,6 +2,19 @@ const winston = require('winston');
 const path = require('path');
 const chalk = require('chalk');
 
+function redactText(value) {
+  return String(value)
+    .replace(/\b(Bearer|Basic)\s+[^\s,;"]+/gi, '$1 [REDACTED]')
+    .replace(/(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|key|signature|x-goog-signature|x-amz-signature)\s*=\s*)[^&\s"']+/gi, '$1[REDACTED]')
+    .replace(/\b(?:sk-[\w-]{12,}|AIza[\w-]{20,})/g, '[REDACTED]');
+}
+
+function logValue(key, value) {
+  if (/^(?:authorization|proxy-authorization|cookie|set-cookie|password|api[_-]?key|x-api-key|(?:access|refresh|id)[_-]?token|token|client[_-]?secret|private[_-]?key)$/i.test(key)) return '[REDACTED]';
+  if (typeof value === 'bigint') return value.toString();
+  return typeof value === 'string' ? redactText(value) : value;
+}
+
 class Logger {
   constructor(component = 'System') {
     this.component = component;
@@ -16,7 +29,7 @@ class Logger {
       format: winston.format.combine(
         winston.format.timestamp(),
         winston.format.errors({ stack: true }),
-        winston.format.json()
+        winston.format.json({ replacer: logValue })
       ),
       defaultMeta: { component: this.component },
       transports: [
@@ -72,7 +85,7 @@ class Logger {
     // the stack; otherwise "X failed:" is printed with no reason at all.
     console.log(this.formatConsoleMessage('ERROR', this.withDetail(message, error), chalk.red));
     if (error?.stack && process.env.NODE_ENV !== 'production') {
-      console.error(chalk.red(error.stack));
+      console.error(chalk.red(redactText(error.stack)));
     }
   }
 
@@ -96,6 +109,7 @@ class Logger {
 
   formatConsoleMessage(level, message, colorFunc) {
     const timestamp = new Date().toLocaleTimeString();
+    message = redactText(message);
     const componentTag = chalk.cyan(`[${this.component}]`);
     const levelTag = colorFunc(`[${level}]`);
     

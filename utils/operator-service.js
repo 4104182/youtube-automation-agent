@@ -22,9 +22,13 @@ class OperatorService {
     const bannedTopics = Array.isArray(profile.bannedTopics) ? profile.bannedTopics : [];
     const combinedText = `${title}\n${description}\n${script}`.toLowerCase();
 
+    const titleLength = Array.from(title).length;
+    const sentences = script.normalize('NFKC').toLowerCase().split(/[.!?؟۔。！？\n]+/)
+      .map(line => line.trim().replace(/\s+/g, ' ')).filter(line => line.length >= 55);
+    const repetitions = sentences.length - new Set(sentences).size;
     const checks = [
-      this.check('title', title.length > 0 && title.length <= 100,
-        title ? `Title is ${title.length}/100 characters` : 'A title is required'),
+      this.check('title', titleLength > 0 && titleLength <= 100 && !/[<>]/.test(title),
+        /[<>]/.test(title) ? 'Remove angle brackets from title' : title ? `Title is ${titleLength}/100 characters` : 'A title is required'),
       this.check('description', description.length >= 50,
         description.length >= 50 ? 'Description is detailed enough' : 'Description should be at least 50 characters'),
       this.check('tags', tags.length >= 3,
@@ -34,12 +38,22 @@ class OperatorService {
       this.check('thumbnail', Boolean(thumbnail?.path && !thumbnail?.simulated),
         thumbnail?.simulated
           ? 'Thumbnail is a placeholder; no image was generated'
-          : thumbnail?.path ? 'Thumbnail asset is present' : 'Thumbnail asset is missing', false),
+          : thumbnail?.path ? 'Thumbnail path is configured' : 'Thumbnail asset is missing', false),
       this.check('video', Boolean(finalVideo?.path && !finalVideo?.simulated),
         finalVideo?.simulated
           ? 'Only a simulated video was produced'
           : finalVideo?.path ? 'Final MP4 asset is present' : 'Final MP4 is missing')
     ];
+
+    if (sentences.length > 1) {
+      checks.push(this.check('script_repetition', repetitions === 0,
+        repetitions ? repetitions + ' repeated long sentence(s). Check whether each repetition adds to the story.'
+          : 'No repeated long sentences within this script', false));
+    }
+    if (thumbnail?.path && !thumbnail.simulated) {
+      const details = await this.inspectThumbnail(thumbnail.path);
+      checks.push(this.check('thumbnail_image', details.ok, details.message, false));
+    }
 
     const topic = String(production.strategy?.topic || '').trim();
     if (topic) {
@@ -215,6 +229,30 @@ class OperatorService {
 
   check(id, passed, message, blocking = true) {
     return { id, passed: Boolean(passed), blocking, message };
+  }
+
+  async inspectThumbnail(filePath) {
+    try {
+      const root = await fs.realpath(this.dataRoot);
+      const target = await fs.realpath(filePath);
+      const relative = path.relative(root, target);
+      if (relative.startsWith('..') || path.isAbsolute(relative)) throw Error();
+      const stats = await fs.stat(target);
+      if (!stats.isFile() || stats.size > 20 * 1024 * 1024) throw Error();
+      const image = require('sharp')(target, { limitInputPixels: 25000000 });
+      const { width, height, format } = await image.metadata();
+      if (!['jpeg', 'png', 'webp'].includes(format)) throw Error();
+      const pixels = await image.resize(160, 90, { fit: 'inside' }).greyscale().png().toBuffer();
+      const { channels } = await require('sharp')(pixels).stats();
+      const contrast = channels[0].stdev;
+      const issues = [];
+      if (width < 640) issues.push('low resolution');
+      if (Math.abs(width / height - 16 / 9) > 0.05) issues.push('review crop for 16:9');
+      if (contrast < 12) issues.push('low contrast');
+      return { ok: !issues.length, message: width + '×' + height + ' ' + format + '. ' + (issues.join(', ') || 'Check mobile readability manually.') };
+    } catch {
+      return { ok: false, message: 'Cannot inspect thumbnail. Use a readable local PNG, JPEG or WebP in the studio data directory.' };
+    }
   }
 
   async fileExists(filePath) {

@@ -23,8 +23,8 @@ class GrowthExperimentService {
   async create(input = {}) {
     const productionId = String(input.productionId || '').trim();
     if (!productionId) throw this.error('Choose a published production to test');
-    const armDurationHours = Number(input.armDurationHours || 48);
-    const minImpressions = Number(input.minImpressions || 1000);
+    const armDurationHours = Number(input.armDurationHours ?? 48);
+    const minImpressions = Number(input.minImpressions ?? 1000);
     if (!Number.isInteger(armDurationHours) || armDurationHours < 24 || armDurationHours > 168) {
       throw this.error('Each experiment arm must run for 24 to 168 hours');
     }
@@ -58,6 +58,9 @@ class GrowthExperimentService {
       thumbnailPath: schedule.metadata?.thumbnail?.path || bundle.assets?.thumbnail?.path || bundle.thumbnail?.path,
       isControl: true
     };
+    if (typeof control.title !== 'string' || !control.title.trim() || !control.thumbnailPath) {
+      throw this.error('The published control needs a title and thumbnail', 409, 'EXPERIMENT_CONTROL_MISSING');
+    }
     const variants = packaging.titleVariants
       .map((variant, index) => ({
         label: variant.label === 'Control' ? 'Original package' : (variant.label || `Variant ${index + 1}`),
@@ -76,7 +79,8 @@ class GrowthExperimentService {
       throw this.error('At least one complete title and thumbnail variant is required', 409, 'EXPERIMENT_VARIANTS_MISSING');
     }
     for (const arm of arms) {
-      if (arm.title.length > 100) throw this.error(`${arm.label} title exceeds YouTube's 100-character limit`);
+      if (typeof arm.title !== 'string' || !arm.title.trim() || /[<>]/.test(arm.title)) throw this.error('Invalid experiment title');
+      if (Array.from(arm.title).length > 100) throw this.error(`${arm.label} title exceeds YouTube's 100-character limit`);
       await this.requireFile(arm.thumbnailPath, `${arm.label} thumbnail is missing from disk`);
     }
 
