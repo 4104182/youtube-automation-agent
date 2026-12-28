@@ -81,3 +81,21 @@ See [Extending](../CONTRIBUTING.md#extending) in the contributing guide for how 
 - [Replicate](https://replicate.com/): Seedance 2.5 and Wan 2.7 hosting
 - [Kuaishou Kling](https://kling.ai/): Kling 3.0 Omni
 - [Alibaba Cloud Model Studio](https://modelstudio.console.alibabacloud.com/): Wan 2.7
+
+## Direct Claude text integration (experimental)
+
+The text service also accepts an explicit `aiProvider` object in the local, Git-ignored `config/credentials.json`. Preserve the other settings in that file. This option is for scripts, strategy and SEO through the shared text service. The walkthrough does not configure it.
+
+```json
+{
+  "aiProvider": {
+    "provider": "anthropic",
+    "model": "YOUR_ENABLED_MODEL_ID",
+    "apiKey": "YOUR_PRIVATE_KEY"
+  }
+}
+```
+
+Use a model ID enabled in your own account. Keep keys out of Git, reports and screenshots. A configured live request transmits the prompt and can cost money. The direct adapter uses a fixed [Messages endpoint](https://platform.claude.com/docs/en/api/messages/create), refuses redirects and rejects truncated, refused or empty replies. It does not automatically retry or switch providers.
+
+Run `node -e "require('./scripts/tests/claude-contract')()"` to check the request and response handling with fake responses. This cannot verify live access, pricing, quota, or model quality.

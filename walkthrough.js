@@ -322,6 +322,14 @@ class SetupWalkthrough {
         default: guide.defaultModel
       }]);
 
+      const { allowProbe } = await inquirer.prompt([{
+        type: 'confirm', name: 'allowProbe', default: false,
+        message: 'Send a live text request to validate this key? The provider may charge for usage and retries.'
+      }]);
+      if (!allowProbe) {
+        console.log(chalk.gray('Skipped validation. No key saved or text request sent.'));
+        return;
+      }
       console.log(chalk.gray('  Testing your key with a tiny request...'));
       const ok = await this.validateAIKey(guide, apiKey.trim(), model);
 

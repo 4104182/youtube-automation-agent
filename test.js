@@ -67,6 +67,7 @@ class SystemTest {
       { name: 'Publishing Safety', test: () => this.testPublishingSafety() },
       { name: 'Upload Receipt Verification', test: () => require('./scripts/tests/upload-receipt')() },
       { name: 'Multi-Provider Credential Validation', test: () => this.testCredentialValidation() },
+      { name: 'Claude Offline Message Contract', test: () => require('./scripts/tests/claude-contract')() },
       { name: 'AI Provider Local HTTP Integration', test: () => require('./scripts/tests/provider-http')() },
       { name: 'AI Text Service Token Compatibility', test: () => this.testAITextServiceTokenParams() },
       { name: 'Placeholder Scheduling Guard', test: () => this.testPlaceholderSchedulingGuard() },

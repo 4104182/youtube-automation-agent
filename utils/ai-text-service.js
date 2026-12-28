@@ -80,6 +80,15 @@ class AITextService {
     const apiKey = credentials.aiProvider?.apiKey;
     const model = credentials.aiProvider?.model;
 
+    // A direct Claude request is opt-in only. Never infer it from ambient keys.
+    if (provider === 'anthropic') {
+      if (!apiKey?.trim() || !model?.trim()) throw new Error('Direct Claude requires an API key and an explicit model ID');
+      this.providerName = 'Anthropic';
+      this.model = model.trim();
+      this.anthropic = (prompt, tokens) => this.generateClaude(apiKey.trim(), prompt, tokens);
+      return;
+    }
+
     if (provider && PROVIDERS[provider] && apiKey) {
       return this._initOpenAICompatible(PROVIDERS[provider], apiKey, model);
     }
@@ -118,7 +127,27 @@ class AITextService {
     }
   }
 
+  async generateClaude(apiKey, prompt, maxTokens) {
+    if (!Number.isSafeInteger(maxTokens) || maxTokens < 1) throw new Error('Invalid output token budget');
+    const response = await fetch('https://api.anthropic.com/v1/messages', {
+      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
+      headers: { 'content-type': 'application/json', 'anthropic-version': '2023-06-01', 'x-api-key': apiKey },
+      body: JSON.stringify({ model: this.model, max_tokens: maxTokens, messages: [{ role: 'user', content: prompt }] })
+    });
+    if (!response.ok) throw new Error('Anthropic request failed with HTTP ' + response.status);
+    const result = await response.json();
+    if (result.stop_reason !== 'end_turn' && result.stop_reason !== 'stop_sequence') {
+      throw new Error('Anthropic response was incomplete or refused');
+    }
+    const text = Array.isArray(result.content) ? result.content
+      .filter(block => block?.type === 'text' && this._hasText(block.text))
+      .map(block => block.text).join('\n') : '';
+    if (!text) throw new Error('Anthropic returned an empty response');
+    return text;
+  }
+
   async generateText(prompt, options = {}) {
+    if (this.anthropic) return this.anthropic(prompt, options.maxTokens ?? 2048);
     const model = options.model || this.model;
     const maxTokens = options.maxTokens || 2048;
     const temperature = options.temperature ?? 0.7;
@@ -251,7 +280,7 @@ class AITextService {
   }
 
   isAvailable() {
-    return !!(this.client || this.gemini);
+    return !!(this.client || this.gemini || this.anthropic);
   }
 }
 
