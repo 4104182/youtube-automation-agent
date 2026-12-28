@@ -23,6 +23,19 @@ npm test
 
 Replace `<your-fork>` with your fork URL. Run `npm start` for a local dashboard in Setup Mode. Report which checks you ran, the operating system and Node version, and whether you tested live providers or offline fixtures. Keep private keys, runtime data and personal screenshots out of pull requests.
 
+## Reproduce integration checks
+
+Run these commands from the repository root after installing dependencies. Use a clean checkout without channel credentials.
+
+| Check | Command | Evidence |
+| --- | --- | --- |
+| OpenAI-compatible HTTP | `node -e "require('./scripts/tests/provider-http')()"` | The SDK talks to a loopback server. This checks retry parameters, not a live model or quota. |
+| Research and visibility | `node -e "require('./scripts/tests/review-boundaries')()"` | Generated approvals remain pending. The upload mock checks private, unlisted and scheduled public requests. |
+| Slideshow | `npm test` | Look for Slideshow Renderer. With Chromium and FFmpeg installed it checks three ordered PNGs and renders local video. A partial result means an assertion was skipped. |
+| Installed speech | `node scripts/tests/verify-installed-speech.js` | Requires Windows, the en-US System.Speech recognizer, Microsoft David Desktop, .NET Framework and FFmpeg. Uses disposable audio. Exit 0 requires both acoustic checks, 2 means unavailable and 1 indicates an error. |
+
+The portable suite allows unavailable integrations. Include the partial and skipped groups in your report even when the process exits successfully. Never attach credentials, account billing details or private media.
+
 ## Project structure
 
 ```
