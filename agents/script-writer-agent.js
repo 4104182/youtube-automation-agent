@@ -239,6 +239,7 @@ Normally aim for about 80–90% meaningful main-story illustration SCREEN TIME, 
         }
       };
     } catch (error) {
+      if (error.code === 'CLAIM_REVIEW_REQUIRED') throw error;
       this.logger.warn(`AI script generation failed; using template fallback: ${error.message}`);
       return null;
     }
@@ -309,9 +310,18 @@ Normally aim for about 80–90% meaningful main-story illustration SCREEN TIME, 
   }
 
   normalizeAIClaims(claims, sources) {
-    if (!Array.isArray(claims)) return [];
+    if (claims === undefined) return [];
+    if (!Array.isArray(claims) || claims.length > 100) {
+      throw Object.assign(new Error('Review requires an array of at most 100 factual claims'), { code: 'CLAIM_REVIEW_REQUIRED' });
+    }
+    if (claims.some(item => {
+      const text = item?.text || item?.claim;
+      return typeof text !== 'string' || !text.trim() || text.trim().length > 1000;
+    })) {
+      throw Object.assign(new Error('Each factual claim needs 1 to 1000 characters'), { code: 'CLAIM_REVIEW_REQUIRED' });
+    }
     const allowedUrls = new Set((sources || []).map(source => source.url));
-    return claims.slice(0, 25).map(item => ({
+    return claims.map(item => ({
       text: String(item?.text || item?.claim || '').trim().slice(0, 1000),
       riskLevel: item?.riskLevel === 'high' ? 'high' : 'standard',
       sourceUrls: [...new Set((Array.isArray(item?.sourceUrls) ? item.sourceUrls : [])

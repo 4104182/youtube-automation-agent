@@ -50,6 +50,12 @@ class OperatorService {
         repetitions ? repetitions + ' repeated long sentence(s). Check whether each repetition adds to the story.'
           : 'No repeated long sentences within this script', false));
     }
+    if (script.length >= 200 && production.id && this.db?.getAllRows) {
+      const overlap = await this.compareRecentScripts(production.id, script);
+      if (overlap) checks.push(this.check('script_overlap', overlap.percent < 50,
+        'Highest eight-word overlap across ' + overlap.count + ' recent local scripts is ' +
+        overlap.percent + '%. Review repeated passages and standard intros.', false));
+    }
     if (thumbnail?.path && !thumbnail.simulated) {
       const details = await this.inspectThumbnail(thumbnail.path);
       checks.push(this.check('thumbnail_image', details.ok, details.message, false));
@@ -229,6 +235,33 @@ class OperatorService {
 
   check(id, passed, message, blocking = true) {
     return { id, passed: Boolean(passed), blocking, message };
+  }
+
+  async compareRecentScripts(id, script) {
+    // Bound memory and compare only narration, never prompts, metadata or competitor files.
+    const phrases = text => {
+      const words = text.slice(0, 30000).normalize('NFKC').toLowerCase().match(/[\p{L}\p{M}\p{N}]+/gu) || [];
+      const result = new Set();
+      for (let i = 7; i < words.length; i++) result.add(words.slice(i - 7, i + 1).join(' '));
+      return result;
+    };
+    const current = phrases(script);
+    if (current.size < 10) return null;
+    const rows = await this.db.getAllRows(
+      `SELECT substr(json_extract(script, '$.fullScript'), 1, 30000) AS narration
+       FROM production_snapshots WHERE production_id <> ? AND json_valid(script)
+       ORDER BY created_at DESC, production_id DESC LIMIT 12`, [id]);
+    let count = 0, best = 0;
+    for (const row of rows) {
+      if (typeof row.narration !== 'string') continue;
+      const prior = phrases(row.narration);
+      if (prior.size < 10) continue;
+      count++;
+      let matches = 0;
+      for (const phrase of prior) if (current.has(phrase)) matches++;
+      best = Math.max(best, matches / current.size);
+    }
+    return count ? { count, percent: Math.round(best * 100) } : null;
   }
 
   async inspectThumbnail(filePath) {

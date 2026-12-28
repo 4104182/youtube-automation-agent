@@ -7,11 +7,22 @@ const { Logger } = require('./logger');
 const { PROVIDERS, GEMINI_MODELS, GEMINI_DEFAULT_MODEL } = require('./ai-text-service');
 const { extractYouTubeJSON, parsePublicYouTubeVideo, parseYouTubeFeed } = require('./youtube-metadata-validator');
 
-// API keys and OAuth tokens are owner-only (0600). writeFile's mode applies only
-// when the file is created, so files written by older versions are tightened too.
+// Write beside the destination so a failed save cannot truncate the previous credentials.
 async function writePrivateFile(filePath, contents) {
-  await fs.writeFile(filePath, contents, { mode: 0o600 });
-  await fs.chmod(filePath, 0o600).catch(() => {});
+  const temporary = filePath + '.' + require('node:crypto').randomUUID() + '.tmp';
+  const file = await fs.open(temporary, 'wx', 0o600);
+  try {
+    try {
+      await file.writeFile(contents, 'utf8');
+      await file.sync();
+    } finally {
+      await file.close();
+    }
+    await fs.rename(temporary, filePath);
+  } catch (error) {
+    await fs.unlink(temporary).catch(() => {});
+    throw error;
+  }
 }
 
 class CredentialManager {
