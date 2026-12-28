@@ -20,6 +20,16 @@ After [installation](#getting-started), run `npm run doctor` to check Node.js, S
 
 ## Import a storyboard from the live demo
 
+**Try it offline first.** From the repository root, run the [sample storyboard](examples/storyboard.json) with Node.js. No API key or account is needed.
+
+```sh
+node scripts/import-storyboard.js examples/storyboard.json
+```
+
+The sample follows the last train out of a station. Compare the estimates in `scenes` with the planner output in `plan.shots`. The three lines produce shots of 2.4, 2.8 and 2.4 seconds at the default pace.
+
+### Use your own script
+
 1. Open the [storyboard editor](https://youtube-automation-agent-lime.vercel.app/#demo), edit a scene and choose **Export JSON**.
 2. In the [local dashboard](#getting-started), open **Overview → Import storyboard JSON** and select the file.
 3. Check the visual labels and estimated durations. Copy the narration before closing the tab. This preview stays in memory.

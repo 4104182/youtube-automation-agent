@@ -1,5 +1,7 @@
 # YouTube Automation Agent pre-launch readiness — 2026-08-18
 
+> Historical upstream report for [darkzOGx/youtube-automation-agent](https://github.com/darkzOGx/youtube-automation-agent). These figures and milestones belong to that project.
+
 ## Completed in repository
 
 - Captured the GitHub traffic, clone, referrer, star-growth, and public-fork baseline.

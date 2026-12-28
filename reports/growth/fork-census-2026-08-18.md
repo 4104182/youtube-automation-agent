@@ -1,5 +1,7 @@
 # YouTube Automation Agent public fork census — 2026-08-18
 
+> Historical upstream report for [darkzOGx/youtube-automation-agent](https://github.com/darkzOGx/youtube-automation-agent). These figures and milestones belong to that project.
+
 GitHub's repository summary reported 587 forks. The paginated REST census returned 597 unique public fork records and compared 40 high-signal candidates with upstream.
 
 - Forks with commits ahead of upstream: 3

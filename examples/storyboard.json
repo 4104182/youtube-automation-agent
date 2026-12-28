@@ -1,0 +1,10 @@
+{
+  "format": "youtube-automation-agent-storyboard-demo",
+  "schemaVersion": 2,
+  "totalShots": 3,
+  "shots": [
+    { "scene": 1, "text": "The last train left at midnight.", "durationSec": 3, "frameKind": "platform" },
+    { "scene": 2, "text": "One window still glowed in the station.", "durationSec": 3.5, "frameKind": "window" },
+    { "scene": 3, "text": "Inside, a clock began ticking backwards.", "durationSec": 3, "frameKind": "clock" }
+  ]
+}

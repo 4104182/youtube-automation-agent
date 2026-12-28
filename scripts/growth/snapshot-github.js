@@ -2,7 +2,14 @@ const { execFileSync } = require('child_process');
 const fs = require('fs');
 const path = require('path');
 
-const REPOSITORY = process.env.GITHUB_REPOSITORY || 'darkzOGx/youtube-automation-agent';
+function repositoryName(override) {
+  const source = require('../../package.json').repository.url;
+  const name = override || source.replace(/^git\+https:\/\/github\.com\//, '').replace(/\.git$/, '');
+  if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/i.test(name)) throw new Error('Expected owner/repository');
+  return name;
+}
+
+const REPOSITORY = repositoryName(process.env.GITHUB_REPOSITORY);
 const REPORT_ROOT = path.join(__dirname, '..', '..', 'reports', 'growth');
 const now = new Date();
 const snapshotDate = now.toISOString().slice(0, 10);
@@ -28,6 +35,10 @@ function tryGhApi(endpoint, options = {}) {
     const detail = error.stderr?.toString().trim() || error.message;
     return { unavailable: true, reason: detail };
   }
+}
+
+function formatPercent(value) {
+  return value == null ? 'N/A' : value + '%';
 }
 
 function percent(numerator, denominator) {
@@ -98,13 +109,15 @@ function markdownBaseline(snapshot) {
   const lines = [
     `# YouTube Automation Agent growth baseline — ${snapshot.snapshotDate}`,
     '',
+    `Repository: ${snapshot.repository.fullName}`,
+    '',
     `Captured at ${snapshot.capturedAt}. GitHub traffic and clone figures are rolling aggregates and are not cohort-aligned.`,
     '',
     '## Public repository signals',
     '',
     `- Stars: ${snapshot.repository.stars.toLocaleString()}`,
     `- Forks: ${snapshot.repository.forks.toLocaleString()}`,
-    `- Fork-to-star ratio: ${snapshot.repository.forkToStarPercent}%`,
+    `- Fork-to-star ratio: ${formatPercent(snapshot.repository.forkToStarPercent)}`,
     `- Subscribers: ${snapshot.repository.subscribers.toLocaleString()}`,
     `- Topics: ${snapshot.repository.topics}`,
     `- Last push: ${snapshot.repository.pushedAt}`,
@@ -119,7 +132,7 @@ function markdownBaseline(snapshot) {
     lines.push(
       `- Views: ${snapshot.traffic.views.count.toLocaleString()} (${snapshot.traffic.views.uniques.toLocaleString()} unique)`,
       `- Clones: ${snapshot.traffic.clones.count.toLocaleString()} (${snapshot.traffic.clones.uniques.toLocaleString()} unique)`,
-      `- Unique-cloner / unique-visitor indicator: ${snapshot.traffic.uniqueCloneVisitorIndicatorPercent}%`,
+      `- Unique-cloner / unique-visitor indicator: ${formatPercent(snapshot.traffic.uniqueCloneVisitorIndicatorPercent)}`,
       '',
       '> This indicator is directional only. GitHub does not expose a cohort-aligned visitor-to-clone conversion rate.',
       '',
@@ -142,6 +155,8 @@ function markdownBaseline(snapshot) {
 function markdownForks(census) {
   const lines = [
     `# YouTube Automation Agent public fork census — ${census.snapshotDate}`,
+    '',
+    `Repository: ${census.repository}`,
     '',
     `GitHub's repository summary reported ${census.repositoryForkCount.toLocaleString()} forks. The paginated REST census returned ${census.totalForks.toLocaleString()} unique public fork records and compared ${census.comparedCandidates} high-signal candidates with upstream.`,
     '',
@@ -250,4 +265,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { groupStarsByDay, percent, selectForkCandidates };
+module.exports = { repositoryName, formatPercent, groupStarsByDay, percent, selectForkCandidates };
