@@ -29,6 +29,7 @@ class SystemTest {
       { name: 'Closed-loop Channel Learning', test: () => this.testChannelLearningLoop() },
       { name: 'Controlled Growth Experiments Studio', test: () => this.testGrowthExperimentsStudio() },
       { name: 'Outcome and ROI Studio', test: () => this.testOutcomeROIStudio() },
+      { name: 'Creative Approval and Retention Evidence', test: () => require('./scripts/tests/learning-evidence')() },
       { name: 'Scene-Aware Retention Studio', test: () => this.testSceneAwareRetentionStudio() },
       { name: 'YouTube Metadata Boundaries', test: () => require('./scripts/tests/youtube-metadata')() },
       { name: 'Production Readiness Gate', test: () => this.testProductionReadinessGate() },

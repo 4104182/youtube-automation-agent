@@ -57,17 +57,7 @@ class SceneRetentionEngine {
   }
 
   normalizePoints(points) {
-    return points.map(point => ({
-      elapsedRatio: this.clamp(this.number(point.elapsedRatio), 0, 1),
-      audienceWatchRatio: Math.max(0, this.number(point.audienceWatchRatio)),
-      relativeRetentionPerformance: this.clamp(this.number(point.relativeRetentionPerformance), 0, 1),
-      startedWatching: Math.max(0, this.number(point.startedWatching)),
-      stoppedWatching: Math.max(0, this.number(point.stoppedWatching)),
-      totalSegmentImpressions: Math.max(0, this.number(point.totalSegmentImpressions))
-    }))
-      .filter(point => point.elapsedRatio > 0)
-      .sort((a, b) => a.elapsedRatio - b.elapsedRatio)
-      .filter((point, index, all) => index === 0 || point.elapsedRatio !== all[index - 1].elapsedRatio);
+    return normalizeRetentionPoints(points);
   }
 
   scaleTimeline(scenes, durationSeconds) {
@@ -255,4 +245,25 @@ class SceneRetentionEngine {
   }
 }
 
-module.exports = { SceneRetentionEngine };
+// Keep missing analytics distinct from measured zero. Replays may exceed 100%.
+function normalizeRetentionPoints(points) {
+  if (!Array.isArray(points)) return [];
+  const unique = new Map();
+  const fields = ['elapsedRatio', 'audienceWatchRatio', 'relativeRetentionPerformance',
+    'startedWatching', 'stoppedWatching', 'totalSegmentImpressions'];
+  for (const row of points) {
+    const point = {};
+    for (const field of fields) {
+      const raw = row?.[field];
+      const value = typeof raw === 'string' && raw.trim() ? Number(raw) : raw;
+      if (!Number.isFinite(value) || value < 0) break;
+      point[field] = value;
+    }
+    if (point.totalSegmentImpressions === undefined || point.elapsedRatio <= 0 ||
+      point.elapsedRatio > 1 || point.relativeRetentionPerformance > 1) continue;
+    if (!unique.has(point.elapsedRatio)) unique.set(point.elapsedRatio, point);
+  }
+  return [...unique.values()].sort((a, b) => a.elapsedRatio - b.elapsedRatio);
+}
+
+module.exports = { SceneRetentionEngine, normalizeRetentionPoints };

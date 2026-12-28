@@ -23,6 +23,8 @@ function describeGoogleApiError(error, apiName) {
   return { reason: `${apiName} request failed: ${message.slice(0, 240)}`, activationUrl: null };
 }
 
+const { normalizeRetentionPoints } = require('../utils/scene-retention-engine');
+
 class AnalyticsOptimizationAgent {
   constructor(db, credentials) {
     this.db = db;
@@ -882,19 +884,15 @@ class AnalyticsOptimizationAgent {
         filters: `video==${videoId}`
       });
       const headers = (response.data.columnHeaders || []).map(header => header.name);
-      const index = name => headers.indexOf(name);
-      const value = (row, name) => {
-        const position = index(name);
-        return position >= 0 ? Number(row[position] || 0) : 0;
-      };
-      const points = (response.data.rows || []).map(row => ({
-        elapsedRatio: value(row, 'elapsedVideoTimeRatio'),
-        audienceWatchRatio: value(row, 'audienceWatchRatio'),
-        relativeRetentionPerformance: value(row, 'relativeRetentionPerformance'),
-        startedWatching: value(row, 'startedWatching'),
-        stoppedWatching: value(row, 'stoppedWatching'),
-        totalSegmentImpressions: value(row, 'totalSegmentImpressions')
-      })).filter(point => point.elapsedRatio > 0);
+      const columns = Object.fromEntries(headers.map((name, index) => [name, index]));
+      const points = normalizeRetentionPoints((response.data.rows || []).map(row => ({
+        elapsedRatio: row?.[columns.elapsedVideoTimeRatio],
+        audienceWatchRatio: row?.[columns.audienceWatchRatio],
+        relativeRetentionPerformance: row?.[columns.relativeRetentionPerformance],
+        startedWatching: row?.[columns.startedWatching],
+        stoppedWatching: row?.[columns.stoppedWatching],
+        totalSegmentImpressions: row?.[columns.totalSegmentImpressions]
+      })));
       return {
         available: points.length > 0,
         simulated: false,

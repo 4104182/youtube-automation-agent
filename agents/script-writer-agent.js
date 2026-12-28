@@ -9,7 +9,8 @@ class ScriptWriterAgent {
     const decision = context.storyDecision || candidate?.storyDecision;
     const editorial = context.editorialMetadata || strategy.editorialMetadata || {};
     const usable = candidate && decision && !context.requiresReReview && (preview || candidate.creatorReview);
-    const pendingCreativeApproval = [...(decision?.appliedLessons || []), ...(candidate?.creativeInsights || [])].some(lesson => lesson.generationId && lesson.approvalStatus !== 'approved');
+    const pendingCreativeApproval = [...(decision?.appliedLessons || []), ...(candidate?.creativeInsights || [])].some(lesson =>
+      (lesson.generationId || lesson.approvalStatus || lesson.humanApproval) && lesson.approvalStatus !== 'approved');
     return {
       topic: strategy.topic, language: context.language || 'English', profileRevision: context.profileRevision || null,
       previewOnly: preview, productionAuthorized: false,

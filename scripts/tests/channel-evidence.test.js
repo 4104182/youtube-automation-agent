@@ -78,7 +78,13 @@ async function testChannelEvidence() {
     const reopened = new ChannelIntelligenceService(db);
     assert.equal((await reopened.getChannelEvidence()).channelId, channelId);
     assert.ok(!(await reopened.recommendations()).some(item => item.key === 'diffusion'));
-    assert.equal((await reopened.learning.getCreativeMemory()).length, 1); check();
+    assert.equal((await reopened.learning.getCreativeMemory()).length, 0);
+    const pending = await reopened.learning.getCreativeMemory('default', { includePending: true });
+    assert.equal(pending.length, 1);
+    assert.equal(pending[0].status, 'pending');
+    assert.equal(preview.scriptRequest.pendingCreativeApproval, true);
+    await db.reviewLearningRecommendation(lesson.id, 'approved');
+    assert.equal((await reopened.learning.getCreativeMemory())[0].id, lesson.id); check();
     const oldEnvironment = { studio: process.env.STUDIO_BACKUP_PASSPHRASE, backup: process.env.BACKUP_PASSPHRASE };
     delete process.env.STUDIO_BACKUP_PASSPHRASE; delete process.env.BACKUP_PASSPHRASE;
     try {
