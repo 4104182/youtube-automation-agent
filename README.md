@@ -6,7 +6,7 @@
 
 **[Download ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
 
-[![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-18.17%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml)
 
 [![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/overview.png)](assets/screenshots/overview.png)
 
@@ -74,7 +74,7 @@ For an illustrated or faceless YouTube video, import the recording and artwork, 
 
 ## Getting Started
 
-**Just exploring?** Run the [shot planner example](examples/README.md) with Node.js alone. For the dashboard, use a current Node.js LTS release and npm. The package declares Node.js 18.17 as its minimum. Git is optional.
+**Just exploring?** Run the [shot planner example](examples/README.md) with Node.js alone. For the dashboard, use a current Node.js LTS release and npm. The package declares Node.js 22.9 as its minimum for the dashboard. Use Node.js 24 LTS for a fresh installation. Git is optional.
 
 ### 1. Get the source
 

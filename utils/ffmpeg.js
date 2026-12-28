@@ -23,7 +23,8 @@ function getFFmpegPath() {
   }
 
   try {
-    cachedPath = require('ffmpeg-static');
+    const bundled = require('ffmpeg-static');
+    cachedPath = bundled && fs.existsSync(bundled) ? bundled : null;
   } catch (error) {
     cachedPath = null;
   }

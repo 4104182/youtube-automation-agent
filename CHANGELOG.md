@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The dashboard now requires Node.js 22.9 or newer. Use Node.js 24 and run `npm ci` again before upgrading the dashboard. Back up your studio data first.
+- Updated SQLite, Sharp, Playwright and scheduling dependencies. If the optional bundled FFmpeg executable is absent, the studio tries the system installation.
+- Scheduler health now reflects active timers. Repeated initialization reuses existing timers and scheduled jobs skip overlapping runs.
+
 ## v2.12.0-rc.1 — 2026-12-28
 
 This release candidate is for local testing. Windows speech recognition, live AI providers and YouTube publishing require separate verification.

@@ -19,11 +19,17 @@ jobs:
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 24
           cache: npm
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Install browser for rendering checks
+        run: npx playwright install --with-deps chromium --only-shell
+
+      - name: Verify local dependencies
+        run: npm run doctor
 
       - name: Lint
         run: npm run lint

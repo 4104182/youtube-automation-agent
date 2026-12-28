@@ -13,7 +13,7 @@ async function doctor() {
   }
   await check('Node.js', () => {
     const [major, minor] = process.versions.node.split('.').map(Number);
-    if (major < 18 || (major === 18 && minor < 17)) throw Error();
+    if (major < 22 || (major === 22 && minor < 9)) throw Error();
     return process.version;
   }, 'Install a current Node.js LTS release.');
   await check('SQLite', async () => {

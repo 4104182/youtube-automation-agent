@@ -35,6 +35,7 @@ class SystemTest {
       { name: 'Production Readiness Gate', test: () => this.testProductionReadinessGate() },
       { name: 'Durable Multi-Provider Video Generation', test: () => this.testVideoProviderLayer() },
       { name: 'Scene Repair Studio', test: () => this.testSceneRepairStudio() },
+      { name: 'Scheduled task lifecycle', test: () => require('./scripts/tests/scheduler-lifecycle')() },
       { name: 'Growth report attribution', test: () => require('./scripts/tests/growth-report')() },
       { name: 'Live demo storyboard import', test: () => require('./scripts/tests/storyboard-import')() },
       { name: 'Narration Driven Shot Planner', test: () => require('./scripts/tests/narration-shot-planner').narrationShotPlannerTests() },
@@ -2029,7 +2030,7 @@ class SystemTest {
 
     // Discussion #74: sharp 0.33's wasm32 build crashes with @emnapi/runtime >= 1.4
     // (Termux and other platforms without a native binary).
-    const [major, minor] = require('sharp/package.json').version.split('.').map(Number);
+    const [major, minor] = require('sharp').versions.sharp.split('.').map(Number);
     if (major === 0 && minor < 34) {
       throw new Error(`sharp ${major}.${minor} cannot load its wasm32 build with current @emnapi/runtime`);
     }
