@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Copy narration with keyboard support and a manual fallback. Export a printable shot list with `--text` or WebVTT subtitles with `--vtt`.
+- Build a local archive containing just the offline tools and examples with `npm run pack:offline`.
+
 - Draft SRT subtitles from UTF-8 text offline. The planner recognizes Urdu and Hindi sentence endings and keeps common English titles with names.
 - Keyboard users can skip dashboard navigation without changing the active view.
 

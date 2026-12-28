@@ -10,6 +10,13 @@ module.exports = function testImport() {
   assert.deepEqual(scenes.map(s => s.frameKind), ['signal', 'crossing']);
   assert.equal(scenes[0].estimatedSeconds, 4.5);
   assert.equal(plan.shots.map(s => s.spokenText).join(' '), first.text + ' ' + second.text);
+  const split = importPlan({ ...data, shots: [{ ...first, text: 'One. Two!' }, { ...second, text: 'آج بارش ہوئی۔' }] });
+  const before = JSON.stringify(split);
+  const rows = importPlan.textPlan(split).split('\n');
+  assert.match(rows[0], /estimated/);
+  assert.deepEqual(rows.slice(1).map(row => row.split(' | ')[2]), ['signal', 'signal', 'crossing']);
+  assert.ok(rows[3].endsWith('آج بارش ہوئی۔'));
+  assert.equal(JSON.stringify(split), before);
   for (const change of [{ format: 'other' }, { schemaVersion: 3 }, { totalShots: 3 },
     { shots: [second, first] }, { shots: [], totalShots: 0 }]) {
     assert.throws(() => importPlan({ ...data, ...change }));

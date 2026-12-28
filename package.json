@@ -22,6 +22,7 @@
   ],
   "main": "index.js",
   "scripts": {
+    "pack:offline": "node scripts/packaging/pack-offline.js",
     "demo:storyboard": "node scripts/docs/record-storyboard.js",
     "test:speech": "node scripts/tests/verify-installed-speech.js",
     "doctor": "node scripts/doctor.js",

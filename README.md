@@ -28,6 +28,14 @@ Dr. Shah waited at the station.
 
 To try your own UTF-8 script, run `node scripts/subtitle-drafts.js "my script.txt" 135`. The optional number sets words per minute (40–400, default 150). Redirect stdout to a **new** file with `> draft.srt` in a UTF-8 shell. Use a different path from the input. Timing is estimated from words separated by spaces. Review pacing, line breaks and synchronization against your audio. The tool works offline on files up to 128 KiB.
 
+### WebVTT and printable shot lists
+
+Run `node scripts/subtitle-drafts.js examples/train.txt --vtt > train.vtt` for a browser caption track. Use a new output path. The [preview example](scripts/packaging/README.md) shows how to attach it to your own video.
+
+Run `node scripts/import-storyboard.js examples/storyboard.json --text` for a readable list of shot numbers, estimated time ranges, visual labels and narration. Omit `--text` for JSON.
+
+To install just these two commands locally, run `npm run pack:offline` from the extracted project. Install the printed archive with `npm install --offline --ignore-scripts --prefix ./local-tools "/path/to/archive.tgz"`. The [two commands](scripts/packaging/README.md) are in `local-tools/node_modules/.bin/`. This is a local archive only.
+
 ## Explore the dashboard
 
 [![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/overview.png)](assets/screenshots/overview.png)
@@ -60,7 +68,7 @@ The sample follows the last train out of a station. Compare the estimates in `sc
 
 1. Open the [storyboard editor](https://youtube-automation-agent-lime.vercel.app/#demo), edit a scene and choose **Export JSON**.
 2. In the [local dashboard](#getting-started), open **Overview → Import storyboard JSON** and select the file.
-3. Check the visual labels and estimated durations. Copy the narration before closing the tab. This preview stays in memory.
+3. Check the visual labels and estimated durations. Choose **Copy narration** before closing the tab. If clipboard access is blocked, use Ctrl+C or Command+C on the selected text. This preview stays in memory.
 
 For a local shot plan, run `node scripts/import-storyboard.js "export.json" > plan.json` with a **new** output filename. The planner recalculates timing from narration and may split a scene into multiple shots. The original visual labels and duration estimates remain in `scenes`.
 

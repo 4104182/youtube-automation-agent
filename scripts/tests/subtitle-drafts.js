@@ -13,6 +13,9 @@ function testDrafts() {
   }
   assert.equal(draft('Go now. Stop!', 120), '1\n00:00:00,000 --> 00:00:01,000\nGo now.\n\n2\n00:00:01,000 --> 00:00:01,500\nStop!\n');
   assert.equal(timestamp(3599.9999), '01:00:00,000');
+  assert.equal(timestamp(3599.9999, '.'), '01:00:00.000');
+  assert.equal(draft('A & <B> --> آج', 120, true),
+    'WEBVTT\n\n1\n00:00:00.000 --> 00:00:02.500\nA &amp; &lt;B&gt; --&gt; آج\n');
   assert.throws(() => draft(' '));
   for (const pace of [0, Infinity, NaN, 401]) assert.throws(() => draft('Hello', pace));
 }
