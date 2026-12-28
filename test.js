@@ -35,6 +35,7 @@ class SystemTest {
       { name: 'Production Readiness Gate', test: () => this.testProductionReadinessGate() },
       { name: 'Durable Multi-Provider Video Generation', test: () => this.testVideoProviderLayer() },
       { name: 'Scene Repair Studio', test: () => this.testSceneRepairStudio() },
+      { name: 'Live demo storyboard import', test: () => require('./scripts/tests/storyboard-import')() },
       { name: 'Narration Driven Shot Planner', test: () => require('./scripts/tests/narration-shot-planner').narrationShotPlannerTests() },
       { name: 'Manual Production Default', test: () => require('./scripts/tests/manual-production-default').manualProductionDefaultTests() },
       { name: 'Manual Production Persistence and API', test: () => require('./scripts/tests/manual-production-service').manualProductionServiceTests() },

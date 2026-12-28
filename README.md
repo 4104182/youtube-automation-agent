@@ -1,6 +1,8 @@
 # YouTube Automation Agent — self-hosted AI video production
 
-**Turn a script into a YouTube video on your own computer.** Use AI agents to research topics and draft scripts, plan shots from narration, render an MP4 locally with FFmpeg and schedule approved uploads. Create captioned YouTube Shorts from footage you already have.
+**Turn a script into a YouTube video on your own computer.** This open-source YouTube automation studio runs on Node.js. Use AI agents to research topics and draft scripts, plan shots from narration, render an MP4 locally with FFmpeg and schedule approved uploads. Create captioned YouTube Shorts from footage you already have.
+
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Storyboard_Editor-d64b12?style=for-the-badge)](https://youtube-automation-agent-lime.vercel.app/#demo)
 
 **[Download ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
 
@@ -15,6 +17,16 @@
 After [installation](#getting-started), run `npm run doctor` to check Node.js, SQLite, FFmpeg and Chromium. Then run `npm run demo:render` to create a three-second, silent 1080p sunrise video from three original illustrations. The command prints the local MP4 path after decoding the output. It uses no stock footage, cloud generation or YouTube account.
 
 [Read the rendering example](examples/README.md#render-a-local-mp4) · [Inspect the source](examples/render-storyboard.js) · [Report an issue](https://github.com/bilalsatti12/youtube/issues)
+
+## Import a storyboard from the live demo
+
+1. Open the [storyboard editor](https://youtube-automation-agent-lime.vercel.app/#demo), edit a scene and choose **Export JSON**.
+2. In the [local dashboard](#getting-started), open **Overview → Import storyboard JSON** and select the file.
+3. Check the visual labels and estimated durations. Copy the narration before closing the tab. This preview stays in memory.
+
+For a local shot plan, run `node scripts/import-storyboard.js "export.json" > plan.json` with a **new** output filename. The planner recalculates timing from narration and may split a scene into multiple shots. The original visual labels and duration estimates remain in `scenes`.
+
+Both paths accept version 2 exports up to 1 MiB with 1–500 ordered, nonempty shots. The file contains no media. Importing leaves existing productions untouched. Review artwork and narration separately before rendering.
 
 ## From narration to storyboard
 

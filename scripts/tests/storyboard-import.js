@@ -1,0 +1,20 @@
+const assert = require('node:assert/strict');
+const importPlan = require('../import-storyboard');
+
+module.exports = function testImport() {
+  const first = { scene: 1, text: 'A signal broke the silence on the red planet.', durationSec: 4.5, frameKind: 'signal' };
+  const second = { scene: 2, text: 'I followed it past the dunes to a gate.', durationSec: 4.5, frameKind: 'crossing' };
+  const data = { format: 'youtube-automation-agent-storyboard-demo', schemaVersion: 2,
+    totalShots: 2, shots: [first, second] };
+  const { scenes, plan } = importPlan(data);
+  assert.deepEqual(scenes.map(s => s.frameKind), ['signal', 'crossing']);
+  assert.equal(scenes[0].estimatedSeconds, 4.5);
+  assert.equal(plan.shots.map(s => s.spokenText).join(' '), first.text + ' ' + second.text);
+  for (const change of [{ format: 'other' }, { schemaVersion: 3 }, { totalShots: 3 },
+    { shots: [second, first] }, { shots: [], totalShots: 0 }]) {
+    assert.throws(() => importPlan({ ...data, ...change }));
+  }
+  for (const change of [{ text: ' ' }, { frameKind: {} }, { durationSec: -1 }]) {
+    assert.throws(() => importPlan({ ...data, shots: [{ ...first, ...change }, second] }));
+  }
+};
