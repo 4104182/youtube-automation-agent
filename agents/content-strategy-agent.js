@@ -156,7 +156,7 @@ class ContentStrategyAgent {
       return { topTopics: [], avgViews: 0, frequency: 0 };
     }
 
-    const topics = {};
+    const topics = Object.create(null);
     let totalViews = 0;
 
     videos.forEach(video => {
@@ -209,15 +209,18 @@ class ContentStrategyAgent {
   mergeTrendData(trends, competitors) {
     const mergedTopics = new Map();
 
-    // Add trending topics
+    // Repeated API rows must not multiply the apparent strength of one video.
+    const seenVideos = new Set();
     trends.forEach(trend => {
+      if (!trend?.title || (trend.url && seenVideos.has(trend.url))) return;
+      if (trend.url) seenVideos.add(trend.url);
       const keywords = this.extractKeywords(trend.title);
       keywords.forEach(keyword => {
         if (!mergedTopics.has(keyword)) {
           mergedTopics.set(keyword, { score: 0, sources: [], evidence: [] });
         }
         const topic = mergedTopics.get(keyword);
-        topic.score += trend.viewCount / 1000000; // Normalize by millions
+        topic.score += Math.max(0, Number(trend.viewCount) || 0) / 1000000; // Normalize by millions
         topic.sources.push('trending');
         topic.evidence.push({
           url: trend.url,
@@ -238,7 +241,7 @@ class ContentStrategyAgent {
             mergedTopics.set(topic, { score: 0, sources: [], evidence: [] });
           }
           const topicData = mergedTopics.get(topic);
-          topicData.score += avgViews / 100000; // Normalize
+          topicData.score += Math.max(0, Number(avgViews) || 0) / 100000; // Normalize
           topicData.sources.push('competitor');
           topicData.evidence.push(...evidence);
         });
@@ -327,12 +330,19 @@ class ContentStrategyAgent {
     const approvedLearnings = this.db.listLearningRecommendations
       ? (await this.db.listLearningRecommendations({ status: 'approved', limit: 10, excludeCategory: 'creative_observation' })).filter(item => item.status === 'approved' && item.category !== 'creative_observation' && (!profile?.editorialMetadata?.strategyVersion || item.evidence?.editorialStrategyVersion === profile.editorialMetadata.strategyVersion))
       : [];
-    const signals = this.trendingTopics.slice(0, 15).map(item => ({
-      topic: item.topic,
-      score: Number(item.score || 0),
-      sources: [...new Set(item.sources || [])],
-      evidence: item.evidence || []
-    }));
+    const signals = this.trendingTopics.slice(0, 15).map(item => {
+      const evidence = [...new Map((item.evidence || []).filter(source => {
+        try {
+          const url = new URL(source?.url);
+          return ['https:', 'http:'].includes(url.protocol) && !url.username && !url.password;
+        } catch { return false; }
+      }).map(source => [source.url, source])).values()].slice(0, 5);
+      const publishers = new Set(evidence.map(source => topicKey(source.publisher)).filter(Boolean));
+      return {
+        topic: item.topic, score: Number(item.score || 0), sources: [...new Set(item.sources || [])],
+        evidence, videoSourceCount: evidence.length, namedPublisherCount: publishers.size
+      };
+    });
     const sourceCatalog = [...new Map(
       signals.flatMap(signal => signal.evidence || []).map(source => [source.url, source])
     ).values()].slice(0, 30);
@@ -397,7 +407,7 @@ Operator-approved performance learnings to apply: ${JSON.stringify(research.appr
 Creator editorial profile and reconstruction policy: ${JSON.stringify(research.creatorEditorialProfile || {})}
 Creator creative observations (hypotheses, separate from measured performance): ${JSON.stringify(research.creativeMemory || [])}
 
-Do not invent trend data, statistics, sources, URLs, or factual claims. Use only exact URLs from the supplied source catalog. Apply only the supplied approved learnings; pending or rejected recommendations are not authorized. Prefer evergreen topics when the supplied signals are weak. Learnings with category "audience_demand" are audience-requested topics mined from real comments on published videos; prefer planning a video that directly answers one when it fits the channel objective, and cite it in the rationale.`;
+Publisher counts describe available metadata, not independent fact checks. A popularity signal is not proof of a claim. Do not invent trend data, statistics, sources, URLs, or factual claims. Use only exact URLs from the supplied source catalog. Apply only the supplied approved learnings; pending or rejected recommendations are not authorized. Prefer evergreen topics when the supplied signals are weak. Learnings with category "audience_demand" are audience-requested topics mined from real comments on published videos; prefer planning a video that directly answers one when it fits the channel objective, and cite it in the rationale.`;
 
     try {
       const response = await this.aiTextService.generateText(prompt, { maxTokens: 1800, temperature: 0.65 });

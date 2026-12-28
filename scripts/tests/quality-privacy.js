@@ -23,10 +23,18 @@ module.exports = async function qualityPrivacy() {
     const file = path.join(root, 'cover.png');
     await sharp({ create: { width: 320, height: 320, channels: 3, background: 'black' } }).png().toFile(file);
     const sentence = 'An unexpected change in the weather left the entire team waiting outside. ';
-    const result = await operator.runQualityChecks({ script: { title: '🎥'.repeat(100), fullScript: sentence.repeat(3) },
+    const result = await operator.runQualityChecks({ script: { title: '🎥'.repeat(100), fullScript: sentence.repeat(3),
+      mainContent: { sections: [
+        { visualType: 'story_scene', action: 'Opens the door' },
+        { visualType: 'supporting_diagram' },
+        { visualType: 'story_scene', action: 'opens  the door' },
+        { visualType: 'story_scene' }
+      ] } },
       assets: { thumbnail: { path: file } } });
     const byId = id => result.checks.find(item => item.id === id);
     assert.equal(byId('title').passed, true);
+    assert.match(byId('story_progression').message, /Scenes 1 and 3.*scene 4/);
+    assert.equal(byId('story_progression').blocking, false);
     assert.equal(byId('script_repetition').passed, false);
     assert.equal(byId('script_repetition').blocking, false);
     assert.match(byId('thumbnail_image').message, /low resolution.*crop.*low contrast/);

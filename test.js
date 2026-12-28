@@ -2221,11 +2221,16 @@ class SystemTest {
         await server.start();
         if (listenArgs?.host !== '127.0.0.1') throw new Error(`Dashboard server bound to ${listenArgs?.host} instead of loopback by default`);
         process.env.HOST = '0.0.0.0';
+        listenArgs = null;
+        await require('node:assert/strict').rejects(server.start(), /API_KEY/);
+        if (listenArgs) throw new Error('Network listener started without an API key');
+        process.env.API_KEY = 'local-fixture';
         await server.start();
         if (listenArgs?.host !== '0.0.0.0') throw new Error('HOST did not override the dashboard bind address');
       } finally {
         console.log = quietLog;
         delete process.env.HOST;
+        delete process.env.API_KEY;
       }
 
       // #66: credential and token files are owner-only.

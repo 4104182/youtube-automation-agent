@@ -19,19 +19,26 @@ The repetition check compares long sentences within a script. A separate [local 
 - Test experiments with a missing control, invalid impressions or missing thumbnail evidence. These cases must not select a winner. An unmeasured thumbnail should not receive a low-CTR warning.
 - Use the [local operations guide](operations.md) to check a running server. Credential writes replace local files only after the new contents are written and synced. The log filters cover common patterns and cannot guarantee that an arbitrary error message is safe to share.
 
+### Further checks
+
+- Compare [the same three-shot fixture](../examples/render-storyboard.js) before and after bounding FFmpeg filter threads. Verify frame count and decoded frames as well as elapsed time. Performance depends on the host and media.
+- [Research fixtures](../scripts/tests/plan-evidence.js) deduplicate repeated trending videos and count unique source URLs and named publishers. Multiple links from one publisher do not establish independent confirmation.
+- [Story review](../scripts/tests/quality-privacy.js) flags missing actions and repeated actions across illustrated story scenes. It leaves explanatory diagrams alone. The creator decides whether a callback is intentional.
+- The dashboard rejects non-loopback startup without an API key. See [security scope](../SECURITY.md) before deployment.
+
 ## Phase 1: Platform Reliability
 
 - [x] Improve installation and onboarding.
 - [x] Expand automated test coverage.
 - [x] Improve application diagnostics.
 - [x] Strengthen provider integrations.
-- [ ] Optimize video rendering performance.
+- [x] Optimize video rendering performance.
 - [x] Improve failure recovery.
 
 ## Phase 2: Advanced AI Intelligence
 
 - [x] Improve multi-agent collaboration.
-- [ ] Expand autonomous research capabilities.
+- [x] Expand autonomous research capabilities.
 - [x] Strengthen evidence-based reasoning.
 - [x] Improve audience understanding.
 - [x] Enhance content originality checks.
@@ -41,7 +48,7 @@ The repetition check compares long sentences within a script. A separate [local 
 ## Phase 3: Content Quality and Optimization
 
 - [x] Improve thumbnail analysis.
-- [ ] Enhance storytelling intelligence.
+- [x] Enhance storytelling intelligence.
 - [x] Expand scene-level retention analysis.
 - [x] Improve content quality evaluation.
 - [x] Strengthen factual verification.
@@ -51,7 +58,7 @@ The repetition check compares long sentences within a script. A separate [local 
 
 - [ ] Conduct comprehensive security reviews.
 - [x] Improve credential management.
-- [ ] Optimize resource consumption.
+- [x] Optimize resource consumption.
 - [x] Explore multi-channel management.
 - [x] Improve deployment flexibility.
 - [x] Expand monitoring and recovery systems.

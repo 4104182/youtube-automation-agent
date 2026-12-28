@@ -61,7 +61,7 @@ CHANNEL_NAME=Your Channel Name
 DEFAULT_PRIVACY_STATUS=private
 ```
 
-The dashboard listens on `127.0.0.1` by default. If you set `HOST=0.0.0.0` to reach it from other devices, also set `API_KEY`, which every request that changes something must then send in the `x-api-key` header.
+The dashboard listens on `127.0.0.1` by default. A non-loopback bind requires a nonempty `API_KEY` before startup. Protected requests need the `x-api-key` header. Keep the dashboard on loopback unless your network provides access controls and encrypted transport.
 
 ## Adding a provider
 

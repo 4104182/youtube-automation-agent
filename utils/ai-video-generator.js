@@ -650,11 +650,12 @@ class AIVideoGenerator {
     const seconds = count => (count / fps).toFixed(6);
     const fadeFrames = Math.min(15, Math.floor(frames / (2 * stills.length)));
     const boundary = index => Math.round(index * frames / stills.length);
-    const args = ['-y'];
+    // Bound filter parallelism on high-core hosts with many full-HD inputs.
+    const args = ['-y', '-filter_complex_threads', '2', '-filter_threads', '2'];
     for (const [index, still] of stills.entries()) {
       const overlap = index === stills.length - 1 ? 0 : fadeFrames;
       const count = boundary(index + 1) - boundary(index) + overlap;
-      args.push('-loop', '1', '-framerate', String(fps), '-t', seconds(count), '-i', still);
+      args.push('-threads', '1', '-loop', '1', '-framerate', String(fps), '-t', seconds(count), '-i', still);
     }
 
     if (stills.length === 1) {

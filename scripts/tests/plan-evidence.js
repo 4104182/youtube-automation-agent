@@ -13,9 +13,18 @@ module.exports = async function planEvidence() {
       }
     }))
   }, {});
-  agent.analyzeTrends = async () => {};
+  const signal = { title: 'Useful automation', publisher: 'Studio', url: 'https://example.org/demo', viewCount: 1000000 };
+  const trends = agent.mergeTrendData([signal, signal], []);
+  assert.equal(trends[0].score, 1);
+  agent.analyzeTrends = async () => {
+    agent.trendingTopics = [{ topic: 'Useful automation', evidence: [
+      signal, signal, { url: 'invalid' }, { ...signal, url: 'https://example.org/two' }
+    ] }];
+  };
   agent.generateAutonomousPlanWithAI = async () => [null, { topic: 'OLD topic' }, { topic: 'A fresh idea', sourceUrls: ['https://example.org/unverified'] }];
-  const { plan } = await agent.researchAndPlanChannel({ videos_per_run: 2, contentPillars: ['Explainers'] });
+  const { plan, research } = await agent.researchAndPlanChannel({ videos_per_run: 2, contentPillars: ['Explainers'] });
+  assert.equal(research.signals[0].videoSourceCount, 2);
+  assert.equal(research.signals[0].namedPublisherCount, 1);
   assert.deepEqual(plan.map(item => item.topic), ['A fresh idea', 'approved question']);
   assert.equal(plan[1].angle, 'Show the practical steps');
   assert.deepEqual(plan[0].sourceUrls, []);

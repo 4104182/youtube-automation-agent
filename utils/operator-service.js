@@ -45,6 +45,21 @@ class OperatorService {
           : finalVideo?.path ? 'Final MP4 asset is present' : 'Final MP4 is missing')
     ];
 
+    const sections = production.script?.mainContent?.sections;
+    if (Array.isArray(sections) && sections.length > 1) {
+      const sceneActions = new Map();
+      const notes = [];
+      for (const [index, section] of sections.entries()) {
+        if (section?.visualType !== 'story_scene') continue;
+        const action = String(section.action || '').trim().toLowerCase().replace(/\s+/g, ' ');
+        if (!action) notes.push('Give scene ' + (index + 1) + ' a visible action');
+        else if (sceneActions.has(action)) {
+          notes.push('Scenes ' + sceneActions.get(action) + ' and ' + (index + 1) +
+            ' repeat an action. Show a consequence or confirm an intentional callback');
+        } else sceneActions.set(action, index + 1);
+      }
+      if (notes.length) checks.push(this.check('story_progression', false, notes.slice(0, 5).join('. '), false));
+    }
     if (sentences.length > 1) {
       checks.push(this.check('script_repetition', repetitions === 0,
         repetitions ? repetitions + ' repeated long sentence(s). Check whether each repetition adds to the story.'
