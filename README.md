@@ -12,6 +12,12 @@
 
 *Dashboard preview with sample data. Select any screenshot to see it full size.*
 
+## Record the storyboard demo locally
+
+After [installation](#getting-started), run `npm run demo:storyboard`. Chromium opens the dashboard importer in an isolated page, imports [three sample scenes](examples/storyboard.json) and selects the narration. The command checks scene count and narration, then saves a silent 720p recording under `temp/` and prints its path. It never opens your channel database. Run `npx playwright install chromium --only-shell` if the browser is missing.
+
+This recording shows the import workflow. To create a video from artwork, use the separate example below.
+
 ## Render a sample video without an API key
 
 After [installation](#getting-started), run `npm run doctor` to check Node.js, SQLite, FFmpeg and Chromium. Then run `npm run demo:render` to create a three-second, silent 1080p sunrise video from three original illustrations. The command prints the local MP4 path after decoding the output. It uses no stock footage, cloud generation or YouTube account.

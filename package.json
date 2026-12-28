@@ -1,6 +1,6 @@
 {
   "name": "youtube-automation-agent",
-  "version": "2.11.0",
+  "version": "2.12.0-rc.1",
   "description": "Self-hosted YouTube automation with AI scriptwriting, narration-driven storyboards, local FFmpeg rendering, Shorts and channel analytics.",
   "repository": {
     "type": "git",
@@ -22,6 +22,8 @@
   ],
   "main": "index.js",
   "scripts": {
+    "demo:storyboard": "node scripts/docs/record-storyboard.js",
+    "test:speech": "node scripts/tests/verify-installed-speech.js",
     "doctor": "node scripts/doctor.js",
     "demo:render": "node examples/render-storyboard.js",
     "start": "node index.js",

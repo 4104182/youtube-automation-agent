@@ -1,5 +1,8 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Questions & setup help
-    url: https://github.com/bilalsatti12/youtube/discussions
-    about: For "how do I…" questions, setup help, and showing off what you built — use Discussions so Issues stays focused on bugs.
+  - name: Setup and troubleshooting
+    url: https://github.com/bilalsatti12/youtube/blob/master/SUPPORT.md
+    about: Find the setup guide, offline examples and help with common errors.
+  - name: First contribution
+    url: https://github.com/bilalsatti12/youtube/blob/master/CONTRIBUTING.md
+    about: Try a small test with an original script, without credentials or uploads.

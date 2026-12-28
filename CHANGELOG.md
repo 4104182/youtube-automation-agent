@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## v2.12.0-rc.1 — 2026-12-28
+
+This release candidate is for local testing. Windows speech recognition, live AI providers and YouTube publishing require separate verification.
+
+- Record the isolated storyboard import workflow with `npm run demo:storyboard`. The script verifies the sample narration and decodes the resulting MP4.
+- Run both installed recognizer checks with `npm run test:speech` on a compatible Windows system.
 
 - Import live demo v2 storyboards in Overview or run the offline planner with the included three-scene example.
 - Growth snapshots now default to the repository in package metadata, identify their source and show undefined ratios as N/A.
