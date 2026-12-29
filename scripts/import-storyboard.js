@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const { TextDecoder } = require('node:util');
 const readStoryboard = require('../dashboard/storyboard-import');
 const { buildShotPlan } = require('../utils/narration-shot-planner');
 
@@ -42,7 +43,14 @@ if (require.main === module) {
       if (args.length !== 1 || file.startsWith('--')) throw new Error('Usage: node scripts/import-storyboard.js export.json [--text]');
       const stat = fs.statSync(file);
       if (!stat.isFile() || stat.size > 1048576) throw new Error('Expected a file up to 1 MiB.');
-      const result = importPlan(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
+      const bytes = fs.readFileSync(file);
+      let source;
+      try {
+        source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        throw new Error('Expected a UTF-8 encoded storyboard.');
+      }
+      const result = importPlan(JSON.parse(source));
       console.log(text ? textPlan(result) : JSON.stringify(result, null, 2));
     }
   } catch (error) {
