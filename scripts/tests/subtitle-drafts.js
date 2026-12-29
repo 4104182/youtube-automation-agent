@@ -2,6 +2,17 @@ const assert = require('node:assert/strict');
 const { draft, timestamp } = require('../subtitle-drafts');
 
 function testDrafts() {
+  for (const web of [false, true]) {
+    for (const [input, expected] of [
+      ['Meet at 3 p.m. today. Bring tea.', ['Meet at 3 p.m. today.', 'Bring tea.']],
+      ['At 8 a.m. sharp.', ['At 8 a.m. sharp.']],
+      ['It was 3 p.m. We left.', ['It was 3 p.m.', 'We left.']],
+      ['At 8 a.m.\n\ntoday.', ['At 8 a.m.', 'today.']]
+    ]) {
+      const cues = draft(input, 120, web).trim().split('\n\n').slice(web ? 1 : 0);
+      assert.deepEqual(cues.map(cue => cue.split('\n')[2]), expected);
+    }
+  }
   for (const lines of [
     ['Dr. Shah arrived.', 'The ticket cost $3.50.'],
     ['کیا ہوا؟', 'علی گھر گیا۔', 'بارش آئی۔'],
