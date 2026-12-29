@@ -1,12 +1,33 @@
-# YouTube Automation Agent — scripts, subtitles and local video rendering
+# YouTube Automation Agent — open-source video studio for YouTube and Shorts
 
-**Plan shots, draft SRT subtitles and render videos on your own computer.** Start with a plain text script or a browser storyboard. The self-hosted Node.js dashboard adds AI-assisted scriptwriting, local FFmpeg rendering, captioned YouTube Shorts and scheduling for approved uploads. Connected features require setup and may cost money.
+[YouTube Automation Agent](https://youtube-automation-agent-lime.vercel.app/) helps you turn a script into a timed storyboard, subtitle files and a locally rendered MP4. This edition by Bilal Khurshid connects the browser editor to a self-hosted Node.js dashboard. Plan shots without signing in, then use FFmpeg on your computer to render videos and cut Shorts. Optional AI writing and scheduled uploads require setup. Connected services may charge fees.
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Storyboard_Editor-d64b12?style=for-the-badge)](https://youtube-automation-agent-lime.vercel.app/#demo)
 
 **[Download ZIP](https://github.com/bilalsatti12/youtube-automation-agent/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
 
 [![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube-automation-agent/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube-automation-agent/actions/workflows/ci.yml)
+
+## Try an eight-second video project
+
+Follow [Mountain Dawn from script to finished video](https://youtube-automation-agent-lime.vercel.app/faceless-youtube-automation/). The example includes a silent MP4, three stills in the edit, a JSON storyboard and separate English captions. You can check each cut without an API key.
+
+| Task | Try it in your browser | What to check |
+| --- | --- | --- |
+| Plan the scenes | [Storyboard editor](https://youtube-automation-agent-lime.vercel.app/#demo) | Select Mountain Dawn at 150 words per minute. The 20 words take eight seconds. |
+| Review the edit | [Printable shot list](https://youtube-automation-agent-lime.vercel.app/storyboard-to-shot-list/) | Open the [sample JSON](https://youtube-automation-agent-lime.vercel.app/mountain-dawn.json). The river starts at 2.8 seconds and the birds appear at 5.2 seconds. |
+| Add captions | [Script to SRT or WebVTT](https://youtube-automation-agent-lime.vercel.app/script-to-srt/) | Paste the [three lines](https://youtube-automation-agent-lime.vercel.app/mountain-dawn.txt), one per cue. Check the last cue ends at eight seconds. |
+| Plan Shorts | [Shorts cut planner](https://youtube-automation-agent-lime.vercel.app/youtube-shorts/) | Choose Mountain Dawn. The short source gives repeated cuts, so keep just one. |
+
+To compare the browser timing with the offline planner, put the downloaded `mountain-dawn.json` in the project root and run this with Node.js.
+
+```sh
+node scripts/import-storyboard.js mountain-dawn.json --text
+```
+
+You should see the same three time ranges. For a script read at a different pace, the [import walkthrough](https://youtube-automation-agent-lime.vercel.app/storyboard-import/) explains why the offline estimate can change. Check the final cuts against the recorded voice.
+
+[Install the local studio](https://youtube-automation-agent-lime.vercel.app/install/) to review a storyboard in the dashboard and try a sample render.
 
 [Browse good first issues](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Run offline tests](CONTRIBUTING.md#try-a-change-without-installing-dependencies) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
 
