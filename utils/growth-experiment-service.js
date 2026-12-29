@@ -373,7 +373,7 @@ class GrowthExperimentService {
     const clicks = Math.max(0, Number(end.clicks || 0) - Number(start.clicks || 0));
     const views = Math.max(0, Number(end.views || 0) - Number(start.views || 0));
     const intervalAverage = key => {
-      if (!views) return Number(end[key] || 0);
+      if (!views) return null;
       const weighted = (Number(end[key] || 0) * Number(end.views || 0))
         - (Number(start[key] || 0) * Number(start.views || 0));
       return Number(Math.max(0, weighted / views).toFixed(3));
