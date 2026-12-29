@@ -137,3 +137,20 @@ test('Doctor prints --help and -h without installed dependencies', () => {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('TSV keeps imported text in literal cells and rejects conflicting options', () => {
+  const { tsvPlan } = require('../import-storyboard');
+  for (const prefix of ['=', '+', '-', '@']) {
+    const output = tsvPlan({
+      scenes: [{ id: 1, frameKind: '  ' + prefix + 'A\tB' }],
+      plan: { shots: [{ parentSceneId: 1, narrationStart: 0, narrationEnd: 2, spokenText: prefix + 'آج | 月\r\nC' }] }
+    });
+    assert.deepEqual(output.split('\n'), ['shot\tstart_seconds\tend_seconds\tframe_kind\tspoken_text',
+      "1\t0\t2\t'  " + prefix + "A B\t'" + prefix + 'آج | 月 C']);
+  }
+  const file = path.resolve(__dirname, '../../examples/storyboard.json');
+  assert.equal(run('import-storyboard.js', file, '--tsv').trim().split('\n').length, 4);
+  const conflict = spawnSync(process.execPath, [path.resolve(__dirname, '../import-storyboard.js'), file, '--tsv', '--text']);
+  assert.equal(conflict.status, 1);
+  assert.match(conflict.stderr.toString(), /either --text or --tsv/);
+});
