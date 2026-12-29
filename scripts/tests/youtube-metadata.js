@@ -1,5 +1,10 @@
 const assert = require('node:assert/strict');
-const { assertValidYouTubeMetadata, normalizeTags, parseYouTubeFeed } = require('../../utils/youtube-metadata-validator');
+const {
+  assertValidYouTubeMetadata,
+  normalizeTags,
+  parseYouTubeFeed,
+  validateYouTubeMetadata
+} = require('../../utils/youtube-metadata-validator');
 
 module.exports = function youtubeMetadataTests() {
   const title = '🎥'.repeat(100);
@@ -14,6 +19,62 @@ module.exports = function youtubeMetadataTests() {
   const chapters = 'Intro\r\n\r\n00:00 Start\r01:30\tScene two\n02:00 End';
   assert.equal(assertValidYouTubeMetadata({ seo: { title, description: chapters } }).value.description,
     'Intro\n\n00:00 Start\n01:30 Scene two\n02:00 End');
+
+  // Positive cases: direct, snippet, and seo inputs with absent or empty descriptions
+  for (const validInput of [
+    { title: 'Valid direct title' },
+    { title: 'Valid null description', description: null },
+    { title: 'Valid empty description', description: '' },
+    { snippet: { title: 'Valid snippet title' } },
+    { seo: { title: 'Valid seo title', description: undefined } }
+  ]) {
+    const result = validateYouTubeMetadata(validInput);
+    assert.equal(result.valid, true);
+    assert.equal(result.errors.length, 0);
+    assert.equal(result.value.description, '');
+    assert.ok(result.warnings.some(warning => /description is empty/i.test(warning)));
+  }
+
+  // Negative cases: non-string titles and descriptions must be rejected before coercion
+  const wrappers = [
+    payload => payload,
+    payload => ({ snippet: payload }),
+    payload => ({ seo: payload })
+  ];
+  const malformedReport = validateYouTubeMetadata({
+    title: { text: 'SecretTitlePayload' },
+    description: ['secret-line-1', 'secret-line-2']
+  });
+  assert.equal(malformedReport.valid, false);
+  assert.equal(malformedReport.value.title, '');
+  assert.equal(malformedReport.value.description, '');
+  assert.ok(malformedReport.errors.some(error => /title/i.test(error)));
+  assert.ok(malformedReport.errors.some(error => /description/i.test(error)));
+  assert.doesNotMatch(malformedReport.errors.join(' '), /SecretTitlePayload|secret-line-1|secret-line-2|\[object Object\]/);
+
+  for (const wrap of wrappers) {
+    for (const badTitle of [{ text: 'Demo' }, ['Demo'], 123, 0, true, false]) {
+      const result = validateYouTubeMetadata(wrap({ title: badTitle, description: 'Valid description' }));
+      assert.equal(result.valid, false);
+      assert.equal(result.value.title, '');
+      assert.ok(result.errors.some(error => /title/i.test(error)));
+      assert.doesNotMatch(result.errors.join(' '), /Demo|123|true|false|\[object Object\]/);
+      assert.throws(() => assertValidYouTubeMetadata(wrap({ title: badTitle, description: 'Valid description' })), {
+        code: 'INVALID_YOUTUBE_METADATA'
+      });
+    }
+    for (const badDescription of [{ text: 'SecretDesc' }, ['hello', 'world'], 42, 0, true, false]) {
+      const result = validateYouTubeMetadata(wrap({ title: 'Valid title', description: badDescription }));
+      assert.equal(result.valid, false);
+      assert.equal(result.value.description, '');
+      assert.ok(result.errors.some(error => /description/i.test(error)));
+      assert.doesNotMatch(result.errors.join(' '), /SecretDesc|hello|world|42|true|false|\[object Object\]/);
+      assert.throws(() => assertValidYouTubeMetadata(wrap({ title: 'Valid title', description: badDescription })), {
+        code: 'INVALID_YOUTUBE_METADATA'
+      });
+    }
+  }
+
   assert.deepEqual(normalizeTags(['x', '山', title, '#Demo', 'demo']), ['山', title, 'Demo']);
   const long = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(100));
   assert.deepEqual(normalizeTags([...long, 'a '.repeat(23), 'short']), [...long, 'short']);
@@ -40,3 +101,4 @@ module.exports = function youtubeMetadataTests() {
     /another channel/);
 
 };
+
