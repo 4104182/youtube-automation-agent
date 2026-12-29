@@ -36,6 +36,21 @@ Run `node scripts/import-storyboard.js examples/storyboard.json --text` for a re
 
 To install just these two commands locally, run `npm run pack:offline` from the extracted project. Install the printed archive with `npm install --offline --ignore-scripts --prefix ./local-tools "/path/to/archive.tgz"`. The [two commands](scripts/packaging/README.md) are in `local-tools/node_modules/.bin/`. This is a local archive only.
 
+### Use the offline tools from Node.js
+
+After installation, save this as `local-tools/demo.cjs` and run `node local-tools/demo.cjs`. The package reads no channel credentials and has no runtime dependencies.
+
+```js
+const { importPlan, textPlan, draft } = require('youtube-automation-offline-tools');
+const sample = require('youtube-automation-offline-tools/examples/storyboard.json');
+const result = importPlan(sample);
+console.log(textPlan(result));
+const narration = result.scenes.map(scene => scene.scriptText).join('\n\n');
+console.log(draft(narration, 150, true));
+```
+
+`importPlan` takes a version 2 storyboard object and returns scenes and an estimated shot plan. `draft` takes plain text and a pace of 40–400 words per minute. Omit the last argument for SRT or pass `true` for WebVTT. Review timing against recorded audio.
+
 ## Explore the dashboard
 
 [![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/overview.png)](assets/screenshots/overview.png)
