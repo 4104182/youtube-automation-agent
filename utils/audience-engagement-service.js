@@ -203,7 +203,8 @@ Comments: ${JSON.stringify(payload)}`;
       if (!known.has(entry?.commentId)) continue;
       const flags = (Array.isArray(entry.flags) ? entry.flags : []).filter(flag => COMMENT_FLAGS.includes(flag));
       const sentiment = ['positive', 'neutral', 'negative'].includes(entry.sentiment) ? entry.sentiment : 'neutral';
-      perComment.set(entry.commentId, { flags, sentiment });
+      const previous = perComment.get(entry.commentId)?.flags || [];
+      perComment.set(entry.commentId, { flags: [...new Set([...previous, ...flags])], sentiment });
     }
     const themes = (Array.isArray(raw?.themes) ? raw.themes : [])
       .map(theme => ({
