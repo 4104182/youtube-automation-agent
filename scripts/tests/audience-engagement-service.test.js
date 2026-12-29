@@ -21,3 +21,35 @@ test('duplicate classifications cannot undo quarantine in either order', () => {
     assert.deepEqual(themes.map(theme => theme.commentIds), [['b', 'c']]);
   }
 });
+
+test('topics keep the letters, marks and numbers of every script', () => {
+  const topic = title => AudienceEngagementService.prototype.normalizedTopic(title);
+  assert.equal(topic('سفر'), 'سفر');
+  assert.notEqual(topic('سفر'), topic('موسم'));
+  assert.equal(topic('  سفر،   کے لیے؟ '), 'سفر کے لیے');
+  assert.equal(topic('「京都」の旅、2日間！'), '京都 の旅 2日間');
+  assert.equal(topic('हिन्दी में सिखाओ'), 'हिन्दी में सिखाओ');
+  assert.equal(topic('Cafe\u0301 tour'), topic('CAFÉ tour'));
+
+  assert.equal(topic('How do I  START? (Part 2)'), 'how do i start part 2');
+  assert.equal(topic("Don't-stop_now"), 'don t stop now');
+  assert.equal(topic('1️⃣Budget tips ❤️'), '1 budget tips');
+  for (const empty of ['?!… —', '。、！', '❤️ 👨‍👩‍👧', '   ', '', null, undefined]) assert.equal(topic(empty), '');
+});
+
+test('a request in Urdu is saved as a recommendation of its own', async () => {
+  const saved = [];
+  const service = Object.assign(Object.create(AudienceEngagementService.prototype), {
+    db: {
+      getAudienceComment: async () => null,
+      saveLearningRecommendation: async recommendation => {
+        saved.push(recommendation);
+        return recommendation;
+      }
+    }
+  });
+  const theme = title => ({ title, kind: 'request', count: 3, summary: 'Synthetic example', commentIds: [] });
+  await service.refreshAudienceRecommendations('video-1', { analysisMethod: 'ai', themes: ['سفر', 'موسم', '؟؟'].map(theme) });
+  assert.deepEqual(saved.map(item => item.proposedChange.topic), ['سفر', 'موسم']);
+  assert.notEqual(saved[0].fingerprint, saved[1].fingerprint);
+});

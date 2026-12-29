@@ -297,7 +297,9 @@ Comments: ${JSON.stringify(payload)}`;
   }
 
   normalizedTopic(title) {
-    return String(title || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    // Emoji can carry invisible marks. Without this, a title of only emoji would not be empty.
+    const text = String(title || '').normalize('NFC').toLowerCase().replace(/[\uFE00-\uFE0F\u20E3]/g, ' ');
+    return (text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) || []).join(' ');
   }
 
   audienceFingerprint(videoId, topic) {
