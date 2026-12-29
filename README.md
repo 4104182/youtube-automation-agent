@@ -229,6 +229,8 @@ The Node.js and Express server connects the dashboard, SQLite storage and specia
 
 ## Maintainer and license
 
-[Bilal Khurshid](https://github.com/bilalsatti12) maintains this independent version of [darkzOGx’s YouTube Automation Agent](https://github.com/darkzOGx/youtube-automation-agent). Changes in this repository include [character reference review](https://github.com/bilalsatti12/youtube-automation-agent/commit/372c52e9819a3c4afc6358c032414d4655a0d182), [FlowPilot integration](https://github.com/bilalsatti12/youtube-automation-agent/commit/77f1b3affa221f1ea6baa8f877e2ed573ed8bb66) and [narration-driven shot planning](https://github.com/bilalsatti12/youtube-automation-agent/commit/0b51d9465ec7a9f3577851773d1c945a7a559518).
+[Bilal Khurshid](https://github.com/bilalsatti12) maintains **YouTube Automation Agent** with contributions from the open-source community.
+
+This edition builds on the original MIT-licensed project and adds [character reference review](https://github.com/bilalsatti12/youtube-automation-agent/commit/372c52e9819a3c4afc6358c032414d4655a0d182), [FlowPilot integration](https://github.com/bilalsatti12/youtube-automation-agent/commit/77f1b3affa221f1ea6baa8f877e2ed573ed8bb66) and [narration-driven shot planning](https://github.com/bilalsatti12/youtube-automation-agent/commit/0b51d9465ec7a9f3577851773d1c945a7a559518).
 
 [MIT license and original copyright](LICENSE) · [Provider acknowledgments](docs/providers.md#acknowledgments) · [Commit history](https://github.com/bilalsatti12/youtube-automation-agent/commits/master/)
