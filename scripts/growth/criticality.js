@@ -37,7 +37,6 @@ function activity(issues, comments) {
 // Mirror v2.0.4 internal/scorer/default_config.yml. Refuse to estimate if
 // any inputs are missing or the raw result cannot be reproduced.
 function estimate(raw, counts) {
-  const fields = Object.fromEntries(raw.trim().split(/\r?\n/).map(line => line.split(': ')));
   const config = [
     ['created_since', 120, 1], ['updated_since', 120, 1],
     ['contributor_count', 5000, 2], ['org_count', 10, 1],
@@ -45,6 +44,25 @@ function estimate(raw, counts) {
     ['updated_issues_count', 5000, 0.5], ['closed_issues_count', 5000, 0.5],
     ['issue_comment_frequency', 15, 1], ['github_mention_count', 500000, 2]
   ];
+  const entries = raw.trim().split(/\r?\n/).map(line => line.split(': '));
+
+const scoringKeys = new Set([
+  'default_score',
+  ...config.map(([key]) => 'legacy.' + key)
+]);
+
+const seen = new Set();
+
+for (const [key] of entries) {
+  if (scoringKeys.has(key)) {
+    if (seen.has(key)) {
+      throw Error('Duplicate scoring key: ' + key);
+    }
+    seen.add(key);
+  }
+}
+
+const fields = Object.fromEntries(entries);
   function score(overrides) {
     let sum = 0, weights = 0;
     for (const [key, limit, weight] of config) {
