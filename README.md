@@ -4,13 +4,13 @@
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Storyboard_Editor-d64b12?style=for-the-badge)](https://youtube-automation-agent-lime.vercel.app/#demo)
 
-**[Download ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
+**[Download ZIP](https://github.com/bilalsatti12/youtube-automation-agent/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
 
-[![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube-automation-agent/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube-automation-agent/actions/workflows/ci.yml)
 
-[Browse good first issues](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Run offline tests](CONTRIBUTING.md#try-a-change-without-installing-dependencies) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
+[Browse good first issues](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Run offline tests](CONTRIBUTING.md#try-a-change-without-installing-dependencies) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
 
-**First pull request?** [Find a task with no comments](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+comments%3A0) or [choose by skill](CONTRIBUTING.md#choose-a-task). You can test the command-line tools with Node.js alone, without an API key or a YouTube account.
+**First pull request?** [Find a task with no comments](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+comments%3A0) or [choose by skill](CONTRIBUTING.md#choose-a-task). You can test the command-line tools with Node.js alone, without an API key or a YouTube account.
 
 ## Try a script without installing packages
 
@@ -77,7 +77,7 @@ This recording shows the import workflow. To create a video from artwork, use th
 
 After [installation](#getting-started), run `npm run doctor` to check Node.js, SQLite, FFmpeg and Chromium. Then run `npm run demo:render` to create a three-second, silent 1080p sunrise video from three original illustrations. The command prints the local MP4 path after decoding the output. It uses no stock footage, cloud generation or YouTube account.
 
-[Read the rendering example](examples/README.md#render-a-local-mp4) · [Inspect the source](examples/render-storyboard.js) · [Report an issue](https://github.com/bilalsatti12/youtube/issues)
+[Read the rendering example](examples/README.md#render-a-local-mp4) · [Inspect the source](examples/render-storyboard.js) · [Report an issue](https://github.com/bilalsatti12/youtube-automation-agent/issues)
 
 ## Import a storyboard from the live demo
 
@@ -135,11 +135,11 @@ To verify a download after installing dependencies and Chromium, run `npm run te
 
 ### 1. Get the source
 
-[Download and extract the ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip), then open a terminal in the folder containing `package.json`. If you use Git, run these commands instead.
+[Download and extract the ZIP](https://github.com/bilalsatti12/youtube-automation-agent/archive/refs/heads/master.zip), then open a terminal in the folder containing `package.json`. If you use Git, run these commands instead.
 
 ```bash
-git clone https://github.com/bilalsatti12/youtube.git
-cd youtube
+git clone https://github.com/bilalsatti12/youtube-automation-agent.git
+cd youtube-automation-agent
 ```
 
 ### 2. Install and start
@@ -200,14 +200,14 @@ config/credentials.json
 The Node.js and Express server connects the dashboard, SQLite storage and specialized agents. Explore the [HTTP API](docs/api.md), [feature guide](docs/features.md), [provider integrations](docs/providers.md) and [changelog](CHANGELOG.md).
 
 - **First contribution** — Try the [offline example](examples/README.md) with a different script. If a cut looks wrong, share a short original sentence and the expected split.
-- **Found a bug?** [Report it](https://github.com/bilalsatti12/youtube/issues/new?template=bug_report.yml) with the smallest reproducible example. For sensitive reports follow the [security policy](SECURITY.md).
-- **Have an idea?** [Suggest a feature](https://github.com/bilalsatti12/youtube/issues/new?template=feature_request.yml) and describe the creator workflow it would improve.
+- **Found a bug?** [Report it](https://github.com/bilalsatti12/youtube-automation-agent/issues/new?template=bug_report.yml) with the smallest reproducible example. For sensitive reports follow the [security policy](SECURITY.md).
+- **Have an idea?** [Suggest a feature](https://github.com/bilalsatti12/youtube-automation-agent/issues/new?template=feature_request.yml) and describe the creator workflow it would improve.
 - **Sending a change?** Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Run `npm run lint` and `npm test` before opening a pull request.
 
 [Get support](SUPPORT.md) · [Development roadmap](docs/roadmap.md) · [Verified output submission guide](examples/README.md#made-with-youtube-automation-agent)
 
 ## Maintainer and license
 
-[Bilal Khurshid](https://github.com/bilalsatti12) maintains this independent version of [darkzOGx’s YouTube Automation Agent](https://github.com/darkzOGx/youtube-automation-agent). Changes in this repository include [character reference review](https://github.com/bilalsatti12/youtube/commit/372c52e9819a3c4afc6358c032414d4655a0d182), [FlowPilot integration](https://github.com/bilalsatti12/youtube/commit/77f1b3affa221f1ea6baa8f877e2ed573ed8bb66) and [narration-driven shot planning](https://github.com/bilalsatti12/youtube/commit/0b51d9465ec7a9f3577851773d1c945a7a559518).
+[Bilal Khurshid](https://github.com/bilalsatti12) maintains this independent version of [darkzOGx’s YouTube Automation Agent](https://github.com/darkzOGx/youtube-automation-agent). Changes in this repository include [character reference review](https://github.com/bilalsatti12/youtube-automation-agent/commit/372c52e9819a3c4afc6358c032414d4655a0d182), [FlowPilot integration](https://github.com/bilalsatti12/youtube-automation-agent/commit/77f1b3affa221f1ea6baa8f877e2ed573ed8bb66) and [narration-driven shot planning](https://github.com/bilalsatti12/youtube-automation-agent/commit/0b51d9465ec7a9f3577851773d1c945a7a559518).
 
-[MIT license and original copyright](LICENSE) · [Provider acknowledgments](docs/providers.md#acknowledgments) · [Commit history](https://github.com/bilalsatti12/youtube/commits/master/)
+[MIT license and original copyright](LICENSE) · [Provider acknowledgments](docs/providers.md#acknowledgments) · [Commit history](https://github.com/bilalsatti12/youtube-automation-agent/commits/master/)

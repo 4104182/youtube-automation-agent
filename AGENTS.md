@@ -10,7 +10,7 @@ Follow the source-only Git workflow in `CONTRIBUTING.md` for every development t
 - Continue this existing application on `master`.
 - Implement and verify the requested work; run relevant tests and lint.
 - Review all changed, new and untracked source, then commit all intended verified source, tests, safe configuration examples, scripts and documentation.
-- Push routine verified non-secret source changes to `https://github.com/bilalsatti12/youtube.git` on `master`. This is explicitly authorized by the creator.
+- Push routine verified non-secret source changes to `https://github.com/bilalsatti12/youtube-automation-agent.git` on `master`. This is explicitly authorized by the creator.
 - Verify the remote branch SHA equals local HEAD and report the SHA and push status.
 - Preserve the public upstream; never push to the original author's repository.
 - Never force-push, reset history or overwrite unrelated work without explicit creator authorization.

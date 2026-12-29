@@ -10,7 +10,7 @@ Screen reader usability, touch devices, high zoom and other browsers need direct
 
 ## Report a barrier
 
-[Open a bug report](https://github.com/bilalsatti12/youtube/issues/new?template=bug_report.yml). Include the view name, browser, zoom, input method or assistive technology, steps and expected result. Sample data is enough. Remove account details, tokens and channel data.
+[Open a bug report](https://github.com/bilalsatti12/youtube-automation-agent/issues/new?template=bug_report.yml). Include the view name, browser, zoom, input method or assistive technology, steps and expected result. Sample data is enough. Remove account details, tokens and channel data.
 
 ## Recover from a failed storyboard replacement with the keyboard
 

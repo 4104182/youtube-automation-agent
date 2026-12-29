@@ -4,11 +4,11 @@
   "description": "Self-hosted YouTube automation with AI scriptwriting, narration-driven storyboards, local FFmpeg rendering, Shorts and channel analytics.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/bilalsatti12/youtube.git"
+    "url": "git+https://github.com/bilalsatti12/youtube-automation-agent.git"
   },
   "homepage": "https://youtube-automation-agent-lime.vercel.app/",
   "bugs": {
-    "url": "https://github.com/bilalsatti12/youtube/issues"
+    "url": "https://github.com/bilalsatti12/youtube-automation-agent/issues"
   },
   "keywords": [
     "youtube-automation",
