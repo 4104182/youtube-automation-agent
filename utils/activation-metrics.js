@@ -48,7 +48,7 @@ class ActivationMetrics {
   }
 
   async getSummary() {
-    const [setupCompletedAt, jobs, productions, approvedRows, publishedRows] = await Promise.all([
+    const [setupCompletedAt, jobs, productions, approvedRows, publications] = await Promise.all([
       this.db.getSetting('setup_completed_at'),
       this.db.listGenerationJobs(1000),
       this.db.getProductionPipeline(),
@@ -74,6 +74,9 @@ class ActivationMetrics {
     const completedJobs = jobs.filter(job => job.status === 'completed');
     const failedJobs = jobs.filter(job => job.status === 'failed');
     const firstApprovedAt = approvedRows[0]?.reviewed_at || approvedRows[0]?.created_at || null;
+    const publishedRows = publications.filter(row =>
+      typeof row.youtube_url === 'string' && row.youtube_url.trim() !== ''
+    );
     const firstPublishedAt = publishedRows[0]?.published_at || null;
 
     return {
