@@ -2977,13 +2977,37 @@ class SystemTest {
     }
 
     if (available) {
+      const assert = require('node:assert/strict');
       const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'yaa-duration-'));
+      const cwd = process.cwd();
+      const savedProbe = process.env.FFPROBE_PATH;
       try {
         const audioPath = path.join(directory, 'duration.m4a');
         await runFFmpeg(['-y', '-f', 'lavfi', '-i', 'sine=frequency=440:duration=1', '-c:a', 'aac', audioPath]);
         const duration = await getMediaDuration(audioPath);
         if (duration < 0.9 || duration > 1.2) throw new Error(`Media duration probe returned ${duration}`);
+
+        // ffprobe reports 0.125 s exactly. The FFmpeg fallback rounds to hundredths.
+        const wav = path.join(directory, '-intro.wav');
+        await runFFmpeg(['-nostdin', '-f', 'lavfi', '-i', 'anullsrc=r=8000:cl=mono', '-t', '0.125', '-c:a', 'pcm_s16le', wav]);
+        const expected = await getMediaDuration(wav);
+        assert.ok(Math.abs(expected - 0.125) < 0.01);
+        process.chdir(directory);
+        await fs.copyFile(wav, 'intro.wav');
+        await fs.copyFile(wav, '-intro clip.wav');
+        for (const name of ['./-intro.wav', 'intro.wav', '-intro.wav', '-intro clip.wav']) {
+          assert.equal(await getMediaDuration(name), expected, name);
+        }
+        await assert.rejects(getMediaDuration('-missing.wav'), /Could not determine media duration for -missing\.wav/);
+
+        process.env.FFPROBE_PATH = path.join(directory, 'missing-ffprobe');
+        const fallback = await getMediaDuration('-intro.wav');
+        assert.ok(Math.abs(fallback - 0.125) < 0.01);
+        assert.equal(fallback, await getMediaDuration('./-intro.wav'));
       } finally {
+        process.chdir(cwd);
+        if (savedProbe === undefined) delete process.env.FFPROBE_PATH;
+        else process.env.FFPROBE_PATH = savedProbe;
         await fs.rm(directory, { recursive: true, force: true });
       }
     }

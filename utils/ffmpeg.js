@@ -57,10 +57,14 @@ function getFFprobePath() {
 }
 
 async function getMediaDuration(filePath) {
+  // ffprobe parses a bare leading dash as an option. A lone '-' means stdin.
+  const probeInput = typeof filePath === 'string' && filePath.startsWith('-') && filePath !== '-'
+    ? `./${filePath}`
+    : filePath;
   try {
     const { stdout } = await execFileAsync(getFFprobePath(), [
       '-v', 'error', '-show_entries', 'format=duration',
-      '-of', 'default=noprint_wrappers=1:nokey=1', filePath
+      '-of', 'default=noprint_wrappers=1:nokey=1', probeInput
     ]);
     const duration = Number(String(stdout || '').trim());
     if (Number.isFinite(duration) && duration > 0) return duration;
