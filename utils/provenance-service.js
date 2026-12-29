@@ -94,8 +94,8 @@ class ProvenanceService {
         url,
         title: this.text(item?.title, 300) || url,
         publisher: this.text(item?.publisher, 200),
-        publishedAt: this.date(item?.publishedAt),
-        accessedAt: this.date(item?.accessedAt) || new Date().toISOString(),
+        publishedAt: this.date(item?.publishedAt, index, 'publishedAt'),
+        accessedAt: this.date(item?.accessedAt, index, 'accessedAt') || new Date().toISOString(),
         sourceType: SOURCE_TYPES.has(item?.sourceType) ? item.sourceType : 'other',
         status: SOURCE_STATUSES.has(item?.status) ? item.status : 'pending',
         notes: this.text(item?.notes, 1000)
@@ -151,10 +151,18 @@ class ProvenanceService {
     return String(value || '').trim().slice(0, limit);
   }
 
-  date(value) {
-    if (!value) return null;
-    const date = new Date(value);
-    return Number.isNaN(date.getTime()) ? null : date.toISOString();
+  date(value, index, field) {
+    if (value == null || value === '') return null;
+    const iso = /^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2}))?$/i;
+    if (typeof value === 'string' && iso.test(value)) {
+      // Validate the calendar day before applying the timezone offset.
+      const day = value.slice(0, 10);
+      const midnight = new Date(day);
+      const instant = new Date(value);
+      if (Number.isFinite(midnight.getTime()) && midnight.toISOString().startsWith(day)
+          && Number.isFinite(instant.getTime())) return instant.toISOString();
+    }
+    throw this.invalid('Source ' + (index + 1) + ' has an invalid ' + field);
   }
 
   invalid(message) {
