@@ -45,7 +45,7 @@ function trimRange(text,start,end) {
 function visualUnits(text) {
   const boundaries=new Set([0,text.length]);
   // Sentence endings, paragraph changes and clause changes remain reviewable editorial boundaries.
-  for(const match of text.matchAll(/[.!?;؟۔؛।॥]+(?:["'’”)]*)(?=\s|$)|\n+/gu)) {
+  for(const match of text.matchAll(/[.!?;؟۔؛।॥]+(?:["'’”)]*)(?=\s|$)|。+["'’”)」』]*|\n+/gu)) {
     // Keep a title with the following name, but still respect paragraph breaks.
     if(match[0]==='.' && /\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr)$/iu.test(text.slice(Math.max(0,match.index-6),match.index))
       && /^[ \t]+\p{L}/u.test(text.slice(match.index+1))) continue;
@@ -169,7 +169,12 @@ function buildShotPlan(scenes,options={}) {
     }
   }
   shots.forEach((shot,index)=>{shot.position=index;if(shot.isPause){shot.holdPrevious=index>0;shot.holdNext=index===0;}});
-  const complete=normalized(shots.filter(shot=>!shot.isPause).map(shot=>shot.spokenText).join(' '))===normalized(narrationText);
+  let coveredEnd=0;
+  const complete=shots.filter(shot=>!shot.isPause).every(shot=>{
+    const intact=shot.sourceStart>=coveredEnd&&!narrationText.slice(coveredEnd,shot.sourceStart).trim()
+      &&narrationText.slice(shot.sourceStart,shot.sourceEnd)===shot.spokenText;
+    coveredEnd=shot.sourceEnd;return intact;
+  })&&!narrationText.slice(coveredEnd).trim();
   if(!complete)failure('Shot extraction could not preserve all approved narration; no partial plan was produced.');
   return {version:1,shots,narrationText,timingBasis,duration:round(duration),alignmentMethod:alignment?supplied.method:null,warnings,coverage:{complete:true,spokenSegments:units.length,logicalScenes:scenes.length,plannedImages:shots.filter(shot=>shot.requiresNewImage).length,pauseHolds:shots.filter(shot=>shot.isPause).length,textSha256:crypto.createHash('sha256').update(normalized(narrationText)).digest('hex')}};
 }

@@ -7,7 +7,13 @@ function testDrafts() {
       ['Meet at 3 p.m. today. Bring tea.', ['Meet at 3 p.m. today.', 'Bring tea.']],
       ['At 8 a.m. sharp.', ['At 8 a.m. sharp.']],
       ['It was 3 p.m. We left.', ['It was 3 p.m.', 'We left.']],
-      ['At 8 a.m.\n\ntoday.', ['At 8 a.m.', 'today.']]
+      ['At 8 a.m.\n\ntoday.', ['At 8 a.m.', 'today.']],
+      ['先生です。元気ですか？', ['先生です。', '元気ですか？']],
+      ['先生です。', ['先生です。']],
+      ['代金は3.50です。お茶を買います。', ['代金は3.50です。', 'お茶を買います。']],
+      ['先生です。 元気ですか？', ['先生です。', '元気ですか？']],
+      ['「先生です。」元気ですか？', ['「先生です。」', '元気ですか？']],
+      ['少し待ちます。。。次に進みます。', ['少し待ちます。。。', '次に進みます。']]
     ]) {
       const cues = draft(input, 120, web).trim().split('\n\n').slice(web ? 1 : 0);
       assert.deepEqual(cues.map(cue => cue.split('\n')[2]), expected);
