@@ -4,6 +4,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { execFileSync, spawnSync } = require('node:child_process');
+const fs = require('node:fs');
+const os = require('node:os');
 const path = require('node:path');
 
 test('Storyboard validation and shot lists', require('./storyboard-import'));
@@ -57,5 +59,32 @@ test('Both offline commands print --help and -h without a sample file', () => {
       cwd: path.resolve(__dirname, '../..'), encoding: 'utf8'
     });
     assert.notEqual(invalid.status, 0, script + ' should still reject a missing file');
+  }
+});
+
+test('Doctor prints --help and -h without installed dependencies', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-help-'));
+  try {
+    const scriptsDir = path.join(dir, 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.copyFileSync(path.resolve(__dirname, '../doctor.js'), path.join(scriptsDir, 'doctor.js'));
+    for (const flag of ['--help', '-h']) {
+      const r = spawnSync(process.execPath, ['scripts/doctor.js', flag], {
+        cwd: dir, encoding: 'utf8'
+      });
+      assert.equal(r.status, 0, 'doctor.js ' + flag + ': ' + r.stderr);
+      assert.equal(r.stderr, '');
+      assert.match(r.stdout, /^Usage: node scripts\/doctor\.js/);
+      for (const pattern of [
+        /Node\.js/, /SQLite/, /FFmpeg/, /Chromium/,
+        /npm run doctor -- --health/, /3456/, /\bPORT\b/,
+        /provider credentials.*not checked/is, /-h, --help/
+      ]) {
+        assert.match(r.stdout, pattern);
+      }
+      assert.doesNotMatch(r.stdout, /^(OK|FAILED)\b/m);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });

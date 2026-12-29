@@ -1,7 +1,20 @@
 // Local installation checks only. Never load channel data or provider credentials.
-const { checkFFmpeg, ffmpegInstallHint } = require('../utils/ffmpeg');
+const HELP = `Usage: node scripts/doctor.js [--health]
+
+Run local installation checks for Node.js (>=22.9), SQLite, FFmpeg, and
+Chromium image decoding. Provider credentials, optional Windows speech, live
+providers, and YouTube access are not checked.
+
+  --health    also check a running local dashboard at http://127.0.0.1:<port>/health
+              (default port 3456; override with PORT)
+  -h, --help  show this text
+
+Example:
+  npm run doctor
+  npm run doctor -- --health`;
 
 async function doctor() {
+  const { checkFFmpeg, ffmpegInstallHint } = require('../utils/ffmpeg');
   async function check(name, probe, hint) {
     try {
       const detail = await probe();
@@ -58,4 +71,9 @@ async function doctor() {
   }
   console.log('Optional Windows speech, live providers and YouTube access are not checked.');
 }
-doctor().catch(error => { console.error(error.message); process.exitCode = 1; });
+const args = process.argv.slice(2);
+if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+  console.log(HELP);
+} else {
+  doctor().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
