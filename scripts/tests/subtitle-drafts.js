@@ -7,7 +7,11 @@ function testDrafts() {
       ['Meet at 3 p.m. today. Bring tea.', ['Meet at 3 p.m. today.', 'Bring tea.']],
       ['At 8 a.m. sharp.', ['At 8 a.m. sharp.']],
       ['It was 3 p.m. We left.', ['It was 3 p.m.', 'We left.']],
-      ['At 8 a.m.\n\ntoday.', ['At 8 a.m.', 'today.']]
+      ['At 8 a.m.\n\ntoday.', ['At 8 a.m.', 'today.']],
+      ['e.g. apples and pears.', ['e.g. apples and pears.']],
+      ['Use one tool, i.e. a hammer. Bring nails.', ['Use one tool, i.e. a hammer.', 'Bring nails.']],
+      ['Bring fruit, e.g.\n\napples and pears.', ['Bring fruit, e.g.', 'apples and pears.']],
+      ['First sentence. Second sentence.', ['First sentence.', 'Second sentence.']]
     ]) {
       const cues = draft(input, 120, web).trim().split('\n\n').slice(web ? 1 : 0);
       assert.deepEqual(cues.map(cue => cue.split('\n')[2]), expected);
