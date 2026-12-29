@@ -39,6 +39,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Install the versioned OpenSSF tool
         run: go install github.com/ossf/criticality_score/v2/cmd/criticality_score@v2.0.4
       - name: Collect public GitHub signals without Google Cloud
@@ -56,20 +62,10 @@ jobs:
             grep '^legacy\.' score.txt
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-      - name: Cross-check recent activity independently of the score
+      - name: Count actual GitHub records and compare activity
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          since=$(date -u -d '90 days ago' +%FT%TZ)
-          # Match the upstream endpoint, counting actual rows instead of inferring from pagination links.
-          if total=$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=all&since=$since&per_page=100" --jq 'length' | jq -es 'if length > 0 then add else error("No response") end'); then
-            echo "GitHub issues and PRs updated since $since (UTC): $total" >> "$GITHUB_STEP_SUMMARY"
-            if [[ "$total" -gt 0 ]] && grep -qx 'legacy.updated_issues_count: 0' score.txt; then
-              echo '::warning::GitHub reports activity but OpenSSF reported zero. Check pagination and collection timing.'
-              echo 'Activity mismatch detected. The OpenSSF score above is unchanged.' >> "$GITHUB_STEP_SUMMARY"
-            fi
-          else
-            echo 'GitHub activity comparison unavailable.' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          node scripts/growth/criticality.js score.txt | tee -a "$GITHUB_STEP_SUMMARY"

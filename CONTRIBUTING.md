@@ -43,6 +43,14 @@ Use the [issue form](https://github.com/bilalsatti12/youtube/issues/new/choose) 
 - The **Manual verification** workflow runs only on request. Choose **windows-speech** to run the installed recognizer checks. A Windows runner missing the recognizer or voice cannot pass. The same checks run locally with `npm run test:speech`.
 - Choose **openssf-criticality** to request a public GitHub signal report using OpenSSF criticality_score v2.0.4 with deps.dev disabled. The score is a point-in-time estimate. Missing output fails the job and must not be interpreted as a zero score. Check hosted runner availability and costs before running either job.
 
+### Reading the activity report
+
+The manual OpenSSF job keeps the original v2.0.4 score. Its [issue collector](https://github.com/ossf/criticality_score/blob/v2.0.4/internal/collector/github/legacy/issues.go) assumes the last page number gives the total when requesting one record per page. GitHub can return a next link without a last link.
+
+The separate diagnostic follows every page for the last 90 days. Closed records are the closed subset of updated issues and PRs. Conversation comments include PR discussions and exclude inline review comments. The local estimate uses those counts only after reproducing the raw score. It is not an official score or evidence of eligibility.
+
+For counts only, run `GITHUB_REPOSITORY=bilalsatti12/youtube node scripts/growth/criticality.js` in a POSIX shell with GitHub CLI authenticated. Offline fixtures run with `node --test scripts/tests/criticality.test.js`.
+
 ## Ground rules
 
 1. **One concern per PR.** Explain the user-visible change and link the issue where possible. If your change has independent parts, stack them as separate PRs.
