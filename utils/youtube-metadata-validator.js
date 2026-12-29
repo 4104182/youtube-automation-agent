@@ -35,11 +35,28 @@ function normalizeTags(input) {
   return unique;
 }
 
+function isPlainObject(value) {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function resolveMetadataSource(metadata) {
+  if (!isPlainObject(metadata)) return {};
+  if (metadata.snippet !== undefined && metadata.snippet !== null) {
+    return isPlainObject(metadata.snippet) ? metadata.snippet : {};
+  }
+  if (metadata.seo !== undefined && metadata.seo !== null) {
+    return isPlainObject(metadata.seo) ? metadata.seo : {};
+  }
+  return metadata;
+}
+
 function normalizeYouTubeMetadata(metadata = {}) {
-  const snippet = metadata?.snippet || metadata?.seo || metadata || {};
+  const snippet = resolveMetadataSource(metadata);
   return {
-    title: cleanText(snippet.title),
-    description: removeControlCharacters(String(snippet.description ?? '').replace(/\r\n?/g, '\n').replace(/\t/g, ' '), '', true).trim(),
+    title: typeof snippet.title === 'string' ? cleanText(snippet.title) : '',
+    description: typeof snippet.description === 'string'
+      ? removeControlCharacters(snippet.description.replace(/\r\n?/g, '\n').replace(/\t/g, ' '), '', true).trim()
+      : '',
     tags: normalizeTags(snippet.tags),
     categoryId: String(snippet.categoryId ?? snippet.metadata?.category ?? '22').trim(),
     defaultLanguage: String(snippet.defaultLanguage ?? snippet.metadata?.language ?? 'en').trim(),
@@ -48,16 +65,29 @@ function normalizeYouTubeMetadata(metadata = {}) {
 }
 
 function validateYouTubeMetadata(metadata = {}) {
+  const source = resolveMetadataSource(metadata);
+  const rawTitle = source.title;
+  const rawDescription = source.description;
+  const hasInvalidTitleType = rawTitle !== undefined && rawTitle !== null && typeof rawTitle !== 'string';
+  const hasInvalidDescriptionType = rawDescription !== undefined && rawDescription !== null && typeof rawDescription !== 'string';
   const value = normalizeYouTubeMetadata(metadata);
   const errors = [];
   const warnings = [];
 
-  if (!value.title) errors.push('A video title is required.');
+  if (hasInvalidTitleType) {
+    errors.push('Video title must be a string.');
+  } else if (!value.title) {
+    errors.push('A video title is required.');
+  }
   if (Array.from(value.title).length > MAX_TITLE_LENGTH) errors.push(`Title exceeds ${MAX_TITLE_LENGTH} characters.`);
   if (/[<>]/.test(value.title)) errors.push('Title cannot contain < or >.');
-  if (/[<>]/.test(value.description)) errors.push('Description cannot contain < or >.');
-  if (!value.description) warnings.push('The video description is empty.');
-  if (Array.from(value.description).length > MAX_DESCRIPTION_LENGTH) errors.push(`Description exceeds ${MAX_DESCRIPTION_LENGTH} characters.`);
+  if (hasInvalidDescriptionType) {
+    errors.push('Video description must be a string.');
+  } else {
+    if (/[<>]/.test(value.description)) errors.push('Description cannot contain < or >.');
+    if (!value.description) warnings.push('The video description is empty.');
+    if (Array.from(value.description).length > MAX_DESCRIPTION_LENGTH) errors.push(`Description exceeds ${MAX_DESCRIPTION_LENGTH} characters.`);
+  }
   if (!/^\d{1,3}$/.test(value.categoryId)) errors.push('YouTube category must be a numeric category ID.');
   if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(value.defaultLanguage)) errors.push('Default language must be a valid language code.');
   if (value.tags.length < 3) warnings.push('Fewer than three usable tags remain after validation.');
