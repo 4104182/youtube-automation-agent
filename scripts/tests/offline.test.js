@@ -3,7 +3,7 @@
 // This entry point must also work in a fresh checkout without node_modules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync } = require('node:child_process');
+const { execFileSync, spawnSync } = require('node:child_process');
 const path = require('node:path');
 
 test('Storyboard validation and shot lists', require('./storyboard-import'));
@@ -36,4 +36,26 @@ test('Subtitle CLI keeps warnings out of both caption formats', () => {
   assert.match(srt, /^1\n00:00:00,000 --> /);
   assert.match(vtt, /^WEBVTT\n\n1\n00:00:00\.000 --> /);
   assert.doesNotMatch(srt + vtt, /Draft only/);
+});
+
+test('Both offline commands print --help and -h without a sample file', () => {
+  const cases = [
+    ['subtitle-drafts.js', /words-per-minute/, /--vtt/, /examples\/train\.txt/],
+    ['import-storyboard.js', /--text/, /shot list/, /examples\/storyboard\.json/]
+  ];
+  for (const [script, ...patterns] of cases) {
+    for (const flag of ['--help', '-h']) {
+      const r = spawnSync(process.execPath, ['scripts/' + script, flag], {
+        cwd: path.resolve(__dirname, '../..'), encoding: 'utf8'
+      });
+      assert.equal(r.status, 0, script + ' ' + flag + ': ' + r.stderr);
+      assert.equal(r.stderr, '');
+      assert.match(r.stdout, new RegExp('Usage: node scripts/' + script.replace('.', '\\.')));
+      for (const pattern of patterns) assert.match(r.stdout, pattern);
+    }
+    const invalid = spawnSync(process.execPath, ['scripts/' + script, 'no-such-file'], {
+      cwd: path.resolve(__dirname, '../..'), encoding: 'utf8'
+    });
+    assert.notEqual(invalid.status, 0, script + ' should still reject a missing file');
+  }
 });
