@@ -4,6 +4,18 @@ const fs = require('node:fs');
 const readStoryboard = require('../dashboard/storyboard-import');
 const { buildShotPlan } = require('../utils/narration-shot-planner');
 
+const HELP = `Usage: node scripts/import-storyboard.js export.json [--text]
+
+Import a storyboard export (JSON, up to 1 MiB) and print the scenes with an
+estimated shot plan as JSON.
+
+  --text     print a numbered shot list instead of JSON
+  -h, --help show this text
+
+Example:
+  node scripts/import-storyboard.js examples/storyboard.json
+  node scripts/import-storyboard.js examples/storyboard.json --text`;
+
 function importPlan(data) {
   const scenes = readStoryboard(data);
   const plan = buildShotPlan(scenes);
@@ -21,14 +33,18 @@ function textPlan({ scenes, plan }) {
 if (require.main === module) {
   try {
     const args = process.argv.slice(2);
-    const text = args.includes('--text');
-    if (text) args.splice(args.indexOf('--text'), 1);
-    const [file] = args;
-    if (args.length !== 1 || file.startsWith('--')) throw new Error('Usage: node scripts/import-storyboard.js export.json [--text]');
-    const stat = fs.statSync(file);
-    if (!stat.isFile() || stat.size > 1048576) throw new Error('Expected a file up to 1 MiB.');
-    const result = importPlan(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
-    console.log(text ? textPlan(result) : JSON.stringify(result, null, 2));
+    if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+      console.log(HELP);
+    } else {
+      const text = args.includes('--text');
+      if (text) args.splice(args.indexOf('--text'), 1);
+      const [file] = args;
+      if (args.length !== 1 || file.startsWith('--')) throw new Error('Usage: node scripts/import-storyboard.js export.json [--text]');
+      const stat = fs.statSync(file);
+      if (!stat.isFile() || stat.size > 1048576) throw new Error('Expected a file up to 1 MiB.');
+      const result = importPlan(JSON.parse(fs.readFileSync(file, 'utf8').replace(/^\uFEFF/, '')));
+      console.log(text ? textPlan(result) : JSON.stringify(result, null, 2));
+    }
   } catch (error) {
     console.error('Storyboard import failed:', error.message);
     process.exitCode = 1;
@@ -36,3 +52,4 @@ if (require.main === module) {
 }
 module.exports = importPlan;
 module.exports.textPlan = textPlan;
+module.exports.HELP = HELP;
