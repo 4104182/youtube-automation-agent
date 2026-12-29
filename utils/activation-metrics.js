@@ -60,15 +60,19 @@ class ActivationMetrics {
       )
     ]);
 
-    const realVideos = [];
-    for (const production of productions.sort((a, b) => new Date(a.created_at) - new Date(b.created_at))) {
-      if (await this.validRealVideo(production)) realVideos.push(production);
+    const completions = [];
+    let realVideoCount = 0;
+    for (const production of productions) {
+      if (!await this.validRealVideo(production)) continue;
+      realVideoCount++;
+      const at = production.timeline?.readyForUpload || production.created_at;
+      if (typeof at === 'string' && Number.isFinite(Date.parse(at))) completions.push(at);
     }
+    completions.sort((a, b) => Date.parse(a) - Date.parse(b));
+    const [firstRealVideoAt = null, secondRealVideoAt = null] = completions;
 
     const completedJobs = jobs.filter(job => job.status === 'completed');
     const failedJobs = jobs.filter(job => job.status === 'failed');
-    const firstRealVideoAt = realVideos[0]?.timeline?.readyForUpload || realVideos[0]?.created_at || null;
-    const secondRealVideoAt = realVideos[1]?.timeline?.readyForUpload || realVideos[1]?.created_at || null;
     const firstApprovedAt = approvedRows[0]?.reviewed_at || approvedRows[0]?.created_at || null;
     const firstPublishedAt = publishedRows[0]?.published_at || null;
 
@@ -80,7 +84,7 @@ class ActivationMetrics {
         generationJobs: jobs.length,
         completedJobs: completedJobs.length,
         failedJobs: failedJobs.length,
-        realVideos: realVideos.length,
+        realVideos: realVideoCount,
         approvedVideos: approvedRows.length,
         publishedVideos: publishedRows.length
       },
