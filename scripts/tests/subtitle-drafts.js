@@ -4,6 +4,9 @@ const { draft, timestamp } = require('../subtitle-drafts');
 function testDrafts() {
   for (const web of [false, true]) {
     for (const [input, expected] of [
+      ['Il dit «Bonjour !» Puis il part.', ['Il dit «Bonjour !»', 'Puis il part.']],
+      ['Le mot «train» est court.', ['Le mot «train» est court.']],
+      ['«Bonjour !»Puis il part.', ['«Bonjour !»Puis il part.']],
       ['Meet at 3 p.m. today. Bring tea.', ['Meet at 3 p.m. today.', 'Bring tea.']],
       ['At 8 a.m. sharp.', ['At 8 a.m. sharp.']],
       ['It was 3 p.m. We left.', ['It was 3 p.m.', 'We left.']],
@@ -11,6 +14,10 @@ function testDrafts() {
     ]) {
       const cues = draft(input, 120, web).trim().split('\n\n').slice(web ? 1 : 0);
       assert.deepEqual(cues.map(cue => cue.split('\n')[2]), expected);
+      for (let i = 1; i < cues.length; i++) {
+        const previousEnd = cues[i - 1].split('\n')[1].split(' --> ')[1];
+        assert.equal(cues[i].split('\n')[1].split(' --> ')[0], previousEnd);
+      }
     }
   }
   for (const lines of [
