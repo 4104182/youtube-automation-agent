@@ -9,6 +9,31 @@ const os = require('node:os');
 const path = require('node:path');
 
 test('Storyboard validation and shot lists', require('./storyboard-import'));
+test('GitHub stars fill UTC days across month boundaries', () => {
+  // The snapshot module captures the current date when first loaded.
+  const result = execFileSync(process.execPath, ['-e', `
+    const RealDate = Date;
+    global.Date = class extends RealDate {
+      constructor(...args) {
+        super(...(args.length ? args : ['2026-03-02T00:15:00Z']));
+      }
+    };
+    const { groupStarsByDay } = require('./scripts/growth/snapshot-github');
+    const events = [
+      '2026-03-01T00:00:00Z',
+      '2026-02-27T23:59:59Z',
+      '2026-02-28T00:00:00Z',
+      '2026-02-28T23:59:59Z'
+    ].map(starred_at => ({ starred_at }));
+    console.log(JSON.stringify(groupStarsByDay(events, 3)));
+  `], { cwd: path.resolve(__dirname, '../..'), encoding: 'utf8' });
+  assert.deepEqual(JSON.parse(result), [
+    { date: '2026-02-28', stars: 2 },
+    { date: '2026-03-01', stars: 1 },
+    { date: '2026-03-02', stars: 0 }
+  ]);
+});
+
 test('Subtitle timing and multilingual text', require('./subtitle-drafts'));
 
 function run(script, ...args) {
