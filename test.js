@@ -3093,7 +3093,7 @@ class SystemTest {
 
   async testSlideshowRenderer() {
     const { AIVideoGenerator } = require('./utils/ai-video-generator');
-    const { checkFFmpeg, getMediaDuration } = require('./utils/ffmpeg');
+    const { checkFFmpeg, getMediaDuration, runFFmpeg } = require('./utils/ffmpeg');
     const fs = require('fs').promises;
     const os = require('os');
 
@@ -3169,7 +3169,17 @@ class SystemTest {
         const target = path.join(dir, name + '.mp4');
         await generator.renderSlidesToVideo(stills, frames / 30, target);
         const duration = await getMediaDuration(target);
-        if (Math.round(duration * 30) !== frames) throw new Error('Incorrect frame count for ' + name);
+        const { stdout } = await runFFmpeg([
+          '-nostdin', '-v', 'error', '-xerror', '-i', target, '-map', '0:v:0',
+          '-vsync', '0', '-progress', 'pipe:1', '-f', 'null', '-'
+        ]);
+        const decoded = Number([...stdout.matchAll(/^frame=\s*(\d+)\s*$/gm)].at(-1)?.[1]);
+        if (decoded !== frames || Math.round(duration * 30) !== frames) {
+          const version = (await runFFmpeg(['-version'])).stdout.split(/\r?\n/)[0];
+          throw new Error('Slideshow ' + name + ' expected ' + frames + ' frames at 30 fps, decoded ' +
+            (Number.isFinite(decoded) ? decoded : 'unknown') + ', duration ' + duration + 's on ' +
+            process.platform + ' ' + process.arch + ' (' + version + ')');
+        }
       }
       await require('node:assert/strict').rejects(
         generator.renderSlidesToVideo(stills, 0.01, videoPath), /at least one frame/
