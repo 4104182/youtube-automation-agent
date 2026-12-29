@@ -19,6 +19,30 @@ function run(script, ...args) {
   });
 }
 
+test('Storyboard CLI rejects invalid UTF-8 but accepts a BOM and encoded replacement characters', (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'storyboard-encoding-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'input.json');
+  const sample = fs.readFileSync(path.resolve(__dirname, '../../examples/storyboard.json'));
+  const offset = sample.indexOf('midnight');
+  assert.ok(offset >= 0);
+  const damaged = Buffer.from(sample);
+  damaged[offset] = 0xff;
+  fs.writeFileSync(file, damaged);
+  const bad = spawnSync(process.execPath, [path.resolve(__dirname, '../import-storyboard.js'), file, '--text'], {
+    encoding: 'utf8'
+  });
+  assert.equal(bad.status, 1);
+  assert.equal(bad.stdout, '');
+  assert.match(bad.stderr, /UTF-8/i);
+  assert.doesNotMatch(bad.stderr, /idnight/);
+
+  fs.writeFileSync(file, Buffer.concat([Buffer.from('\uFEFF'), sample]));
+  assert.match(run('import-storyboard.js', file, '--text'), /midnight/);
+  fs.writeFileSync(file, sample.toString('utf8').replace('midnight', '\uFFFDidnight'));
+  assert.match(run('import-storyboard.js', file, '--text'), /\uFFFDidnight/);
+});
+
 test('Sample storyboard produces readable JSON and a numbered list', () => {
   const input = 'examples/storyboard.json';
   const { scenes, plan } = JSON.parse(run('import-storyboard.js', input));
