@@ -6,6 +6,18 @@ Start with the [offline shot planner](examples/README.md) or the [dashboard setu
 
 [Find an open starter task](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Comment with a short proposed approach before starting to avoid duplicate work. A useful change fixes a specific user problem and includes a way to verify it.
 
+### Choose a task
+
+These links show unassigned volunteer tasks. Check the latest comments before starting. If someone is already working on a fix, [find an issue with no comments](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+comments%3A0).
+
+| I want to | Open tasks | What to include in the PR |
+| --- | --- | --- |
+| Reproduce a problem | [Bug fixes](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+label%3Abug) | A small failing example and a passing regression test |
+| Build a small tool | [Features](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+label%3Aenhancement) | An example of the new behavior and a check that the existing workflow still works |
+| Help someone get started | [Documentation](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+label%3Adocumentation) | The exact commands you tried and what you saw |
+
+For example, a useful first comment might be “I reproduced this with a two-line script on Node 24. I’ll add a regression test for both SRT and WebVTT before changing the sentence splitter.”
+
 ### Try a change without installing dependencies
 
 From the root of your fork, use Node.js 24 and npm. These checks use local examples and need no credentials, browser or channel.
@@ -13,6 +25,7 @@ From the root of your fork, use Node.js 24 and npm. These checks use local examp
 ```sh
 npm run test:offline
 node scripts/import-storyboard.js examples/storyboard.json --text
+node scripts/import-storyboard.js examples/storyboard.json --tsv
 node scripts/subtitle-drafts.js examples/train.txt --vtt
 ```
 

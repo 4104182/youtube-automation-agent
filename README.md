@@ -10,6 +10,8 @@
 
 [Browse good first issues](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Run offline tests](CONTRIBUTING.md#try-a-change-without-installing-dependencies) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
 
+**First pull request?** [Find a task with no comments](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+comments%3A0) or [choose by skill](CONTRIBUTING.md#choose-a-task). You can test the command-line tools with Node.js alone, without an API key or a YouTube account.
+
 ## Try a script without installing packages
 
 Download and extract the ZIP. With Node.js installed, open the extracted project folder in a terminal and run
@@ -33,6 +35,14 @@ To try your own UTF-8 script, run `node scripts/subtitle-drafts.js "my script.tx
 Run `node scripts/subtitle-drafts.js examples/train.txt --vtt > train.vtt` for a browser caption track. Use a new output path. The [preview example](scripts/packaging/README.md) shows how to attach it to your own video.
 
 Run `node scripts/import-storyboard.js examples/storyboard.json --text` for a readable list of shot numbers, estimated time ranges, visual labels and narration. Omit `--text` for JSON.
+
+For a **spreadsheet shot list**, run the following command in a UTF-8 shell with a new output filename. Open the result as tab-separated text in Excel or LibreOffice.
+
+```sh
+node scripts/import-storyboard.js examples/storyboard.json --tsv > shots.tsv
+```
+
+The example produces three shots with estimated start and end times in seconds, frame labels and narration. The last shot runs from 5.2 to 7.6 seconds.
 
 To install just these two commands locally, run `npm run pack:offline` from the extracted project. Install the printed archive with `npm install --offline --ignore-scripts --prefix ./local-tools "/path/to/archive.tgz"`. The [two commands](scripts/packaging/README.md) are in `local-tools/node_modules/.bin/`. This is a local archive only.
 
