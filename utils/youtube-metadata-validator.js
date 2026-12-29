@@ -138,7 +138,19 @@ function parsePublicYouTubeVideo(html, expectedId, expectedChannelId = null) {
 }
 
 function parseYouTubeFeed(xml, channelId) {
-  const decode = value => value.replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  // Decode each reference once; escaped references must remain literal text.
+  const decode = value => value.replace(/&(?:amp|quot|apos|lt|gt|#(?:[0-9]+|x[0-9a-fA-F]+));/g, reference => {
+    const named = { '&amp;': '&', '&quot;': '"', '&apos;': "'", '&lt;': '<', '&gt;': '>' };
+    if (reference in named) return named[reference];
+    const hex = reference.startsWith('&#x');
+    const code = Number.parseInt(reference.slice(hex ? 3 : 2, -1), hex ? 16 : 10);
+    // XML 1.0 allows these character ranges; invalid references remain unchanged.
+    const valid = code === 9 || code === 10 || code === 13 ||
+      (code >= 0x20 && code <= 0xD7FF) ||
+      (code >= 0xE000 && code <= 0xFFFD) ||
+      (code >= 0x10000 && code <= 0x10FFFF);
+    return valid ? String.fromCodePoint(code) : reference;
+  });
   const actualId = xml.match(/<yt:channelId>([^<]+)<\/yt:channelId>/)?.[1];
   if (actualId !== channelId && `UC${actualId}` !== channelId) throw new Error('Public feed channel identity did not match the requested channel.');
   if ([...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].some(match => match[1].match(/<yt:channelId>([^<]+)/)?.[1] !== channelId)) throw new Error('A public feed entry belongs to another channel.');
