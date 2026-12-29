@@ -60,6 +60,7 @@ class SystemTest {
       { name: 'FlowPilot Non Spending Readiness', test: () => require('./scripts/tests/flowpilot-readiness').flowpilotReadinessTests() },
       { name: 'Narration Reliability and Recovery', test: () => this.testNarrationReliability() },
       { name: 'Shorts Caption Timing', test: () => require('./scripts/tests/shorts-captions')() },
+      { name: 'Shorts Layout Updates', test: () => require('./scripts/tests/shorts-layout')() },
       { name: 'Shorts Repurposing Studio', test: () => this.testShortsRepurposingStudio() },
       { name: 'Research and Upload Approval Boundaries', test: () => require('./scripts/tests/review-boundaries')() },
       { name: 'Research and Provenance Desk', test: () => this.testProvenanceDesk() },

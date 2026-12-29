@@ -155,7 +155,7 @@ class ShortsRepurposingService {
       if (!['private', 'unlisted', 'public'].includes(input.privacyStatus)) throw new Error('Short privacy is invalid');
       changes.privacyStatus = input.privacyStatus;
     }
-    if (clip.status === 'rendered' && Object.keys(changes).some(key => ['layout'].includes(key))) {
+    if (clip.status === 'rendered' && changes.layout !== undefined && changes.layout !== clip.layout) {
       changes.status = 'proposed';
       changes.outputPath = null;
       changes.captionsPath = null;
