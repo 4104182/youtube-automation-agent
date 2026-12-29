@@ -19,8 +19,7 @@ function truncate(value, maximum) {
   return `${normalized.slice(0, Math.max(0, maximum - 1)).trim()}…`;
 }
 
-function srtTime(seconds) {
-  const milliseconds = Math.max(0, Math.round(Number(seconds || 0) * 1000));
+function srtTime(milliseconds) {
   const hours = Math.floor(milliseconds / 3600000);
   const minutes = Math.floor((milliseconds % 3600000) / 60000);
   const secs = Math.floor((milliseconds % 60000) / 1000);
@@ -235,12 +234,25 @@ class ShortsRepurposingService {
       for (let index = 0; index < words.length; index += 7) chunks.push(words.slice(index, index + 7).join(' '));
     }
     if (!chunks.length) chunks.push('Watch the full video for more.');
-    const segment = Number(duration || 1) / chunks.length;
-    return chunks.map((text, index) => {
-      const start = index * segment;
-      const end = Math.min(Number(duration || 1), (index + 1) * segment);
-      const captionEnd = Math.min(Number(duration || 1), Math.max(start + 0.5, end));
-      return `${index + 1}\n${srtTime(start)} --> ${srtTime(captionEnd)}\n${text}\n`;
+    const durationMs = Number(duration ?? 1) * 1000;
+    const lastMs = Math.floor(durationMs);
+    if (!Number.isSafeInteger(lastMs) || lastMs < 1) {
+      throw new RangeError('Short captions require a finite duration of at least one millisecond');
+    }
+    // A cue needs at least one whole millisecond. Group adjacent chunks only
+    // when there are more chunks than available milliseconds.
+    const cueCount = Math.min(chunks.length, lastMs);
+    const boundary = index => Math.min(
+      Math.round(index * durationMs / cueCount),
+      lastMs - (cueCount - index)
+    );
+    return Array.from({ length: cueCount }, (_, index) => {
+      const first = Math.floor(index * chunks.length / cueCount);
+      const next = Math.floor((index + 1) * chunks.length / cueCount);
+      const text = chunks.slice(first, next).join(' ');
+      // Reuse the exact same boundary for consecutive cues; never extend a
+      // cue beyond the next start or round the final timestamp past the clip.
+      return `${index + 1}\n${srtTime(boundary(index))} --> ${srtTime(boundary(index + 1))}\n${text}\n`;
     }).join('\n');
   }
 
