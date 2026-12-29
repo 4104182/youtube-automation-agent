@@ -1,7 +1,8 @@
-/* global refreshDashboard, innerWidth */
+/* global refreshDashboard, innerWidth, renderActivation */
 // Run against a local Setup Mode server. Only read requests to that server are allowed.
 const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
+const repository = require('../../package.json').repository.url.replace(/^git\+|\.git$/g, '');
 
 async function checkNavigation() {
   const base = new URL(process.env.STUDIO_ACCEPTANCE_URL || 'http://127.0.0.1:3456');
@@ -51,6 +52,14 @@ async function checkNavigation() {
       await page.locator('#analytics-view.active').waitFor();
       await page.goForward();
       await page.locator('#engagement-view.active').waitFor();
+      const shareLinks = await page.evaluate(() => {
+        const link = () => document.querySelector('#activation-list .activation-share a')?.href ?? null;
+        renderActivation();
+        const before = link();
+        renderActivation({ milestones: { firstRealVideo: { achieved: true } } });
+        return [before, link()];
+      });
+      assert.deepEqual(shareLinks, [null, repository + '/discussions/new?category=show-and-tell']);
       await page.evaluate(() => refreshDashboard(true));
       assert.match(await page.title(), /^Engagement · /);
       assert.deepEqual(errors, []);

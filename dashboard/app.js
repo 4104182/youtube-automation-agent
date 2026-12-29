@@ -740,7 +740,7 @@ function renderActivation(activation = {}) {
     container.insertAdjacentHTML('beforeend', `
       <div class="activation-share">
         <span>Made something real with YouTube Automation Agent?</span>
-        <a class="button secondary small" href="https://github.com/bilalsatti12/youtube/discussions/new?category=show-and-tell" target="_blank" rel="noreferrer">Share what you built</a>
+        <a class="button secondary small" href="https://github.com/bilalsatti12/youtube-automation-agent/discussions/new?category=show-and-tell" target="_blank" rel="noreferrer">Share what you built</a>
       </div>`);
   }
 }
