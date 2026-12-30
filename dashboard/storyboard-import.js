@@ -11,10 +11,19 @@ function readStoryboard(data) {
   }
   return data.shots.map((shot, index) => {
     const scene = index + 1;
-    if (shot?.scene !== scene || typeof shot.text !== 'string' || !shot.text.trim() ||
-        shot.text.length > 10000 || !Number.isFinite(shot.durationSec) || shot.durationSec <= 0 ||
-        typeof shot.frameKind !== 'string' || !shot.frameKind.trim() || shot.frameKind.length > 100) {
-      throw new Error('Check the order, narration, visual and duration of scene ' + scene + '.');
+    const prefix = 'Check scene ' + scene + ': ';
+    if (!shot || typeof shot !== 'object' || Array.isArray(shot)) {
+      throw new Error(prefix + 'expected a scene object.');
+    }
+    if (shot.scene !== scene) throw new Error(prefix + 'scene number is out of order.');
+    if (typeof shot.text !== 'string' || !shot.text.trim() || shot.text.length > 10000) {
+      throw new Error(prefix + 'text must contain 1–10000 characters and cannot be blank.');
+    }
+    if (typeof shot.frameKind !== 'string' || !shot.frameKind.trim() || shot.frameKind.length > 100) {
+      throw new Error(prefix + 'frameKind must contain 1–100 characters and cannot be blank.');
+    }
+    if (!Number.isFinite(shot.durationSec) || shot.durationSec <= 0) {
+      throw new Error(prefix + 'durationSec must be a positive finite number.');
     }
     return { id: 'demo-' + scene, scriptText: shot.text.trim(),
       frameKind: shot.frameKind, estimatedSeconds: shot.durationSec };
