@@ -179,8 +179,9 @@ class ShortsRepurposingService {
     const directory = path.join(this.dataRoot, productionId);
     await fs.mkdir(directory, { recursive: true });
     const outputPath = path.join(directory, `${clip.id}.mp4`);
-    const captionsPath = path.join(directory, `${clip.id}.srt`);
-    await fs.writeFile(captionsPath, this.buildCaptions(sourceScenes, clip.duration), 'utf8');
+    const captions = this.buildCaptions(sourceScenes, clip.duration);
+    const captionsPath = captions ? path.join(directory, `${clip.id}.srt`) : null;
+    if (captionsPath) await fs.writeFile(captionsPath, captions, 'utf8');
     await this.db.updateShortClip(clip.id, { status: 'rendering', error: null });
 
     try {
@@ -205,13 +206,16 @@ class ShortsRepurposingService {
   }
 
   videoFilter(layout, captionsPath) {
-    const escapedCaptions = path.resolve(captionsPath)
-      .replaceAll('\\', '/')
-      .replace(':', '\\:')
-      .replaceAll("'", "\\'");
-    const subtitles = `subtitles='${escapedCaptions}':force_style='FontName=Arial,FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=170'`;
+    let subtitles = '';
+    if (captionsPath) {
+      const escapedCaptions = path.resolve(captionsPath)
+        .replaceAll('\\', '/')
+        .replace(':', '\\:')
+        .replaceAll("'", "\\'");
+      subtitles = `,subtitles='${escapedCaptions}':force_style='FontName=Arial,FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=170'`;
+    }
     if (layout === 'crop') {
-      return `[0:v]scale=${this.width}:${this.height}:force_original_aspect_ratio=increase,crop=${this.width}:${this.height},${subtitles},fps=30,format=yuv420p[shortv]`;
+      return `[0:v]scale=${this.width}:${this.height}:force_original_aspect_ratio=increase,crop=${this.width}:${this.height}${subtitles},fps=30,format=yuv420p[shortv]`;
     }
     if (layout === 'stacked') {
       const foregroundHeight = Math.round(this.height * 0.56);
@@ -219,21 +223,29 @@ class ShortsRepurposingService {
       return `[0:v]split=2[bg][fg];` +
         `[bg]scale=${this.width}:${this.height}:force_original_aspect_ratio=increase,crop=${this.width}:${this.height},boxblur=28:3[soft];` +
         `[fg]scale=${this.width}:${foregroundHeight}:force_original_aspect_ratio=decrease[front];` +
-        `[soft][front]overlay=(W-w)/2:${y},${subtitles},fps=30,format=yuv420p[shortv]`;
+        `[soft][front]overlay=(W-w)/2:${y}${subtitles},fps=30,format=yuv420p[shortv]`;
     }
     return `[0:v]split=2[bg][fg];` +
       `[bg]scale=${this.width}:${this.height}:force_original_aspect_ratio=increase,crop=${this.width}:${this.height},boxblur=28:3[soft];` +
       `[fg]scale=${this.width}:${this.height}:force_original_aspect_ratio=decrease[front];` +
-      `[soft][front]overlay=(W-w)/2:(H-h)/2,${subtitles},fps=30,format=yuv420p[shortv]`;
+      `[soft][front]overlay=(W-w)/2:(H-h)/2${subtitles},fps=30,format=yuv420p[shortv]`;
   }
 
   buildCaptions(scenes, duration) {
     const chunks = [];
+    let intentionalSilence = false;
     for (const scene of scenes) {
+      if (scene.narrationStatus === 'intentional_silence') {
+        intentionalSilence = true;
+        continue;
+      }
       const words = String(scene.scriptText || scene.label || '').trim().split(/\s+/).filter(Boolean);
       for (let index = 0; index < words.length; index += 7) chunks.push(words.slice(index, index + 7).join(' '));
     }
-    if (!chunks.length) chunks.push('Watch the full video for more.');
+    if (!chunks.length) {
+      if (intentionalSilence) return '';
+      chunks.push('Watch the full video for more.');
+    }
     const durationMs = Number(duration ?? 1) * 1000;
     const lastMs = Math.floor(durationMs);
     if (!Number.isSafeInteger(lastMs) || lastMs < 1) {
