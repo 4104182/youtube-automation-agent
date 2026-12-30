@@ -8,6 +8,29 @@ async function exportSrt(page) {
   return readFile(await download.path(), 'utf8');
 }
 
+async function checkThumbnailDrag(page) {
+  const canvas = page.locator('#thumb-canvas');
+  const snapshot = () => canvas.evaluate(el => el.toDataURL());
+  for (const end of ['pointercancel', 'lostpointercapture', 'pointerup']) {
+    await canvas.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await canvas.boundingBox();
+    const before = await snapshot();
+    await page.mouse.move(x + width / 3, y + height / 3);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    const moved = await snapshot();
+    assert.ok(moved !== before, 'the selected layer should move');
+    if (end !== 'pointerup') await canvas.dispatchEvent(end, { pointerId: 1 });
+    else await page.mouse.up();
+    await page.mouse.move(x + width * 0.6, y + height * 0.6);
+    assert.ok(await snapshot() === moved, `movement after ${end} changed the layer`);
+    if (end !== 'pointerup') await page.mouse.up();
+    await canvas.dispatchEvent('lostpointercapture', { pointerId: 1 });
+    await page.click('#thm-undo');
+    assert.ok(await snapshot() === before, `one undo should reverse the drag after ${end}`);
+  }
+}
+
 async function checkCueSplit(page) {
   await page.click('#sub-add');
   const cue = page.locator('[data-cue-text]');
@@ -78,6 +101,7 @@ async function check() {
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
       await page.waitForSelector('#studio-panel-' + tab + '.active > *:visible');
+      if (tab === 'thumbnails') await checkThumbnailDrag(page);
       if (tab === 'audio') {
         await checkCueSplit(page);
         await checkCueImport(page);
