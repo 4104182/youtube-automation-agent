@@ -398,10 +398,11 @@ class ChannelLearningEngine {
     if (!goal) {
       return { configured: false, available: false, goal: null, evidencePolicy: 'Configure a channel strategy to activate outcome tracking.' };
     }
-    const cutoff = Date.now() - goal.windowDays * 86400000;
+    const referenceTime = Date.now();
+    const cutoff = referenceTime - goal.windowDays * 86400000;
     const recent = snapshots.filter(snapshot => {
       const measured = new Date(snapshot.measuredAt || snapshot.measured_at || 0).getTime();
-      return Number.isFinite(measured) && measured >= cutoff;
+      return Number.isFinite(measured) && measured >= cutoff && measured <= referenceTime;
     });
     const values = recent
       .map(snapshot => this.outcomeMetricValue(snapshot, goal))
