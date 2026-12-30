@@ -267,3 +267,10 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
     await ctx.cleanup();
   }
 });
+
+test('nested intervals overlap the longest earlier cue without mutating input', () => {
+  const cues = [[3, 4], [0, 10], [10, 11], [1, 2]].map(([start, end]) => ({ id: start, start, end, text: 'Hi' }));
+  const original = structuredClone(cues);
+  assert.deepEqual(validateCues(cues).filter(issue => issue.type === 'overlap').map(issue => issue.cueId), [1, 3]);
+  assert.deepEqual(cues, original);
+});

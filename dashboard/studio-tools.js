@@ -1151,13 +1151,15 @@
   function validateLocalCues(cues) {
     const issues = [];
     const sorted = [...cues].sort((a, b) => a.start - b.start);
+    let furthestEnd = -Infinity;
     sorted.forEach((c, i) => {
       if (!Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start) {
         issues.push({ cueId: c.id, type: 'invalid', msg: `Cue ${i + 1}: invalid timestamps` });
       } else {
         const cps = String(c.text || '').replace(/\s+/g, '').length / (c.end - c.start);
         if (cps > 22) issues.push({ cueId: c.id, type: 'cps', msg: `Cue ${i + 1}: ${cps.toFixed(1)} cps` });
-        if (i > 0 && c.start < sorted[i - 1].end - 0.001) issues.push({ cueId: c.id, type: 'overlap', msg: `Cue ${i + 1}: overlaps previous` });
+        if (c.start < furthestEnd - 0.001) issues.push({ cueId: c.id, type: 'overlap', msg: `Cue ${i + 1}: overlaps an earlier cue` });
+        furthestEnd = Math.max(furthestEnd, c.end);
       }
     });
     return issues;

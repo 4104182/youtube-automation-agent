@@ -160,6 +160,7 @@ function parseSubtitles(rawText) {
 function validateCues(cues = []) {
   const issues = [];
   const sorted = [...cues].sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
+  let furthestEnd = -Infinity;
   for (let i = 0; i < sorted.length; i += 1) {
     const cue = sorted[i];
     const start = Number(cue.start);
@@ -174,12 +175,10 @@ function validateCues(cues = []) {
     if (cps > 22) {
       issues.push({ index: i, cueId: cue.id, type: 'high_cps', message: `Cue ${i + 1} reading speed is ${cps.toFixed(1)} chars/s (> 22).` });
     }
-    if (i > 0) {
-      const prevEnd = Number(sorted[i - 1].end);
-      if (Number.isFinite(prevEnd) && start < prevEnd - 0.001) {
-        issues.push({ index: i, cueId: cue.id, type: 'overlap', message: `Cue ${i + 1} overlaps previous cue by ${(prevEnd - start).toFixed(2)}s.` });
-      }
+    if (start < furthestEnd - 0.001) {
+      issues.push({ index: i, cueId: cue.id, type: 'overlap', message: `Cue ${i + 1} overlaps an earlier cue by ${(furthestEnd - start).toFixed(2)}s.` });
     }
+    furthestEnd = Math.max(furthestEnd, end);
   }
   return issues;
 }
