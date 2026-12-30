@@ -185,6 +185,43 @@ test('Both offline commands print --help and -h without a sample file', () => {
   }
 });
 
+test('Doctor report excludes private errors, unexpected fields and non-version details', () => {
+  const { formatReport } = require('../doctor');
+  const privateValue = '/private/fake-test-token';
+  const safe = { name: 'Node.js', ok: true, detail: 'v24.0.0', env: privateValue };
+  assert.deepEqual(formatReport([safe]), {
+    ok: true, checks: [{ name: 'Node.js', ok: true, version: 'v24.0.0' }]
+  });
+  const report = formatReport([safe,
+    { name: 'SQLite', ok: false, error: Error(privateValue), hint: privateValue },
+    { name: 'Chromium image decoding', ok: true, detail: '12.3' + privateValue }
+  ]);
+  assert.equal(report.ok, false);
+  assert.equal(report.checks.length, 3);
+  assert.match(report.checks[1].hint, /npm ci/);
+  assert.ok(!JSON.stringify(report).includes(privateValue));
+  assert.throws(() => formatReport([{ name: privateValue, ok: false }]), /Unknown check/);
+});
+
+test('Doctor --json --health reports all checks even without FFmpeg or a valid port', () => {
+  const marker = 'missing-binary-private-fixture';
+  const r = spawnSync(process.execPath, [path.resolve(__dirname, '../doctor.js'), '--json', '--health'], {
+    encoding: 'utf8',
+    env: { ...process.env, FFMPEG_PATH: marker, PORT: marker, PLAYWRIGHT_BROWSERS_PATH: marker }
+  });
+  assert.equal(r.status, 1);
+  assert.ok(!(r.stdout + r.stderr).includes(marker));
+  const report = JSON.parse(r.stdout);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.checks.map(c => c.name), [
+    'Node.js', 'SQLite', 'FFmpeg', 'Chromium image decoding', 'Local dashboard'
+  ]);
+  for (const i of [2, 4]) {
+    assert.equal(report.checks[i].ok, false);
+    assert.ok(report.checks[i].hint);
+  }
+});
+
 test('Doctor prints --help and -h without installed dependencies', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-help-'));
   try {
@@ -223,7 +260,7 @@ test('Doctor rejects unknown options before running diagnostics', () => {
       const r = spawnSync(process.execPath, ['scripts/doctor.js', ...args], { cwd: dir, encoding: 'utf8' });
       assert.equal(r.status, 1, args.join(' '));
       assert.equal(r.stdout, '', args.join(' '));
-      assert.match(r.stderr, /^Unknown or misplaced argument: (--heath|notes\.txt|--help)\nUsage: node scripts\/doctor\.js \[--health\]\n$/);
+      assert.match(r.stderr, /^Unknown or misplaced argument: (--heath|notes\.txt|--help)\nUsage: node scripts\/doctor\.js \[--health\] \[--json\]\n$/);
     }
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });

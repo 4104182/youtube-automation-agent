@@ -108,6 +108,8 @@ This recording shows the import workflow. To create a video from artwork, use th
 
 After [installation](#getting-started), run `npm run doctor` to check Node.js, SQLite, FFmpeg and Chromium. Then run `npm run demo:render` to create a three-second, silent 1080p sunrise video from three original illustrations. The command prints the local MP4 path after decoding the output. It uses no stock footage, cloud generation or YouTube account.
 
+For a shareable installation report, run `node scripts/doctor.js --json`. Add `--health` to check a running local dashboard too. The single JSON object contains an overall `ok` flag and a `checks` list with names, results, numeric versions when available and repair hints for failures. It omits raw errors, paths and environment values. A failed check sets exit code 1.
+
 [Read the rendering example](examples/README.md#render-a-local-mp4) · [Inspect the source](examples/render-storyboard.js) · [Report an issue](https://github.com/bilalsatti12/youtube-automation-agent/issues)
 
 ## Import a storyboard from the live demo
