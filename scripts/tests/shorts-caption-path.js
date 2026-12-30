@@ -12,7 +12,12 @@ module.exports = async function testShortsCaptionPath() {
   const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'short-caption-path-'));
   try {
     const service = new ShortsRepurposingService(null, null, { logger: {} });
-    for (const directoryName of ["Studio's demo", 'Normal path']) {
+    const directoryNames = ["Studio's demo", 'Normal path'];
+    // Windows doesn't allow a colon in a directory name
+    if (process.platform !== 'win32') {
+      directoryNames.push('Part 1: intro', 'Demo: part 1: intro');
+    }
+    for (const directoryName of directoryNames) {
       const directory = path.join(temp, directoryName);
       fs.mkdirSync(directory, { recursive: true });
       const captionsPath = path.join(directory, 'captions.srt');

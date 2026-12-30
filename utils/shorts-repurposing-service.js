@@ -212,7 +212,7 @@ class ShortsRepurposingService {
     if (captionsPath) {
       const escapedCaptions = path.resolve(captionsPath)
         .replaceAll('\\', '/')
-        .replace(':', '\\:')
+        .replaceAll(':', '\\:')
         .replaceAll("'", "'\\\\\\''");
       subtitles = `,subtitles='${escapedCaptions}':force_style='FontName=Arial,FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=170'`;
     }
