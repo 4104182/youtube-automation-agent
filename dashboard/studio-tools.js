@@ -1049,6 +1049,7 @@
           </select>
           <select id="ast-sort" aria-label="Sort assets">
             <option value="newest" ${state.assets.sort === 'newest' ? 'selected' : ''}>Newest</option>
+            <option value="oldest" ${state.assets.sort === 'oldest' ? 'selected' : ''}>Oldest</option>
             <option value="name" ${state.assets.sort === 'name' ? 'selected' : ''}>Name</option>
             <option value="size" ${state.assets.sort === 'size' ? 'selected' : ''}>Largest</option>
           </select>
