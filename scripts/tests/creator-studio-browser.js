@@ -167,6 +167,11 @@ async function checkCueImport(page) {
   assert.deepEqual(await selection(), [2, 6]);
   assert.equal(await exportSrt(page), before);
 
+  await upload('mixed.srt', draft.replace('00:00:02,000 -->', 'invalid -->'));
+  await page.locator('#toast').filter({ hasText: /block 2|Imported 1 subtitle/i }).waitFor();
+  assert.match(await page.locator('#toast').innerText(), /block 2/i);
+  assert.equal(await exportSrt(page), before);
+
   const srt = `${prefix}\uFFFD\n`;
   await upload('captions.srt', srt);
   await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
@@ -175,7 +180,7 @@ async function checkCueImport(page) {
   await upload('empty.vtt', 'WEBVTT\n\nNOTE no cues\n');
   await page.locator('#toast').filter({ hasText: /no subtitle cues/i }).waitFor();
   assert.equal(await exportSrt(page), srt);
-  await upload('valid.vtt', 'WEBVTT\n\n00:00:07.125 --> 00:00:08.500\n日本語\n');
+  await upload('valid.vtt', 'WEBVTT\n\nNOTE editor note\n\n00:00:07.125 --> 00:00:08.500\n日本語\n');
   await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
   assert.equal(await exportSrt(page), '1\n00:00:07,125 --> 00:00:08,500\n日本語\n');
 }
