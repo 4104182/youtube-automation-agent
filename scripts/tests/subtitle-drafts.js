@@ -4,6 +4,12 @@ const { draft, timestamp } = require('../subtitle-drafts');
 function testDrafts() {
   for (const web of [false, true]) {
     for (const [input, expected] of [
+      ['先生です。元気ですか？', ['先生です。', '元気ですか？']],
+      ['先生です。', ['先生です。']],
+      ['代金は3.50です。お茶を買います。', ['代金は3.50です。', 'お茶を買います。']],
+      ['先生です。 元気ですか？', ['先生です。', '元気ですか？']],
+      ['「先生です。」元気ですか？', ['「先生です。」', '元気ですか？']],
+      ['少し待ちます。。。次に進みます。', ['少し待ちます。。。', '次に進みます。']],
       ['Il dit «Bonjour !» Puis il part.', ['Il dit «Bonjour !»', 'Puis il part.']],
       ['Le mot «train» est court.', ['Le mot «train» est court.']],
       ['«Bonjour !»Puis il part.', ['«Bonjour !»Puis il part.']],
