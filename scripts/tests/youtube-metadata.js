@@ -76,6 +76,11 @@ module.exports = function youtubeMetadataTests() {
   }
 
   assert.deepEqual(normalizeTags(['x', '山', title, '#Demo', 'demo']), ['山', title, 'Demo']);
+  // Quotes and Unicode spelling must not hide a duplicate; the first cleaned spelling stays.
+  assert.deepEqual(normalizeTags(['"#Travel"', '#Travel', 'Travel', 'Café', 'Cafe\u0301']), ['Travel', 'Café']);
+  assert.deepEqual(normalizeTags('"#Travel", #travel, " #TRAVEL "'), ['Travel']);
+  assert.deepEqual(normalizeTags(['CAFE\u0301', 'café', 'Cafe', 'Cafè']), ['CAFE\u0301', 'Cafe', 'Cafè']);
+  assert.deepEqual(normalizeTags(['C#', 'bad"tag', '"#"', '""']), ['C#', 'badtag']);
   const long = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(100));
   assert.deepEqual(normalizeTags([...long, 'a '.repeat(23), 'short']), [...long, 'short']);
   const channel = 'UCexample';
