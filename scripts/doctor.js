@@ -63,17 +63,25 @@ async function doctor() {
       });
       if (!response.ok) throw Error();
       const health = await response.json();
-      const expected = health.setupRequired ? 'setup_required' : 'healthy';
-      if (typeof health.setupRequired !== 'boolean' || health.status !== expected ||
-        (!health.setupRequired && !health.initialized)) throw Error();
-      return expected;
+      return dashboardStatus(health);
     }, 'Check the running server and PORT. Setup Mode is a valid offline state.');
   }
   console.log('Optional Windows speech, live providers and YouTube access are not checked.');
 }
-const args = process.argv.slice(2);
-if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
-  console.log(HELP);
-} else {
-  doctor().catch(error => { console.error(error.message); process.exitCode = 1; });
+function dashboardStatus(health) {
+  const expected = health.setupRequired ? 'setup_required' : 'healthy';
+  if (typeof health.setupRequired !== 'boolean' || health.status !== expected ||
+    (!health.setupRequired && health.initialized !== true)) throw Error();
+  return expected;
+}
+
+module.exports = { dashboardStatus };
+
+if (require.main === module) {
+  const args = process.argv.slice(2);
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+    console.log(HELP);
+  } else {
+    doctor().catch(error => { console.error(error.message); process.exitCode = 1; });
+  }
 }
