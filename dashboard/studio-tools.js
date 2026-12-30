@@ -641,7 +641,7 @@
 
   // ---------- 2. Thumbnail Studio (Native Canvas) ----------
   function pushThumbUndo() {
-    state.thumb.undoStack.push(JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers }));
+    state.thumb.undoStack.push(JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId }));
     if (state.thumb.undoStack.length > 40) state.thumb.undoStack.shift();
     state.thumb.redoStack = [];
   }
@@ -659,7 +659,7 @@
         { id: 'lyr_text_1', type: 'text', x: 110, y: 260, text: 'MAIN HOOK TITLE', fontSize: 82, fontWeight: '700', color: '#FAFAFA', outlineColor: '#0A0B0E', outlineWidth: 6, shadow: true, align: 'left', rotation: 0 }
       ];
       state.thumb.selectedId = 'lyr_text_1';
-      state.thumb.undoStack = [JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers })];
+      state.thumb.undoStack = [JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId })];
     }
   }
 
@@ -865,24 +865,24 @@
     $('#thm-bg').addEventListener('input', e => { state.thumb.bgColor = e.target.value; refreshThumbPreviews(); });
     $('#thm-guides').addEventListener('change', e => { state.thumb.safeGuides = e.target.checked; refreshThumbPreviews(); });
     $('#thm-add-text').addEventListener('click', () => {
-      pushThumbUndo();
       const id = `lyr_t_${Date.now().toString(36)}`;
       state.thumb.layers.push({ id, type: 'text', x: 100, y: 120, text: 'NEW TEXT', fontSize: 64, fontWeight: '800', color: '#FFFFFF', outlineColor: '#000000', outlineWidth: 5, shadow: true, align: 'left', rotation: 0 });
       state.thumb.selectedId = id;
+      pushThumbUndo();
       renderThumbPanel();
     });
     $('#thm-add-rect').addEventListener('click', () => {
-      pushThumbUndo();
       const id = `lyr_r_${Date.now().toString(36)}`;
       state.thumb.layers.push({ id, type: 'rect', x: 140, y: 140, w: 320, h: 180, color: '#6E56CF', opacity: 0.75, rotation: 0 });
       state.thumb.selectedId = id;
+      pushThumbUndo();
       renderThumbPanel();
     });
     $('#thm-add-circle').addEventListener('click', () => {
-      pushThumbUndo();
       const id = `lyr_c_${Date.now().toString(36)}`;
       state.thumb.layers.push({ id, type: 'circle', x: 300, y: 160, w: 220, h: 220, color: '#F59E0B', opacity: 0.85, rotation: 0 });
       state.thumb.selectedId = id;
+      pushThumbUndo();
       renderThumbPanel();
     });
     $('#thm-img-upload').addEventListener('change', e => {
@@ -910,6 +910,7 @@
       state.thumb.redoStack.push(state.thumb.undoStack.pop());
       const snap = JSON.parse(state.thumb.undoStack[state.thumb.undoStack.length - 1]);
       state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      state.thumb.selectedId = snap.selectedId ?? snap.layers[0]?.id ?? null;
       renderThumbPanel();
     });
     $('#thm-redo').addEventListener('click', () => {
@@ -918,6 +919,7 @@
       state.thumb.undoStack.push(raw);
       const snap = JSON.parse(raw);
       state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      state.thumb.selectedId = snap.selectedId ?? snap.layers[0]?.id ?? null;
       renderThumbPanel();
     });
     $('#thm-reset').addEventListener('click', () => {
