@@ -66,6 +66,46 @@ async function checkNavigation() {
       await page.close();
       console.log(width + 'px: ' + views.length + ' views, history and refresh passed');
     }
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.goto(base.origin + '/#overview');
+      await page.locator('#loading.active').waitFor({ state: 'hidden' });
+      const insidePalette = () => page.evaluate(() => Boolean(document.activeElement?.closest('.cmdk')));
+      await page.locator('.kbd-trigger').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('.cmdk-backdrop:not(.hidden)').waitFor();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('cmdk-input'));
+      for (let i = 0; i < 3; i += 1) {
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await insidePalette(), true, 'Shift+Tab stays in palette');
+      }
+      for (let i = 0; i < 3; i += 1) {
+        await page.keyboard.press('Tab');
+        assert.equal(await insidePalette(), true, 'Tab stays in palette');
+      }
+      await page.keyboard.press('Escape');
+      await page.locator('.cmdk-backdrop.hidden').waitFor({ state: 'attached' });
+      assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kbd-trigger')), true, 'Escape restores trigger focus');
+      await page.keyboard.press('Control+k');
+      await page.locator('.cmdk-backdrop:not(.hidden)').waitFor();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('cmdk-input'));
+      await page.keyboard.type('Pipeline');
+      await page.keyboard.press('Enter');
+      await page.locator('#pipeline-view.active').waitFor();
+      assert.equal(await page.locator('.cmdk-backdrop.hidden').count(), 1);
+      assert.equal(await insidePalette(), false, 'palette closed after command');
+      assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kbd-trigger')), false, 'command does not steal focus back');
+      assert.equal(new URL(page.url()).hash, '#pipeline');
+      await page.keyboard.press('Control+k');
+      await page.locator('.cmdk-backdrop:not(.hidden)').waitFor();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('cmdk-input'));
+      await page.keyboard.press('Escape');
+      await page.locator('.cmdk-backdrop.hidden').waitFor({ state: 'attached' });
+      assert.equal(await insidePalette(), false);
+      console.log('command palette: focus trap, restore and escape passed');
+    } finally {
+      await page.close();
+    }
   } finally {
     await browser.close();
   }
