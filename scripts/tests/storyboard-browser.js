@@ -65,6 +65,8 @@ async function verify() {
       console.log(width + 'px: PNG decoding and corrupt image warning passed');
       await page.getByText('Import storyboard JSON', { exact: true }).click();
       const copy = page.locator('#copy-narration');
+      const clear = page.locator('#clear-storyboard');
+      assert.ok(await clear.isHidden());
       assert.ok(await copy.isHidden());
       await page.locator('#storyboard-file').setInputFiles(path.resolve(__dirname, '../../examples/storyboard.json'));
       await copy.waitFor();
@@ -80,6 +82,19 @@ async function verify() {
       await page.getByText(/Clipboard unavailable/).waitFor();
       assert.equal(await page.locator('#storyboard-script').evaluate(el =>
         document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length), true);
+      await clear.focus();
+      await page.keyboard.press('Enter');
+      await page.getByText('Storyboard preview cleared.').waitFor();
+      const picker = page.locator('#storyboard-file');
+      assert.ok(await picker.evaluate(el => document.activeElement === el && !el.value));
+      assert.ok(await clear.isHidden() && await copy.isHidden());
+      assert.ok(await page.locator('#storyboard-script').isHidden());
+      assert.equal(await page.locator('#storyboard-script').inputValue(), '');
+      assert.equal(await page.locator('#storyboard-scenes li').count(), 0);
+      assert.equal(writes.length, 1);
+      await picker.setInputFiles(path.resolve(__dirname, '../../examples/storyboard.json'));
+      await clear.waitFor();
+      assert.equal(await page.locator('#storyboard-scenes li').count(), sample.shots.length);
       const cues = await page.evaluate(vtt => new Promise((resolve, reject) => {
         const video = document.createElement('video');
         const track = document.createElement('track');

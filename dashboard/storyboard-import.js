@@ -29,10 +29,23 @@ if (typeof module !== 'undefined') {
   const output = document.querySelector('#storyboard-script');
   const list = document.querySelector('#storyboard-scenes');
   const copy = document.querySelector('#copy-narration');
+  const clear = document.querySelector('#clear-storyboard');
+  clear.addEventListener('click', () => {
+    if (clear.disabled || output.hidden) return;
+    list.replaceChildren();
+    output.value = '';
+    picker.value = '';
+    output.hidden = true;
+    copy.hidden = true;
+    clear.hidden = true;
+    status.textContent = 'Storyboard preview cleared.';
+    picker.focus();
+  });
   copy.addEventListener('click', async () => {
     const text = output.value;
     if (!text || copy.disabled) return;
     copy.disabled = true;
+    clear.disabled = true;
     picker.disabled = true;
     try {
       await window.navigator.clipboard.writeText(text);
@@ -44,6 +57,7 @@ if (typeof module !== 'undefined') {
     } finally {
       picker.disabled = false;
       copy.disabled = false;
+      clear.disabled = false;
     }
   });
   picker.addEventListener('change', async () => {
@@ -51,6 +65,7 @@ if (typeof module !== 'undefined') {
     if (!file) return;
     picker.disabled = true;
     copy.disabled = true;
+    clear.disabled = true;
     try {
       if (file.size > 1048576) throw new Error('Choose a JSON file up to 1 MiB.');
       const scenes = readStoryboard(JSON.parse(await file.text()));
@@ -63,12 +78,14 @@ if (typeof module !== 'undefined') {
       output.value = scenes.map(scene => scene.scriptText).join('\n\n');
       output.hidden = false;
       copy.hidden = false;
+      clear.hidden = false;
       status.textContent = scenes.length + ' scenes imported. Estimated timing only. Copy the narration below before leaving.';
     } catch (error) {
       status.textContent = 'Import failed. ' + (error instanceof SyntaxError ? 'Invalid JSON.' : error.message) +
         (output.hidden ? '' : ' Previous storyboard retained.');
     } finally {
       copy.disabled = false;
+      clear.disabled = false;
       picker.value = '';
       picker.disabled = false;
     }
