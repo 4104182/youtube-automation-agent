@@ -1416,8 +1416,11 @@
       if (!file) return;
       e.target.value = '';
       let text;
-      try { text = await file.text(); }
-      catch { return showToast('Could not read the file. Current subtitles kept.', 'error'); }
+      try {
+        text = new window.TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        return showToast('Could not read the file as UTF-8. Current subtitles kept.', 'error');
+      }
       const cues = parseSubsText(text);
       if (!cues.length) return showToast('No subtitle cues found. Current subtitles kept.', 'error');
       state.subs.cues = cues;
