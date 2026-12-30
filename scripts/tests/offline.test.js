@@ -342,3 +342,18 @@ test('report set checks every destination before writing', t => {
   process.env.GROWTH_SNAPSHOT_REPLACE = '1';
   writeReports(reports);
 });
+
+test('narration output pipes directly into the caption draft', () => {
+  const file = 'examples/storyboard.json';
+  const text = require('../../examples/storyboard.json').shots.map(shot => shot.text).join('\n\n');
+  const output = execFileSync(process.execPath, ['scripts/import-storyboard.js', file, '--narration'], { encoding: 'utf8' });
+  assert.equal(output, text + '\n');
+  const captions = spawnSync(process.execPath, ['scripts/subtitle-drafts.js', '-', '--vtt'], { input: output, encoding: 'utf8' });
+  assert.equal(captions.status, 0);
+  assert.equal(captions.stdout, require('../subtitle-drafts').draft(text, 150, true));
+  for (const mode of ['--text', '--tsv', '--check', '--narration']) {
+    const result = spawnSync(process.execPath, ['scripts/import-storyboard.js', file, '--narration', mode]);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.length, 0);
+  }
+});
