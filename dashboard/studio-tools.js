@@ -682,8 +682,12 @@
   }
 
   // ---------- 2. Thumbnail Studio (Native Canvas) ----------
+  function thumbSnapshot() {
+    return JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId });
+  }
+
   function pushThumbUndo() {
-    state.thumb.undoStack.push(JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId }));
+    state.thumb.undoStack.push(thumbSnapshot());
     if (state.thumb.undoStack.length > 40) state.thumb.undoStack.shift();
     state.thumb.redoStack = [];
   }
@@ -701,7 +705,7 @@
         { id: 'lyr_text_1', type: 'text', x: 110, y: 260, text: 'MAIN HOOK TITLE', fontSize: 82, fontWeight: '700', color: '#FAFAFA', outlineColor: '#0A0B0E', outlineWidth: 6, shadow: true, align: 'left', rotation: 0 }
       ];
       state.thumb.selectedId = 'lyr_text_1';
-      state.thumb.undoStack = [JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId })];
+      state.thumb.undoStack = [thumbSnapshot()];
     }
   }
 
@@ -1036,25 +1040,33 @@
       });
     });
     if (sel) {
-      $('#lyr-up')?.addEventListener('click', () => {
-        const i = state.thumb.layers.findIndex(l => l.id === sel.id);
-        if (i < state.thumb.layers.length - 1) { [state.thumb.layers[i], state.thumb.layers[i + 1]] = [state.thumb.layers[i + 1], state.thumb.layers[i]]; renderThumbPanel(); }
-      });
-      $('#lyr-down')?.addEventListener('click', () => {
-        const i = state.thumb.layers.findIndex(l => l.id === sel.id);
-        if (i > 0) { [state.thumb.layers[i], state.thumb.layers[i - 1]] = [state.thumb.layers[i - 1], state.thumb.layers[i]]; renderThumbPanel(); }
-      });
+      const editLayers = change => {
+        // Selection and property edits can change the current snapshot without adding a step.
+        state.thumb.undoStack.splice(-1, 1, thumbSnapshot());
+        change();
+        pushThumbUndo();
+        renderThumbPanel();
+      };
+      const moveLayer = offset => {
+        const layers = state.thumb.layers;
+        const from = layers.indexOf(sel);
+        const to = from + offset;
+        if (from < 0 || to < 0 || to >= layers.length) return;
+        editLayers(() => {
+          [layers[from], layers[to]] = [layers[to], layers[from]];
+        });
+      };
+      $('#lyr-up')?.addEventListener('click', () => moveLayer(1));
+      $('#lyr-down')?.addEventListener('click', () => moveLayer(-1));
       $('#lyr-dup')?.addEventListener('click', () => {
         pushThumbUndo();
         const copy = { ...sel, id: `lyr_dup_${Date.now().toString(36)}`, x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 };
         state.thumb.layers.push(copy); state.thumb.selectedId = copy.id; renderThumbPanel();
       });
-      $('#lyr-del')?.addEventListener('click', () => {
-        pushThumbUndo();
+      $('#lyr-del')?.addEventListener('click', () => editLayers(() => {
         state.thumb.layers = state.thumb.layers.filter(l => l.id !== sel.id);
         state.thumb.selectedId = state.thumb.layers[0]?.id || null;
-        renderThumbPanel();
-      });
+      }));
       $('#lyr-text')?.addEventListener('input', e => { sel.text = e.target.value; refreshThumbPreviews(); });
       $('#lyr-size')?.addEventListener('input', e => { sel.fontSize = Number(e.target.value); refreshThumbPreviews(); });
       $('#lyr-weight')?.addEventListener('change', e => { sel.fontWeight = e.target.value; refreshThumbPreviews(); });

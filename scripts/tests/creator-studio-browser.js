@@ -8,6 +8,66 @@ async function exportSrt(page) {
   return readFile(await download.path(), 'utf8');
 }
 
+async function checkLayerHistory(page) {
+  const text = 'lyr_text_1', shape = 'lyr_shape_1';
+  const layers = () => page.locator('[data-layer-select]').evaluateAll(items => items.map(el => el.dataset.layerSelect));
+  const pixels = () => page.locator('#thumb-canvas').evaluate(el => el.toDataURL());
+  const check = async (order, selected, image) => {
+    assert.deepEqual(await layers(), order);
+    assert.deepEqual(await page.locator('[data-layer-select].active').evaluateAll(items => items.map(el => el.dataset.layerSelect)), selected ? [selected] : []);
+    if (image) assert.ok(await pixels() === image, 'canvas should match the layer order');
+  };
+  const undo = () => page.click('#thm-undo');
+  const redo = () => page.click('#thm-redo');
+  const initial = await pixels();
+  await check([text, shape], text);
+  await page.click('#lyr-down');
+  const behind = await pixels();
+  assert.ok(behind !== initial, 'the overlapping layers should paint in reverse order');
+  await check([shape, text], text);
+  assert.ok(await page.isDisabled('#lyr-down'));
+  await page.dispatchEvent('#lyr-down', 'click');
+  await undo();
+  await check([text, shape], text, initial);
+  await redo();
+  await check([shape, text], text, behind);
+  await page.click('#lyr-up');
+  await check([text, shape], text, initial);
+  assert.ok(await page.isDisabled('#lyr-up'));
+  await page.dispatchEvent('#lyr-up', 'click');
+  await undo();
+  await check([shape, text], text, behind);
+  await redo();
+  await check([text, shape], text, initial);
+
+  await page.click('#lyr-del');
+  await check([shape], shape);
+  await undo();
+  await check([text, shape], text, initial);
+  await redo();
+  await check([shape], shape);
+  await page.click('#lyr-del');
+  await check([], null);
+  await undo();
+  await check([shape], shape);
+  await redo();
+  await check([], null);
+  await undo();
+  await undo();
+  await page.click(`[data-layer-select="${shape}"]`);
+  await page.click('#lyr-del');
+  await check([text], text);
+  await undo();
+  await check([text, shape], shape, initial);
+  await page.click('#thm-add-rect');
+  const [added] = await layers();
+  await check([added, text, shape], added);
+  await undo();
+  await check([text, shape], shape, initial);
+  await redo();
+  await check([added, text, shape], added);
+}
+
 async function checkThumbnailDrag(page) {
   const canvas = page.locator('#thumb-canvas');
   const snapshot = () => canvas.evaluate(el => el.toDataURL());
@@ -133,7 +193,10 @@ async function check() {
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
       await page.waitForSelector('#studio-panel-' + tab + '.active > *:visible');
-      if (tab === 'thumbnails') await checkThumbnailDrag(page);
+      if (tab === 'thumbnails') {
+        await checkThumbnailDrag(page);
+        await checkLayerHistory(page);
+      }
       if (tab === 'audio') {
         await checkCueSplit(page);
         await checkCueImport(page);
