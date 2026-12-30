@@ -288,3 +288,20 @@ test('Storyboard CLI supports --pace across JSON, text and TSV while preserving 
     assert.match(bad.stderr, pattern, args.join(' '));
   }
 });
+
+test('storyboard check reports counts without exposing input', t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'story-check-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, 'input.json');
+  const run = (...args) => spawnSync(process.execPath, ['scripts/import-storyboard.js', ...args], { encoding: 'utf8' });
+  const sample = 'examples/storyboard.json';
+  assert.equal(run(sample, '--check').stdout.trim(), '3 scenes');
+  assert.deepEqual(JSON.parse(run(sample).stdout), require('../import-storyboard')(require('../../examples/storyboard.json')));
+  for (const input of ['{"marker_private":', '{"text":"marker_private"}']) {
+    fs.writeFileSync(file, input);
+    const result = run(file, '--check');
+    assert.equal(result.status, 1);
+    assert.doesNotMatch(result.stdout + result.stderr, /marker_private/);
+  }
+  for (const mode of ['--text', '--tsv']) assert.equal(run(sample, '--check', mode).status, 1);
+});
