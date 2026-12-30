@@ -549,10 +549,10 @@
       if (!find) return;
       const parts = state.script.body.split(find);
       if (parts.length <= 1) return showToast('Text not found.', 'warning');
-      state.script.body = parts.join(repl);
-      textarea.value = state.script.body;
-      updateCounts();
-      scheduleScriptAutosave();
+      const next = parts.join(repl);
+      if (next === state.script.body) return;
+      textarea.value = next;
+      textarea.dispatchEvent(new Event('input', { bubbles: true }));
       showToast(`Replaced ${parts.length - 1} occurrence(s).`);
     });
     $('#scr-fullscreen-btn').addEventListener('click', () => {
