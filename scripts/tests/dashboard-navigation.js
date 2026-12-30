@@ -27,6 +27,15 @@ async function checkNavigation() {
       await page.goto(base.origin + '/#pipeline');
       await page.locator('#loading.active').waitFor({ state: 'hidden' });
       assert.match(await page.title(), /^Pipeline · /);
+      const ariaState = () => page.evaluate(() => {
+        const current = Array.from(document.querySelectorAll('.nav-item[aria-current="page"]'));
+        return {
+          count: current.length,
+          views: current.map(item => item.dataset.view),
+          active: Array.from(document.querySelectorAll('.nav-item.active')).map(item => item.dataset.view)
+        };
+      });
+      assert.deepEqual(await ariaState(), { count: 1, views: ['pipeline'], active: ['pipeline'] });
       await page.keyboard.press('Tab');
       assert.equal(await page.evaluate(() => document.activeElement.id), 'skip-navigation');
       await page.keyboard.press('Enter');
@@ -44,14 +53,18 @@ async function checkNavigation() {
         await page.locator('#' + view + '-view.active').waitFor();
         assert.equal(new URL(page.url()).hash, '#' + view);
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false, view);
+        assert.deepEqual(await ariaState(), { count: 1, views: [view], active: [view] });
       }
       await page.locator('[data-view="analytics"].nav-item').click();
       await page.locator('[data-view="engagement"].nav-item').click();
       assert.match(await page.title(), /^Engagement · /);
+      assert.deepEqual(await ariaState(), { count: 1, views: ['engagement'], active: ['engagement'] });
       await page.goBack();
       await page.locator('#analytics-view.active').waitFor();
+      assert.deepEqual(await ariaState(), { count: 1, views: ['analytics'], active: ['analytics'] });
       await page.goForward();
       await page.locator('#engagement-view.active').waitFor();
+      assert.deepEqual(await ariaState(), { count: 1, views: ['engagement'], active: ['engagement'] });
       const shareLinks = await page.evaluate(() => {
         const link = () => document.querySelector('#activation-list .activation-share a')?.href ?? null;
         renderActivation();
@@ -60,8 +73,12 @@ async function checkNavigation() {
         return [before, link()];
       });
       assert.deepEqual(shareLinks, [null, repository + '/discussions/new?category=show-and-tell']);
+      await page.locator('.nav-item[data-view="engagement"]').focus();
       await page.evaluate(() => refreshDashboard(true));
       assert.match(await page.title(), /^Engagement · /);
+      assert.equal(await page.evaluate(() => document.activeElement?.dataset?.view), 'engagement');
+      assert.deepEqual(await ariaState(), { count: 1, views: ['engagement'], active: ['engagement'] });
+      await page.evaluate(() => document.activeElement?.blur());
       assert.deepEqual(errors, []);
       await page.close();
       console.log(width + 'px: ' + views.length + ' views, history and refresh passed');

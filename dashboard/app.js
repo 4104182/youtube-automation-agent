@@ -862,7 +862,12 @@ function updateViewTitle() {
 
 function switchView(view, updateHash = true) {
   ui.currentView = view;
-  $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === view));
+  $$('.nav-item').forEach(item => {
+    const active = item.dataset.view === view;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
   $$('.view').forEach(item => item.classList.toggle('active', item.id === `${view}-view`));
   const titles = {
     overview: [(ui.state?.profile?.channel_name || 'Mind Decode US').toUpperCase(), 'Find the next story.'],
@@ -1959,7 +1964,7 @@ $('#profile-form').addEventListener('input', event => { event.currentTarget.data
 
 function syncViewFromHash() {
   const view = location.hash.slice(1) || 'overview';
-  if (view !== ui.currentView && $$('.nav-item').some(item => item.dataset.view === view)) {
+  if ($$('.nav-item').some(item => item.dataset.view === view)) {
     switchView(view, false);
   }
 }
