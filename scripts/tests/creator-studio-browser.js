@@ -8,6 +8,11 @@ async function exportSrt(page) {
   return readFile(await download.path(), 'utf8');
 }
 
+async function exportVtt(page) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#sub-export-vtt')]);
+  return readFile(await download.path(), 'utf8');
+}
+
 async function checkLayerHistory(page) {
   const text = 'lyr_text_1', shape = 'lyr_shape_1';
   const layers = () => page.locator('[data-layer-select]').evaluateAll(items => items.map(el => el.dataset.layerSelect));
@@ -135,6 +140,42 @@ async function checkCueSplit(page) {
   await split.click();
   assert.equal(await exportSrt(page),
     '1\n00:00:00,000 --> 00:00:01,500\nThe last\n\n2\n00:00:01,500 --> 00:00:03,000\ntrain left\n');
+
+  const picker = page.locator('#sub-import-file');
+  const load = async (name, text, count) => {
+    await picker.setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await page.locator('#toast').filter({ hasText: `Imported ${count} subtitle` }).waitFor();
+  };
+  const times = () => page.locator('[data-cue-start], [data-cue-end]').evaluateAll(fields => fields.map(field => field.value));
+
+  const oneMsSrt = '1\n00:00:00,000 --> 00:00:00,001\nTwo words\n';
+  await load('one-ms.srt', oneMsSrt, 1);
+  await split.click();
+  assert.equal(await cue.count(), 1);
+  assert.equal(await cue.inputValue(), 'Two words');
+  assert.match(await page.locator('#toast').innerText(), /2 ms/i);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001']);
+  assert.equal(await exportSrt(page), oneMsSrt);
+
+  const twoMsSrt = '1\n00:00:00,000 --> 00:00:00,002\nTwo words\n';
+  await load('two-ms.srt', twoMsSrt, 1);
+  await split.click();
+  assert.equal(await cue.count(), 2);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001', '00:00:00.001', '00:00:00.002']);
+
+  const expectedSplitSrt = '1\n00:00:00,000 --> 00:00:00,001\nTwo\n\n2\n00:00:00,001 --> 00:00:00,002\nwords\n';
+  const exportedSrt = await exportSrt(page);
+  assert.equal(exportedSrt, expectedSplitSrt);
+  await load('roundtrip.srt', exportedSrt, 2);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001', '00:00:00.001', '00:00:00.002']);
+  assert.equal(await exportSrt(page), expectedSplitSrt);
+
+  const exportedVtt = await exportVtt(page);
+  assert.match(exportedVtt, /00:00:00\.000 --> 00:00:00\.001/);
+  assert.match(exportedVtt, /00:00:00\.001 --> 00:00:00\.002/);
+  await load('roundtrip.vtt', exportedVtt, 2);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001', '00:00:00.001', '00:00:00.002']);
+  assert.equal(await exportSrt(page), expectedSplitSrt);
 }
 
 async function checkCueImport(page) {

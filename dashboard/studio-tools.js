@@ -1525,7 +1525,13 @@
       const c = state.subs.cues[idx];
       const words = c.text.trim().split(/\s+/);
       if (words.length < 2) return showToast('To split a cue, enter at least two words separated by a space.', 'warning');
-      const mid = (c.start + c.end) / 2;
+      const startMs = Math.round(Math.max(0, Number(c.start) || 0) * 1000);
+      const endMs = Math.round(Math.max(0, Number(c.end) || 0) * 1000);
+      const midMs = Math.floor((startMs + endMs) / 2);
+      if (!(midMs > startMs && midMs < endMs)) {
+        return showToast('To split a cue, its duration must be at least 2 ms so both halves have positive length.', 'warning');
+      }
+      const mid = midMs / 1000;
       const half = Math.ceil(words.length / 2);
       state.subs.cues.splice(idx, 1,
         { id: `${c.id}_a`, start: c.start, end: mid, text: words.slice(0, half).join(' ') },
