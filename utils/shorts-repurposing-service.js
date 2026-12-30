@@ -2,6 +2,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const { runFFmpeg } = require('./ffmpeg');
 const { Logger } = require('./logger');
+const { normalizeTags } = require('./youtube-metadata-validator');
 
 const LAYOUTS = new Set(['blur', 'crop', 'stacked']);
 
@@ -73,7 +74,10 @@ class ShortsRepurposingService {
         position,
         title,
         description: truncate(`A quick takeaway from ${sourceTitle}. Watch the full video on this channel. #Shorts`, 5000),
-        tags: [...new Set([...(bundle.seo?.tags || []), 'Shorts'])].slice(0, 15),
+        tags: (() => {
+          const base = normalizeTags(bundle.seo?.tags).filter(t => t.toLowerCase() !== 'shorts');
+          return [...base.slice(0, 14), 'Shorts'];
+        })(),
         sourceSceneIds: window.scenes.map(scene => scene.id),
         startSeconds: window.startSeconds,
         duration: window.duration,
