@@ -51,6 +51,8 @@ function visualUnits(text) {
       && /^[ \t]+\p{L}/u.test(text.slice(match.index+1))) continue;
     if(match[0]==='.' && /\d[ \t]*[ap]\.m$/iu.test(text.slice(0,match.index))
       && /^[ \t]+[a-z]/u.test(text.slice(match.index+1))) continue;
+    if(match[0]==='.' && /\b(?:e\.g|i\.e)$/iu.test(text.slice(0,match.index))
+      && /^[ \t]+[a-z]/u.test(text.slice(match.index+1))) continue;
     boundaries.add(match.index+match[0].length);
   }
   const action=/\b(?:then|next|afterwards|finally|meanwhile|but|and\s+then|before|after|while|and)\s+(?:(?:Aru|he|she|they|the\s+(?:maker|character|tool|stone|joint|handle|bark))\s+)?(?:looks?|turns?|lifts?|reaches?|touches?|pulls?|pushes?|holds?|places?|moves?|inspects?|notices?|sees?|checks?|drops?|slips?|breaks?|reacts?|smiles?|frowns?|tests?|presses?|reveals?|opens?|closes?|falls?|changes?|tightens?|releases?|points?|examines?|compares?|realizes?|steps?|walks?|runs?|catches|catch|glances?|raises?|lowers?|shifts?|separates?|connects?|binds?|adds?|applies|apply)\b/giu;
