@@ -24,3 +24,7 @@ stars: +2
 forks: -1
 subscribers: 0
 ```
+
+For machine-readable output, run `node scripts/growth/compare-baselines.js --json first.json second.json`.
+The result contains the repository name, the capture times in `from` and `to`,
+and numeric star, fork and subscriber changes in `deltas`.

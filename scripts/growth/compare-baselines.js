@@ -14,13 +14,17 @@ function readBaseline(file) {
   return snapshot;
 }
 
-function compare(first, second) {
+function compare(first, second, json = false) {
   const older = readBaseline(first);
   const newer = readBaseline(second);
   if (older.repository.fullName !== newer.repository.fullName) throw new Error('Different repositories.');
   if (Date.parse(older.capturedAt) >= Date.parse(newer.capturedAt)) throw new Error('Expected chronological baselines.');
+  const deltas = Object.fromEntries(fields.map(key => [key, newer.repository[key] - older.repository[key]]));
+  if (json) {
+    return JSON.stringify({ repository: older.repository.fullName, from: older.capturedAt, to: newer.capturedAt, deltas });
+  }
   const changes = fields.map(key => {
-    const delta = newer.repository[key] - older.repository[key];
+    const delta = deltas[key];
     return key + ': ' + (delta > 0 ? '+' : '') + delta;
   });
   return [older.capturedAt + ' → ' + newer.capturedAt, ...changes].join('\n');
@@ -28,8 +32,11 @@ function compare(first, second) {
 
 if (require.main === module) {
   try {
-    if (process.argv.length !== 4) throw new Error('Expected two filenames.');
-    console.log(compare(...process.argv.slice(2)));
+    const args = process.argv.slice(2);
+    const json = args[0] === '--json';
+    if (json) args.shift();
+    if (args.length !== 2) throw new Error('Expected two filenames.');
+    console.log(compare(args[0], args[1], json));
   } catch {
     console.error('Expected two chronological version 1 baselines for the same repository with valid counts.');
     process.exitCode = 1;
