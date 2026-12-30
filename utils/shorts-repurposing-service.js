@@ -101,6 +101,7 @@ class ShortsRepurposingService {
     for (let index = 0; index < count; index++) {
       anchorIndexes.push(Math.min(timeline.length - 1, Math.floor(index * timeline.length / count)));
     }
+    const seen = new Set();
     return [...new Set(anchorIndexes)].map(anchorIndex => {
       const selected = [timeline[anchorIndex]];
       let total = selected[0].duration;
@@ -121,6 +122,11 @@ class ShortsRepurposingService {
         startSeconds: selected[0].startSeconds,
         duration: Math.min(180, total)
       };
+    }).filter(window => {
+      const key = window.startSeconds + ':' + window.duration;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
     });
   }
 
