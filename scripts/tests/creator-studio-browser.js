@@ -223,6 +223,28 @@ async function checkCuePlayback(page) {
   assert.equal(await exportSrt(page), draft);
 }
 
+async function checkSceneBreakHistory(page) {
+  const body = page.locator('#scr-body');
+  const draft = 'Draft';
+  const marker = '\n\n[SCENE 2]\n';
+  await body.fill(draft);
+  for (const pos of [draft.length, 0, 2]) {
+    const expected = draft.slice(0, pos) + marker + draft.slice(pos);
+    await body.evaluate((el, at) => el.setSelectionRange(at, at), pos);
+    await page.click('#scr-insert-scene');
+    assert.equal(await body.inputValue(), expected);
+    const caret = pos + marker.length;
+    assert.deepEqual(await body.evaluate(el => [document.activeElement === el, el.selectionStart, el.selectionEnd]), [true, caret, caret]);
+    await page.click('#scr-redo');
+    assert.equal(await body.inputValue(), expected);
+    await page.click('#scr-undo');
+    assert.equal(await body.inputValue(), draft);
+    await page.click('#scr-redo');
+    assert.equal(await body.inputValue(), expected);
+    await page.click('#scr-undo');
+  }
+}
+
 async function checkScriptImport(page) {
   const body = page.locator('#scr-body');
   const count = page.locator('#scr-chars');
@@ -334,6 +356,7 @@ async function check() {
     const errors = [];
     page.on('pageerror', e => errors.push(e.message));
     await page.goto(origin + '/#studio');
+    await checkSceneBreakHistory(page);
     const text = 'Example مثال 日本語';
     await page.locator('#scr-body').fill(text);
     const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
