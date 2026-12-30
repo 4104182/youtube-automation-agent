@@ -108,8 +108,9 @@
   function safeStorageGet(key) {
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
   }
+  // Returns false when the browser blocks storage or it is full.
   function safeStorageSet(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore quota */ }
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
   }
   function safeStorageRemove(key) {
     try { localStorage.removeItem(key); } catch { /* ignore */ }
@@ -353,7 +354,7 @@
     setSaveStatus('Unsaved changes', 'warning');
     clearTimeout(state.script.saveTimer);
     state.script.saveTimer = setTimeout(async () => {
-      safeStorageSet(`yaa_script_draft_${state.projectId}`, {
+      const savedLocally = safeStorageSet(`yaa_script_draft_${state.projectId}`, {
         title: state.script.title,
         body: state.script.body,
         language: state.script.language,
@@ -372,9 +373,12 @@
             payload: { title: state.script.title, body: state.script.body, language: state.script.language, direction: state.script.direction, paceWpm: state.script.paceWpm }
           })
         });
-        setSaveStatus(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
+        // Only the browser copy is offered again after a reload.
+        if (savedLocally) setSaveStatus(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
+        else setSaveStatus('Saved on the server, not in this browser', 'warning');
       } catch {
-        setSaveStatus('Saved locally in browser', 'warning');
+        if (savedLocally) setSaveStatus('Saved locally in browser', 'warning');
+        else setSaveStatus('Not saved. Copy or download the script.', 'failed');
       }
     }, 900);
   }
@@ -1647,11 +1651,14 @@
 
     $('#wizard-save-draft')?.addEventListener('click', async () => {
       const data = Object.fromEntries(new FormData(form).entries());
-      safeStorageSet('yaa_wizard_incomplete_draft', { ...data, savedAt: new Date().toISOString() });
+      const savedLocally = safeStorageSet('yaa_wizard_incomplete_draft', { ...data, savedAt: new Date().toISOString() });
       try {
         await api('/api/studio/drafts/wizard_latest', { method: 'PUT', body: JSON.stringify({ payload: data }) });
         showToast('Incomplete video draft saved.');
-      } catch { showToast('Saved draft locally in browser.'); }
+      } catch {
+        if (savedLocally) showToast('Saved draft locally in browser.');
+        else showToast('Draft not saved. Keep this window open and try again.', 'error');
+      }
     });
 
     $('#wizard-open-studio')?.addEventListener('click', () => {

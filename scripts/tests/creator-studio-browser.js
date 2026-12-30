@@ -114,6 +114,50 @@ async function checkCueOffsets(page) {
   assert.equal(await exportSrt(page), '1\n00:00:00,000 --> 00:00:00,100\nShort\n');
 }
 
+async function checkAutosave(page) {
+  const key = 'yaa_script_draft_local_workspace';
+  const drafts = '**/api/studio/drafts/**';
+  const status = page.locator('#studio-save-status');
+  const blockStorage = blocked => page.evaluate(block => {
+    const storage = window.Storage.prototype;
+    window.realSetItem ||= storage.setItem;
+    storage.setItem = block ? () => { throw new window.DOMException('Blocked', 'SecurityError'); } : window.realSetItem;
+  }, blocked);
+  const original = await page.locator('#scr-body').inputValue();
+
+  for (const [local, server, message, wizardMessage] of [
+    [true, true, /^Draft autosaved /, 'Incomplete video draft saved.'],
+    [true, false, /^Saved locally in browser$/, 'Saved draft locally in browser.'],
+    [false, true, /^Saved on the server, not in this browser$/, 'Incomplete video draft saved.'],
+    [false, false, /^Not saved\. Copy or download the script\.$/, 'Draft not saved.']
+  ]) {
+    await page.evaluate(name => window.localStorage.removeItem(name), key);
+    await blockStorage(!local);
+    if (!server) await page.route(drafts, route => route.abort());
+    const text = `Draft with local ${local} and server ${server}`;
+    await page.locator('#scr-body').fill(text);
+    await status.filter({ hasText: message }).waitFor();
+    assert.equal(await page.locator('#scr-body').inputValue(), text);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await status.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth), 'the status should fit on a phone');
+    await page.setViewportSize({ width: 1280, height: 720 });
+    // The browser still asks before the tab is closed.
+    assert.equal(await page.evaluate(() => window.dispatchEvent(new window.Event('beforeunload', { cancelable: true }))), false);
+
+    await page.evaluate(() => document.querySelector('#wizard-save-draft').click());
+    await page.locator('#toast').filter({ hasText: wizardMessage }).waitFor();
+
+    await page.unroute(drafts);
+    await blockStorage(false);
+    const stored = await page.evaluate(name => JSON.parse(window.localStorage.getItem(name)), key);
+    assert.equal(stored?.body, local ? text : undefined);
+  }
+  // The draft is still editable after the double failure, and a successful retry clears the message.
+  await page.locator('#scr-body').fill(original);
+  await status.filter({ hasText: /^Draft autosaved / }).waitFor();
+  assert.doesNotMatch(await status.innerText(), /Not saved/);
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -130,6 +174,7 @@ async function check() {
     assert.ok((await saved).ok());
     await page.reload();
     await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
+    await checkAutosave(page);
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
       await page.waitForSelector('#studio-panel-' + tab + '.active > *:visible');
