@@ -555,11 +555,22 @@
       scheduleScriptAutosave();
       showToast(`Replaced ${parts.length - 1} occurrence(s).`);
     });
-    $('#scr-fullscreen-btn').addEventListener('click', () => {
-      const main = panel.querySelector('.studio-script-main');
-      main.classList.toggle('is-fullscreen');
-      $('#scr-fullscreen-btn').textContent = main.classList.contains('is-fullscreen') ? 'Exit fullscreen' : 'Fullscreen';
-    });
+    const fullscreen = $('#scr-fullscreen-btn');
+    const main = panel.querySelector('.studio-script-main');
+    const setFullscreen = expanded => {
+      main.classList.toggle('is-fullscreen', expanded);
+      fullscreen.textContent = expanded ? 'Exit fullscreen' : 'Fullscreen';
+      fullscreen.setAttribute('aria-pressed', String(expanded));
+    };
+    fullscreen.setAttribute('aria-pressed', 'false');
+    fullscreen.addEventListener('click', () => setFullscreen(!main.classList.contains('is-fullscreen')));
+    panel.onkeydown = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !main.classList.contains('is-fullscreen')) return;
+      if (document.querySelector('dialog[open], .cmdk-backdrop:not(.hidden)')) return;
+      event.preventDefault();
+      setFullscreen(false);
+      fullscreen.focus();
+    };
     $('#scr-save-rev').addEventListener('click', async () => {
       try {
         setSaveStatus('Saving revision…', 'unverified');
