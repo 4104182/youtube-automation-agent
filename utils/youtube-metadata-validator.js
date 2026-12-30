@@ -89,7 +89,9 @@ function validateYouTubeMetadata(metadata = {}) {
     if (Array.from(value.description).length > MAX_DESCRIPTION_LENGTH) errors.push(`Description exceeds ${MAX_DESCRIPTION_LENGTH} characters.`);
   }
   if (!/^\d{1,3}$/.test(value.categoryId)) errors.push('YouTube category must be a numeric category ID.');
-  if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(value.defaultLanguage)) errors.push('Default language must be a valid language code.');
+  const isLanguageCode = (code) => /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(code);
+  if (!isLanguageCode(value.defaultLanguage)) errors.push('Default language must be a valid language code.');
+  if (!isLanguageCode(value.defaultAudioLanguage)) errors.push('Default audio language must be a valid language code.');
   if (value.tags.length < 3) warnings.push('Fewer than three usable tags remain after validation.');
 
   return { valid: errors.length === 0, errors, warnings, value };
@@ -142,9 +144,21 @@ function extractYouTubeJSON(html, marker) {
 }
 
 function publicYouTubeCount(value) {
-  if (value === null || value === undefined || !/^\d+$/.test(String(value))) return null;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
   const number = Number(value);
   return Number.isSafeInteger(number) ? number : null;
+}
+
+function validPublishDate(value) {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(trimmed);
+  if (!match) return null;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const calendar = new Date(Date.UTC(year, month - 1, day));
+  if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) return null;
+  return Number.isNaN(Date.parse(trimmed)) ? null : trimmed;
 }
 
 function parsePublicYouTubeVideo(html, expectedId, expectedChannelId = null) {
@@ -153,13 +167,14 @@ function parsePublicYouTubeVideo(html, expectedId, expectedChannelId = null) {
   const publication = player?.microformat?.playerMicroformatRenderer;
   const matched = details?.videoId === expectedId && (!expectedChannelId || details.channelId === expectedChannelId);
   const accessible = matched && player?.playabilityStatus?.status === 'OK';
+  const publishedAt = matched ? validPublishDate(publication?.publishDate) : null;
   return {
     videoId: expectedId, url: `https://www.youtube.com/watch?v=${expectedId}`,
     title: matched ? details.title : null, channelId: matched ? details.channelId : null,
     description: matched ? String(details.shortDescription || '').slice(0, 8000) : null,
     identityVerified: Boolean(matched), availability: accessible ? 'publicly_accessible' : 'unverified_or_unavailable',
-    publicationStatus: accessible && publication?.isUnlisted === false && publication.publishDate ? 'public_published' : accessible && publication?.isUnlisted === true ? 'unlisted' : 'unknown',
-    publishedAt: matched && publication?.publishDate ? publication.publishDate : null,
+    publicationStatus: accessible && publication?.isUnlisted === false && publishedAt ? 'public_published' : accessible && publication?.isUnlisted === true ? 'unlisted' : 'unknown',
+    publishedAt,
     publicViews: accessible ? publicYouTubeCount(details.viewCount) : null,
     measurementSource: 'youtube_public_page_counter', impressions: null, ctr: null, retention: null,
     sourceType: 'first_party_public_metadata', inspectionMethod: 'public_page_metadata_only',
