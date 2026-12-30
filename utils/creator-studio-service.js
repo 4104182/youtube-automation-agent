@@ -202,7 +202,7 @@ function formatVTT(cues = [], style = {}) {
 
 function formatShotListTSV(scenes = []) {
   const header = ['index', 'id', 'label', 'duration_sec', 'spoken_text', 'prompt', 'status'].join('\t');
-  const esc = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+  const esc = v => String(v ?? '').replace(/[\t\r\n\u2028\u2029]+/g, ' ').trim();
   const rows = scenes.map((scene, idx) => [
     idx + 1,
     esc(scene.id),

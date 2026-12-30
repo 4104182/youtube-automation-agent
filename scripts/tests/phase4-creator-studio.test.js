@@ -267,3 +267,13 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
     await ctx.cleanup();
   }
 });
+
+test('shot list keeps Unicode separators inside the seven columns', () => {
+  const scenes = [{ id: 's1', label: 'One\u2028two', spokenText: 'آج\u2029بارش', prompt: 'A\r\nB\tC' }];
+  const original = structuredClone(scenes);
+  const rows = formatShotListTSV(scenes).trimEnd().split(/\r\n|[\r\n\u2028\u2029]/);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].split('\t').length, 7);
+  assert.deepEqual(rows[1].split('\t'), ['1', 's1', 'One two', '0.00', 'آج بارش', 'A B C', 'pending']);
+  assert.deepEqual(scenes, original);
+});
