@@ -2,6 +2,20 @@
 
 Use Node.js 22.9 or newer. This local package contains two commands and sample files. It has no runtime dependencies and no network, account or upload step.
 
+## Try the included samples
+
+In an already extracted archive, open the directory containing `package.json`.
+Run the two scripts directly with Node.
+
+```sh
+node scripts/subtitle-drafts.js examples/train.txt
+node scripts/import-storyboard.js examples/storyboard.json --text
+```
+
+The caption draft includes “Where was the last train?” and the shot list
+starts with “Shot list · estimated timing in seconds”. The draft warning on
+stderr is expected. It reminds you to compare the estimated times with audio.
+
 From a folder containing your own files, run the installed commands. Choose new output filenames to avoid overwriting existing work.
 
 ```sh
