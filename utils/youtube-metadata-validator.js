@@ -21,8 +21,8 @@ function normalizeTags(input) {
   let totalLength = 0;
 
   for (const value of values) {
-    const tag = Array.from(cleanText(value).replace(/^#+/, '').replaceAll('"', '')).slice(0, 100).join('').trim();
-    const key = tag.toLowerCase();
+    const tag = Array.from(cleanText(value).replaceAll('"', '').replace(/^#+/, '')).slice(0, 100).join('').trim();
+    const key = tag.normalize('NFC').toLowerCase();
     if (!tag || (tag.length === 1 && tag.charCodeAt(0) <= 255) || seen.has(key)) continue;
     const nextLength = totalLength + Array.from(tag).length + (tag.includes(' ') ? 2 : 0) + (unique.length ? 1 : 0);
     if (unique.length >= 30) break;
