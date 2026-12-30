@@ -25,3 +25,28 @@ test('real video milestones follow completion time without reordering the pipeli
   assert.equal(fallback.milestones.firstRealVideo.at, '2026-01-02');
   assert.deepEqual(fallback.milestones.secondRealVideo, { achieved: false, at: null });
 });
+
+test('only published rows with a link count toward the first publication', async () => {
+  const blanks = [
+    { published_at: '2026-01-01', youtube_url: null },
+    { published_at: '2026-01-02', youtube_url: '' },
+    { published_at: '2026-01-03', youtube_url: '   ' },
+    { published_at: '2026-01-04', youtube_url: '\t\n' }
+  ];
+  const first = { published_at: '2026-01-05', youtube_url: 'https://youtu.be/example0001' };
+  const second = { published_at: '2026-01-06', youtube_url: 'https://youtu.be/example0002' };
+  const summary = rows => new ActivationMetrics({
+    getSetting: () => null,
+    listGenerationJobs: () => [],
+    getProductionPipeline: () => [],
+    getAllRows: sql => sql.includes('publish_schedule') ? Object.freeze(rows) : []
+  }).getSummary();
+
+  const empty = await summary(blanks);
+  assert.equal(empty.counts.publishedVideos, 0);
+  assert.deepEqual(empty.milestones.firstPublish, { achieved: false, at: null });
+
+  const published = await summary([...blanks, first, second]);
+  assert.equal(published.counts.publishedVideos, 2);
+  assert.deepEqual(published.milestones.firstPublish, { achieved: true, at: first.published_at });
+});
