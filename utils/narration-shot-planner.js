@@ -118,7 +118,14 @@ function alignmentCut(segments,offset) {
 
 function buildShotPlan(scenes,options={}) {
   if(!Array.isArray(scenes)||!scenes.length)failure('Existing logical scenes are required.');
-  if(scenes.some(scene=>typeof scene.id!=='string'||!scene.id))failure('Every logical scene requires its stable existing scene ID.');
+  const seenIds=new Set();
+  for(const [position,scene] of scenes.entries()) {
+    if(!scene||typeof scene!=='object'||Array.isArray(scene))failure(`Logical scene ${position+1} must be an object with its stable existing scene ID.`);
+    if(typeof scene.id!=='string'||!scene.id.trim())failure(`Logical scene ${position+1} requires a nonblank string scene ID.`);
+    const idKey=scene.id.trim();
+    if(seenIds.has(idKey))failure(`Logical scene ${position+1} duplicates parent scene ID "${scene.id}".`);
+    seenIds.add(idKey);
+  }
   const {narrationText,parents}=sourceNarration(scenes),warnings=[];
   if(!normalized(narrationText))failure('Approved spoken narration text is missing; add it before planning image shots.');
   const suppliedDuration=finite(options.duration)&&options.duration>0,measured=suppliedDuration&&options.timingBasis!=='estimated',duration=suppliedDuration?options.duration:normalized(narrationText).split(' ').length/(finite(options.wordsPerMinute)&&options.wordsPerMinute>0?options.wordsPerMinute/60:2.5);
