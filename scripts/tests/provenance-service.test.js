@@ -20,3 +20,14 @@ test('source dates distinguish omission, leap days and invalid input', () => {
     }
   }
 });
+
+test('normalizeClaims rejects non-string claim text and preserves valid/legacy strings (#68)', () => {
+  const { ProvenanceService } = require('../../utils/provenance-service');
+  const service = new ProvenanceService({ load: () => ({}), save: () => {} });
+  for (const bad of [{}, [], true, '   ']) {
+    assert.throws(() => service.normalizeClaims([{ text: bad }]), /Claim 1 requires text/);
+  }
+  const res = service.normalizeClaims([{ text: '  Normal text  ' }, { claim: '  Legacy claim  ' }]);
+  assert.equal(res[0].text, 'Normal text');
+  assert.equal(res[1].text, 'Legacy claim');
+});
