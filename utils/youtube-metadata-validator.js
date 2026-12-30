@@ -15,7 +15,11 @@ function cleanText(value) {
 }
 
 function normalizeTags(input) {
-  const values = Array.isArray(input) ? input : String(input || '').split(',');
+  const values = Array.isArray(input)
+    ? input.filter(value => typeof value === 'string')
+    : typeof input === 'string'
+      ? input.split(',')
+      : [];
   const unique = [];
   const seen = new Set();
   let totalLength = 0;
