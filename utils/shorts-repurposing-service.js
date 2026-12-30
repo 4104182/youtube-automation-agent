@@ -92,7 +92,9 @@ class ShortsRepurposingService {
     const timeline = [];
     let cursor = 0;
     for (const scene of scenes) {
-      const duration = clamp(scene.duration || 5, 1, 180);
+      // Advance the source timeline by the scene's real duration; the 180s
+      // excerpt limit applies to the selected clip, not to the source cursor.
+      const duration = clamp(scene.duration || 5, 1, Infinity);
       timeline.push({ ...scene, startSeconds: cursor, duration });
       cursor += duration;
     }
