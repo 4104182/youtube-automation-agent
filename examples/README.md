@@ -79,3 +79,22 @@ In `examples/storyboard.json`, the three scenes list `durationSec` values of `3`
 - **Storyboard `durationSec` (`9.5s`):** The visual scene duration used by the storyboard preview.
 - **TSV planner (`7.6s`):** A word-count-based narration estimate derived from `spoken_text` at the default speaking pace.
 - Neither value measures actual recorded audio; replace them with real audio durations once voiceover is recorded.
+
+## Estimate subtitle timing for a ten-second voiceover
+
+From the repository root, compare two drafts for the same narration.
+
+```sh
+node scripts/subtitle-drafts.js examples/train.txt 90
+node scripts/subtitle-drafts.js examples/train.txt 150
+```
+
+| Words per minute | Final cue ends |
+| --- | --- |
+| 90 | 00:00:10,000 |
+| 150 | 00:00:06,000 |
+
+Both drafts use the same 15 words. At 90 words per minute, those words
+take 10 seconds. At 150, they take 6 seconds. For a ten-second recording,
+start with the slower estimate. Listen for pauses and adjust each cue to
+the actual speech. Matching the total duration alone cannot align each line.
