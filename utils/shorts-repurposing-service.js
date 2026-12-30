@@ -15,8 +15,9 @@ function sentence(value = '') {
 
 function truncate(value, maximum) {
   const normalized = String(value || '').replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maximum) return normalized;
-  return `${normalized.slice(0, Math.max(0, maximum - 1)).trim()}…`;
+  const chars = Array.from(normalized);
+  if (chars.length <= maximum) return normalized;
+  return `${chars.slice(0, Math.max(0, maximum - 1)).join('').trim()}…`;
 }
 
 function srtTime(milliseconds) {
