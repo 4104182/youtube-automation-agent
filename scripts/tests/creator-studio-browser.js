@@ -347,6 +347,103 @@ async function checkCueTimingRefresh(page) {
   assert.equal(await page.locator('#studio-panel-audio .callout').count(), 0);
 }
 
+async function checkUnreadableCueTime(page) {
+  const toast = page.locator('#toast');
+  const downloads = [];
+  const requests = [];
+  const onDownload = download => downloads.push(download.suggestedFilename());
+  const onRequest = request => { if (['PUT', 'POST'].includes(request.method()) && /\/(subtitles|exports)$/.test(request.url())) requests.push(request.url()); };
+  const fixture = '1\n00:00:01,000 --> 00:00:03,000\nFirst line\n\n2\n00:00:04,000 --> 00:00:06,000\nSecond line\n';
+  const openTab = tab => page.click(`[data-studio-tab="${tab}"]`);
+
+  for (const [side, fixed, expected] of [
+    ['start', '00:00:04.500', fixture.replace('00:00:04,000', '00:00:04,500')],
+    ['end', '00:00:05.500', fixture.replace('00:00:06,000', '00:00:05,500')]
+  ]) {
+    await page.locator('#sub-import-file').setInputFiles({ name: 'times.srt', mimeType: 'text/plain', buffer: Buffer.from(fixture) });
+    await toast.filter({ hasText: 'Imported 2 subtitle' }).waitFor();
+    page.on('download', onDownload);
+    page.on('request', onRequest);
+    const field = page.locator(`[data-cue-${side}]`).nth(1);
+    const error = page.locator('.cue-error').nth(1);
+    const message = `Cannot read the ${side} time. Use HH:MM:SS.mmm, such as 00:01:05.500.`;
+    const checkBlocked = async selector => {
+      await toast.evaluate(el => { el.textContent = ''; });
+      await page.click(selector);
+      assert.equal(await toast.textContent(), `Subtitle cue 2: ${message}`, selector);
+    };
+
+    // Straight from typing to the button, so the field loses focus in the same click.
+    await field.fill('bad');
+    for (const button of ['#sub-export-srt', '#sub-export-vtt', '#sub-save-btn']) {
+      await checkBlocked(button);
+      assert.equal(await field.evaluate(el => el === document.activeElement), true, `${button} should lead back to the field`);
+    }
+    assert.equal(await field.inputValue(), 'bad');
+    assert.equal(await field.getAttribute('aria-invalid'), 'true');
+    assert.equal(await field.getAttribute('aria-describedby'), await error.getAttribute('id'));
+    assert.equal(await error.innerText(), message);
+    assert.equal(await page.locator('#studio-panel-audio [aria-invalid]').count(), 1);
+    assert.match(await page.locator('#studio-panel-audio .callout').innerText(), /Cue 2: invalid timestamps/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await error.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth), 'the error should fit on a phone');
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Split and merge would drop the field, and the old time would come back unnoticed.
+    await checkBlocked('.studio-cue-row:nth-child(2) [data-cue-split]');
+    await checkBlocked('.studio-cue-row:nth-child(1) [data-cue-merge]');
+    assert.equal(await page.locator('.studio-cue-row').count(), 2);
+
+    await openTab('exports');
+    await checkBlocked('[data-exp-run="subtitles_srt"]');
+    await checkBlocked('[data-exp-run="subtitles_vtt"]');
+    await openTab('audio');
+    assert.equal(await field.inputValue(), 'bad', 'a new render should keep the typed text');
+    assert.equal(await error.innerText(), message);
+
+    assert.deepEqual([downloads, requests], [[], []]);
+    page.off('download', onDownload);
+    page.off('request', onRequest);
+
+    await field.fill(fixed);
+    await field.blur();
+    assert.equal(await field.getAttribute('aria-invalid'), null);
+    assert.equal(await field.getAttribute('aria-describedby'), null);
+    assert.equal(await error.textContent(), '');
+    assert.equal(await page.locator('#studio-panel-audio .callout').count(), 0);
+    assert.equal(await exportSrt(page), expected);
+  }
+
+  // Correcting one of two unreadable fields leaves the other one flagged, and both exports stay blocked until it is fixed too.
+  const start = page.locator('[data-cue-start]').first();
+  const end = page.locator('[data-cue-end]').first();
+  const error = page.locator('.cue-error').first();
+  await start.fill('one');
+  await end.fill('two');
+  await end.blur();
+  assert.match(await error.innerText(), /^Cannot read the start and end time\./);
+  await start.fill('00:00:01.250');
+  await start.blur();
+  assert.equal(await start.getAttribute('aria-invalid'), null);
+  assert.equal(await end.getAttribute('aria-invalid'), 'true');
+  assert.equal(await end.inputValue(), 'two');
+  assert.match(await error.innerText(), /^Cannot read the end time\./);
+  page.on('download', onDownload);
+  for (const button of ['#sub-export-srt', '#sub-export-vtt']) {
+    await toast.evaluate(el => { el.textContent = ''; });
+    await page.click(button);
+    assert.match(await toast.textContent(), /^Subtitle cue 1: Cannot read the end time\./, button);
+  }
+  assert.deepEqual(downloads, []);
+  page.off('download', onDownload);
+  await end.fill('00:00:02.750');
+  await end.blur();
+  assert.equal(await page.locator('#studio-panel-audio [aria-invalid]').count(), 0);
+  assert.match(await exportSrt(page), /^1\n00:00:01,250 --> 00:00:02,750\nFirst line\n/);
+  const [vtt] = await Promise.all([page.waitForEvent('download'), page.click('#sub-export-vtt')]);
+  assert.match(await readFile(await vtt.path(), 'utf8'), /\n00:00:01\.250 --> 00:00:02\.750.*\nFirst line\n/);
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -377,7 +474,7 @@ async function check() {
     }
     // Chromium can suppress the 11th rapid download in one tab. Isolate
     // subtitle scenarios while still downloading and reading every export.
-    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkLiveSubtitleStyle]) {
+    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle]) {
       const audioPage = await browser.newPage();
       audioPage.on('pageerror', e => errors.push(e.message));
       try {
