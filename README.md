@@ -51,6 +51,8 @@ Dr. Shah waited at the station.
 
 To try your own UTF-8 script, run `node scripts/subtitle-drafts.js "my script.txt" 135`. The optional number sets words per minute (40–400, default 150). Redirect stdout to a **new** file with `> draft.srt` in a UTF-8 shell. Use a different path from the input. Timing is estimated from words separated by spaces. Review pacing, line breaks and synchronization against your audio. The tool works offline on files up to 128 KiB.
 
+To pipe UTF-8 narration into the command, use `-` for the filename. The same 128 KiB limit applies. In a POSIX shell, try `node scripts/subtitle-drafts.js - --vtt < examples/train.txt`.
+
 ### WebVTT and printable shot lists
 
 Run `node scripts/subtitle-drafts.js examples/train.txt --vtt > train.vtt` for a browser caption track. Use a new output path. The [preview example](scripts/packaging/README.md) shows how to attach it to your own video.

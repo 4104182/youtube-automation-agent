@@ -133,17 +133,17 @@ class AudienceEngagementService {
         const page = await this.listCommentThreads({ videoId, pageToken });
         for (const item of page.items || []) {
           const threadComments = this.mapThread(item, videoId, channelId);
-          const topPublished = threadComments[0]?.publishedAt ? new Date(threadComments[0].publishedAt) : null;
-          if (watermark && topPublished && topPublished <= watermark) {
+          // Not threadComments[0]: without text the top-level comment is dropped and a reply comes first.
+          const topPublished = new Date(item.snippet?.topLevelComment?.snippet?.publishedAt || NaN);
+          if (watermark && topPublished <= watermark) {
             reachedWatermark = true;
             break;
           }
           for (const comment of threadComments) {
             await this.db.upsertAudienceComment(comment);
             fetched++;
-            const published = comment.publishedAt ? new Date(comment.publishedAt) : null;
-            if (published && (!newest || published > newest)) newest = published;
           }
+          if (topPublished > (newest || 0)) newest = topPublished;
         }
         pageToken = reachedWatermark ? null : page.nextPageToken || null;
       } while (pageToken && fetched < this.maxCommentsPerSync);
@@ -227,7 +227,7 @@ Comments: ${JSON.stringify(payload)}`;
   buildFallbackAnalysis(comments) {
     const perComment = new Map();
     for (const comment of comments) {
-      const flags = String(comment.text || '').includes('?') ? ['question'] : [];
+      const flags = /[?\u061f\uff1f]/u.test(String(comment.text || '')) ? ['question'] : [];
       perComment.set(comment.commentId, { flags, sentiment: 'neutral' });
     }
     return { perComment, themes: [] };
@@ -298,7 +298,9 @@ Comments: ${JSON.stringify(payload)}`;
   }
 
   normalizedTopic(title) {
-    return String(title || '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
+    // Emoji can carry invisible marks. Without this, a title of only emoji would not be empty.
+    const text = String(title || '').normalize('NFC').toLowerCase().replace(/[\uFE00-\uFE0F\u20E3]/g, ' ');
+    return (text.match(/[\p{L}\p{N}][\p{L}\p{M}\p{N}]*/gu) || []).join(' ');
   }
 
   audienceFingerprint(videoId, topic) {

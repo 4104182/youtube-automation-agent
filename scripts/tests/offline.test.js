@@ -3,7 +3,8 @@
 // This entry point must also work in a fresh checkout without node_modules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -89,6 +90,79 @@ test('Subtitle CLI keeps warnings out of both caption formats', () => {
   assert.doesNotMatch(srt + vtt, /Draft only/);
 });
 
+test('Subtitle CLI reads a dash like a file and warns only on stderr', () => {
+  const file = 'examples/train.txt';
+  const cwd = path.resolve(__dirname, '../..');
+  const input = fs.readFileSync(path.join(cwd, file));
+  for (const flags of [[], ['115', '--vtt']]) {
+    const piped = spawnSync(process.execPath, ['scripts/subtitle-drafts.js', '-', ...flags], {
+      cwd, input, encoding: 'utf8', timeout: 5000
+    });
+    assert.equal(piped.status, 0, piped.stderr);
+    assert.equal(piped.stdout, run('subtitle-drafts.js', file, ...flags));
+    assert.match(piped.stderr, /Draft only/);
+  }
+});
+
+test('Subtitle CLI limits stdin bytes and rejects empty or invalid text', () => {
+  const read = input => spawnSync(process.execPath, ['scripts/subtitle-drafts.js', '-'], {
+    cwd: path.resolve(__dirname, '../..'), input, encoding: 'utf8', timeout: 5000
+  });
+  const atLimit = 'é'.padEnd(128 * 1024 - 1, ' ');
+  const valid = read(atLimit);
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /é/);
+  for (const [input, message] of [
+    [atLimit + ' ', /128 KiB/],
+    [Buffer.from([0xc3, 0x28]), /utf-8/i],
+    ['', /nonempty/]
+  ]) {
+    const bad = read(input);
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, '');
+    assert.match(bad.stderr, message);
+  }
+});
+
+test('Subtitle CLI rejects oversized stdin without waiting for EOF', async () => {
+  const child = spawn(process.execPath, ['scripts/subtitle-drafts.js', '-'], {
+    cwd: path.resolve(__dirname, '../..'), timeout: 5000
+  });
+  let error = '';
+  child.stderr.setEncoding('utf8').on('data', data => { error += data; });
+  const closed = once(child, 'close');
+  child.stdin.write(Buffer.alloc(128 * 1024 + 1, 0x61)); // Intentionally keep the pipe open.
+  const [status] = await closed;
+  assert.equal(status, 1, error);
+  assert.match(error, /128 KiB/);
+});
+
+test('Subtitle CLI rejects an invalid pace before waiting for stdin', async () => {
+  const cwd = path.resolve(__dirname, '../..');
+  for (const pace of ['0', '401', 'fast']) {
+    const child = spawn(process.execPath, ['scripts/subtitle-drafts.js', '-', pace], { cwd, timeout: 5000 });
+    let stdout = '';
+    let error = '';
+    child.stdout.setEncoding('utf8').on('data', data => { stdout += data; });
+    child.stderr.setEncoding('utf8').on('data', data => { error += data; });
+    const closed = once(child, 'close');
+    // Intentionally keep stdin open: an invalid pace must fail before EOF.
+    const timer = setTimeout(() => child.kill(), 4000);
+    const [status] = await closed;
+    clearTimeout(timer);
+    assert.equal(status, 1, error);
+    assert.equal(stdout, '');
+    assert.match(error, /40 and 400 words per minute/);
+  }
+  for (const pace of ['40', '400']) {
+    const valid = spawnSync(process.execPath, ['scripts/subtitle-drafts.js', '-', pace], {
+      cwd, input: 'Some narration text here.', encoding: 'utf8', timeout: 5000
+    });
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.match(valid.stdout, /00:00:00,000/);
+  }
+});
+
 test('Both offline commands print --help and -h without a sample file', () => {
   const cases = [
     ['subtitle-drafts.js', /words-per-minute/, /--vtt/, /examples\/train\.txt/],
@@ -138,6 +212,24 @@ test('Doctor prints --help and -h without installed dependencies', () => {
   }
 });
 
+test('Doctor rejects unknown options before running diagnostics', () => {
+  // Without node_modules, any diagnostic that starts prints an OK or FAILED line.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-args-'));
+  try {
+    const scriptsDir = path.join(dir, 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.copyFileSync(path.resolve(__dirname, '../doctor.js'), path.join(scriptsDir, 'doctor.js'));
+    for (const args of [['--heath'], ['notes.txt'], ['--health', 'notes.txt'], ['--health', '--help']]) {
+      const r = spawnSync(process.execPath, ['scripts/doctor.js', ...args], { cwd: dir, encoding: 'utf8' });
+      assert.equal(r.status, 1, args.join(' '));
+      assert.equal(r.stdout, '', args.join(' '));
+      assert.match(r.stderr, /^Unknown or misplaced argument: (--heath|notes\.txt|--help)\nUsage: node scripts\/doctor\.js \[--health\]\n$/);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('TSV keeps imported text in literal cells and rejects conflicting options', () => {
   const { tsvPlan } = require('../import-storyboard');
   for (const prefix of ['=', '+', '-', '@']) {
@@ -153,4 +245,46 @@ test('TSV keeps imported text in literal cells and rejects conflicting options',
   const conflict = spawnSync(process.execPath, [path.resolve(__dirname, '../import-storyboard.js'), file, '--tsv', '--text']);
   assert.equal(conflict.status, 1);
   assert.match(conflict.stderr.toString(), /either --text or --tsv/);
+});
+
+test('Storyboard CLI supports --pace across JSON, text and TSV while preserving scene durations', () => {
+  const input = 'examples/storyboard.json';
+  const defaultJson = JSON.parse(run('import-storyboard.js', input));
+  const slowJson = JSON.parse(run('import-storyboard.js', input, '--pace', '120'));
+  const defaultEnd = defaultJson.plan.shots.at(-1).narrationEnd;
+  const slowEnd = slowJson.plan.shots.at(-1).narrationEnd;
+  assert.equal(defaultEnd, 7.6);
+  assert.equal(slowEnd, 9.5);
+  assert.deepEqual(
+    slowJson.scenes.map(scene => scene.duration),
+    defaultJson.scenes.map(scene => scene.duration)
+  );
+
+  const slowText = run('import-storyboard.js', input, '--text', '--pace', '120').trimEnd().split(/\r?\n/);
+  assert.match(slowText.at(-1), new RegExp(`–${slowEnd}s \\|`));
+  const slowTsv = run('import-storyboard.js', input, '--tsv', '--pace=120').trimEnd().split(/\r?\n/);
+  assert.equal(Number(slowTsv.at(-1).split('\t')[2]), slowEnd);
+
+  const help = run('import-storyboard.js', '--help');
+  assert.match(help, /--pace/);
+  assert.match(help, /40 to 400/);
+
+  const cwd = path.resolve(__dirname, '../..');
+  for (const [args, pattern] of [
+    [[input, '--pace'], /value after --pace/],
+    [[input, '--pace='], /value after --pace/],
+    [[input, '--pace', '120', '--pace', '130'], /--pace at most once/],
+    [[input, '--text', '--text'], /--text at most once/],
+    [[input, '--tsv', '--tsv'], /--tsv at most once/],
+    [[input, '--pace', '39'], /between 40 and 400/],
+    [[input, '--pace', '401'], /between 40 and 400/],
+    [[input, '--pace', 'fast'], /between 40 and 400/]
+  ]) {
+    const bad = spawnSync(process.execPath, ['scripts/import-storyboard.js', ...args], {
+      cwd, encoding: 'utf8'
+    });
+    assert.equal(bad.status, 1, args.join(' '));
+    assert.equal(bad.stdout, '', args.join(' '));
+    assert.match(bad.stderr, pattern, args.join(' '));
+  }
 });

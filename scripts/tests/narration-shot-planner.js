@@ -17,6 +17,16 @@ async function narrationShotPlannerTests() {
     assert.equal(adjacent.segments[1].sourceStart,5);
     mark('Alignment preserves every non-space character between timestamped segments.');
   }
+  {
+    const text='先生です。元気ですか？';
+    const plan=buildShotPlan([{id:'japanese_scene',scriptText:text}]);
+    assert.equal(plan.shots.length,2);
+    assert.equal(plan.coverage.complete,true);
+    assert.equal(plan.shots.map(shot=>shot.spokenText).join(''),text);
+    for(const shot of plan.shots)assert.equal(text.slice(shot.sourceStart,shot.sourceEnd),shot.spokenText);
+    assert.equal(plan.shots[0].sourceEnd,plan.shots[1].sourceStart);
+    mark('Adjacent Japanese sentences preserve exact source ranges without inserted spaces.');
+  }
   const scene={id:'disposable_scene',label:'Aru inspects the joint',scriptText:'Aru enters the woodland. He inspects the joint and then drops the tool. He feels frustrated.',flowMetadata:{characterMasterId:'disposable_original_master',characterRef:'Approved original face, simple limbs and clay wrap',visualIdentity:'Original birch, clay and teal palette',setting:'Illustrative woodland work area',lighting:'Soft daylight from camera left',propsContinuity:'Same notched handle and stone point',evidenceTier:'dramatized_illustration'}};
   {
     const before=JSON.stringify(scene),plan=buildShotPlan([scene],{duration:12});
