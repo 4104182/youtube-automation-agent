@@ -58,11 +58,11 @@ Use the [issue form](https://github.com/bilalsatti12/youtube-automation-agent/is
 
 ### Reading the activity report
 
-The manual OpenSSF job keeps the original v2.0.4 score. Its [issue collector](https://github.com/ossf/criticality_score/blob/v2.0.4/internal/collector/github/legacy/issues.go) assumes the last page number gives the total when requesting one record per page. GitHub can return a next link without a last link.
+The manual job shows two results. The first is the output of the unchanged OpenSSF v2.0.4 collector. Its [one-row requests](https://github.com/ossf/criticality_score/blob/v2.0.4/internal/collector/github/legacy/issues.go) can return zero when GitHub supplies a next cursor without a last page number ([upstream issue #840](https://github.com/ossf/criticality_score/issues/840)). The report checks the pagination links without logging headers or conversation text.
 
-The separate diagnostic follows every page for the last 90 days. Closed records are the closed subset of updated issues and PRs. Conversation comments include PR discussions and exclude inline review comments. The local estimate uses those counts only after reproducing the raw score. It is not an official score or evidence of eligibility.
+The second result uses GitHub CLI to follow every page over the same 90-day lookback. It counts distinct issues and PRs, their closed subset and conversation comments. Inline code review comments are excluded. The job passes both sets of inputs to [OpenSSF’s unmodified scorer](https://github.com/ossf/criticality_score/tree/v2.0.4/cmd/scorer) with its default weights. All seven other signals stay unchanged. The job fails if the scorer cannot reproduce the original score or disagrees with the independent calculation. The paginated result is local to this report. External services run their own checks.
 
-For counts only, run `GITHUB_REPOSITORY=bilalsatti12/youtube-automation-agent node scripts/growth/criticality.js` in a POSIX shell with GitHub CLI authenticated. Offline fixtures run with `node --test scripts/tests/criticality.test.js`.
+Run `GITHUB_REPOSITORY=owner/repo node scripts/growth/criticality.js` with GitHub CLI authenticated for counts only. Append `score.txt --verify` to check a fresh v2.0.4 text report for the same repository using Go. The manual workflow does this automatically. Run `node --test scripts/tests/criticality.test.js` for offline tests.
 
 ## Ground rules
 
