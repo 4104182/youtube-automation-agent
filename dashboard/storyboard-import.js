@@ -12,8 +12,9 @@ function readStoryboard(data) {
   return data.shots.map((shot, index) => {
     const scene = index + 1;
     if (shot?.scene !== scene || typeof shot.text !== 'string' || !shot.text.trim() ||
-        shot.text.length > 10000 || !Number.isFinite(shot.durationSec) || shot.durationSec <= 0 ||
-        typeof shot.frameKind !== 'string' || !shot.frameKind.trim() || shot.frameKind.length > 100) {
+        shot.text.includes('\0') || shot.text.length > 10000 || !Number.isFinite(shot.durationSec) ||
+        shot.durationSec <= 0 || typeof shot.frameKind !== 'string' || !shot.frameKind.trim() ||
+        shot.frameKind.includes('\0') || shot.frameKind.length > 100) {
       throw new Error('Check the order, narration, visual and duration of scene ' + scene + '.');
     }
     return { id: 'demo-' + scene, scriptText: shot.text.trim(),
@@ -53,7 +54,13 @@ if (typeof module !== 'undefined') {
     copy.disabled = true;
     try {
       if (file.size > 1048576) throw new Error('Choose a JSON file up to 1 MiB.');
-      const scenes = readStoryboard(JSON.parse(await file.text()));
+      let rawText;
+      try {
+        rawText = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        throw new Error('File must be valid UTF-8.');
+      }
+      const scenes = readStoryboard(JSON.parse(rawText));
       const rows = scenes.map(scene => {
         const row = document.createElement('li');
         row.textContent = scene.frameKind + ' · ~' + scene.estimatedSeconds + 's — ' + scene.scriptText;
