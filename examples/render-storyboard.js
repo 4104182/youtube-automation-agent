@@ -4,7 +4,6 @@ const fs = require('node:fs/promises');
 const path = require('node:path');
 const { promisify } = require('node:util');
 const sharp = require('sharp');
-const { AIVideoGenerator } = require('../utils/ai-video-generator');
 const { getFFprobePath, getMediaDuration, runFFmpeg } = require('../utils/ffmpeg');
 
 const execFileAsync = promisify(execFile);
@@ -67,8 +66,11 @@ async function verifyVideoDimensions(
   return { width, height };
 }
 
-async function main() {
-  const root = path.resolve(__dirname, '../temp');
+async function main(args = [], root = path.resolve(__dirname, '../temp')) {
+  if (args.length > 1 || (args.length && args[0] !== '--clean-stills')) {
+    throw new Error('Usage: node examples/render-storyboard.js [--clean-stills]');
+  }
+  const { AIVideoGenerator } = require('../utils/ai-video-generator');
   await fs.mkdir(root, { recursive: true });
   const dir = await fs.mkdtemp(path.join(root, 'sunrise-'));
   const stills = [];
@@ -91,11 +93,15 @@ async function main() {
   if (!(Math.abs(seconds - 3) < 0.08)) throw Error('Expected 3 seconds, measured ' + seconds);
   const { width, height } = await verifyVideoDimensions(output);
   await runFFmpeg(['-v', 'error', '-xerror', '-i', output, '-f', 'null', '-']);
+  if (args.includes('--clean-stills')) {
+    for (const file of stills) await fs.unlink(file);
+  }
   console.log(`Decoded silent demo: ${output} ${seconds} seconds (${width}x${height})`);
+  return output;
 }
 
 if (require.main === module) {
-  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+  main(process.argv.slice(2)).catch(error => { console.error(error.message); process.exitCode = 1; });
 }
 
 module.exports = {

@@ -5,7 +5,30 @@ const fs = require('node:fs/promises');
 const os = require('node:os');
 const path = require('node:path');
 const { runFFmpeg } = require('../../utils/ffmpeg');
-const { verifyVideoDimensions } = require('../../examples/render-storyboard');
+const { verifyVideoDimensions, main } = require('../../examples/render-storyboard');
+
+test('clean-stills only removes images from the current verified render', async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'render-cleanup-'));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const kept = path.dirname(await main([], root));
+  const cleaned = path.dirname(await main(['--clean-stills'], root));
+  assert.notEqual(kept, cleaned);
+  assert.deepEqual(await fs.readdir(cleaned), ['sunrise.mp4']);
+  const allFiles = ['0.png', '1.png', '2.png', 'sunrise.mp4'];
+  assert.deepEqual((await fs.readdir(kept)).sort(), allFiles);
+
+  const original = process.env.FFPROBE_PATH;
+  try {
+    process.env.FFPROBE_PATH = path.join(root, 'missing-ffprobe');
+    await assert.rejects(main(['--clean-stills'], root), /ffprobe.*not available/i);
+  } finally {
+    if (original === undefined) delete process.env.FFPROBE_PATH;
+    else process.env.FFPROBE_PATH = original;
+  }
+  const [failed] = (await fs.readdir(root)).filter(name =>
+    ![kept, cleaned].includes(path.join(root, name)));
+  assert.deepEqual((await fs.readdir(path.join(root, failed))).sort(), allFiles);
+});
 
 test('verifyVideoDimensions accepts a 1920x1080 video stream', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'render-demo-ok-'));

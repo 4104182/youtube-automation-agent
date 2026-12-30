@@ -68,7 +68,9 @@ Install dependencies from the repository root with `npm ci`. The sample uses Sha
 npm run demo:render
 ```
 
-Open the printed path under `temp/sunrise-*/sunrise.mp4`. The sun should rise over the mountains in three shots. The file is silent, 1920 × 1080, 30 fps and three seconds long. Each run uses a fresh directory. Delete that generated directory when finished.
+Open the printed path under `temp/sunrise-*/sunrise.mp4`. The sun should rise over the mountains in three shots. The file is silent, 1920 × 1080, 30 fps and three seconds long. Each run uses a fresh directory and keeps the three PNGs by default.
+
+To keep only the video, run `npm run demo:render -- --clean-stills`. This removes the three PNGs from that run after the MP4 passes duration, dimensions and decoding checks. A failed render or verification leaves the stills available for troubleshooting. Earlier runs stay intact.
 
 The [source](render-storyboard.js) checks the duration and decodes the entire MP4. To experiment, change the three sky colours and run it again. Missing provider warnings do not affect this local example. If it fails, run `npm run doctor` and include the failing check, Node version and operating system in your issue. Never include credentials.
 
