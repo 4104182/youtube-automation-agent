@@ -108,5 +108,10 @@ module.exports = function youtubeMetadataTests() {
   assert.throws(() => parseYouTubeFeed(feed(entry('title').repeat(15) + entry('wrong', 'UCdifferent')), channel),
     /another channel/);
 
+  // Default audio language validation (#66)
+  assert.equal(validateYouTubeMetadata({ title: 'Talk', defaultAudioLanguage: '??' }).valid, false);
+  assert.equal(validateYouTubeMetadata({ title: 'Talk' }).valid, true);
+  assert.equal(validateYouTubeMetadata({ title: 'Talk', defaultAudioLanguage: 'en-US' }).valid, true);
+  assert.equal(validateYouTubeMetadata({ title: 'Talk', defaultLanguage: 'en', defaultAudioLanguage: 'es-419' }).valid, true);
 };
 

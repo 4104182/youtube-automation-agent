@@ -38,6 +38,12 @@ module.exports = function testImport() {
     { shots: [second, first] }, { shots: [], totalShots: 0 }]) {
     assert.throws(() => importPlan({ ...data, ...change }));
   }
+  for (const [invalid, reason] of [[null, 'scene object'], [{ scene: 4 }, 'out of order'],
+    [{ text: ' ' }, 'text'], [{ frameKind: null }, 'frameKind'], [{ durationSec: 0 }, 'durationSec']]) {
+    const bad = invalid && { ...second, ...invalid };
+    assert.throws(() => importPlan({ ...data, shots: [first, bad] }), error =>
+      error.message.includes('scene 2') && error.message.includes(reason) && !error.message.includes(second.text));
+  }
   for (const change of [{ text: ' ' }, { frameKind: {} }, { frameKind: '   ' }, { durationSec: -1 }]) {
     assert.throws(() => importPlan({ ...data, shots: [{ ...first, ...change }, second] }));
   }

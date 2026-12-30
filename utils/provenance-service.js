@@ -109,7 +109,9 @@ class ProvenanceService {
     if (items.length > 100) throw this.invalid('Review accepts at most 100 claims');
     const seenIds = new Set();
     return items.map((item, index) => {
-      const text = this.text(item?.text || item?.claim, 1000);
+      const rawText = item?.text !== undefined ? item.text : item?.claim;
+      if (typeof rawText !== 'string') throw this.invalid(`Claim ${index + 1} requires text`);
+      const text = this.text(rawText, 1000);
       if (!text) throw this.invalid(`Claim ${index + 1} requires text`);
       const mappedUrls = Array.isArray(item?.sourceUrls)
         ? item.sourceUrls.map(url => sourceIdByUrl.get(this.validUrl(url))).filter(Boolean)
