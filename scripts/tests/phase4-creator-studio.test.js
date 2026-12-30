@@ -94,6 +94,34 @@ test('Phase 4 Script Studio preserves Unicode/multilingual text, prevents stale 
   }
 });
 
+test('Asset search treats LIKE metacharacters literally in names, original names and tags', async () => {
+  const ctx = await makeIsolatedStudio('asset-search');
+  try {
+    const upload = fileName => ctx.service.uploadAsset(TINY_PNG, { kind: 'image', fileName });
+    const plain = await upload('take1.png');
+    const underscored = await upload('take_1.png');
+    const percent = await upload('50%.png');
+    // Upload sanitizes filenames, so use the editable name for the literal percent sign.
+    await ctx.service.updateAsset(percent.id, { name: '50%.png' });
+    await ctx.service.updateAsset(underscored.id, { name: 'alternate' });
+    await ctx.service.updateAsset(plain.id, { tags: ['Scene!_A'] });
+
+    async function matches(search, expected) {
+      const { total, items } = await ctx.service.listAssets({ search });
+      assert.equal(total, expected.length, search);
+      assert.deepEqual(items.map(item => item.id).sort(), expected.map(asset => asset.id).sort(), search);
+    }
+    await matches('take_', [underscored]);
+    await matches('%', [percent]);
+    await matches('!_', [plain]);
+    await matches('!', [plain]);
+    await matches('CEN', [plain]);
+    await matches('AkE', [plain, underscored]);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
 test('Phase 4 Asset Library validates magic bytes, confines paths, detects duplicates, and protects linked assets', async () => {
   const ctx = await makeIsolatedStudio('assets');
   try {
