@@ -91,7 +91,7 @@ class SceneRetentionEngine {
       const firstPointIndex = points.indexOf(selected[0]);
       const preceding = firstPointIndex > 0 ? points[firstPointIndex - 1] : selected[0];
       let largestDrop = Math.max(0, preceding.audienceWatchRatio - selected[0].audienceWatchRatio);
-      let largestLift = 0;
+      let largestLift = Math.max(0, selected[0].audienceWatchRatio - preceding.audienceWatchRatio);
       for (let index = 1; index < selected.length; index++) {
         largestDrop = Math.max(largestDrop, selected[index - 1].audienceWatchRatio - selected[index].audienceWatchRatio);
         largestLift = Math.max(largestLift, selected[index].audienceWatchRatio - selected[index - 1].audienceWatchRatio);
