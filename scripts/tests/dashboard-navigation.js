@@ -66,6 +66,39 @@ async function checkNavigation() {
       await page.close();
       console.log(width + 'px: ' + views.length + ' views, history and refresh passed');
     }
+    const forcedPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await forcedPage.emulateMedia({ forcedColors: 'active' });
+      await forcedPage.goto(base.origin + '/#pipeline');
+      await forcedPage.locator('#loading.active').waitFor({ state: 'hidden' });
+      const focusRing = () => forcedPage.evaluate(() => {
+        const el = document.activeElement;
+        const style = getComputedStyle(el);
+        return {
+          id: el?.id || '',
+          view: el?.dataset?.view || '',
+          outlineStyle: style.outlineStyle,
+          outlineWidth: parseFloat(style.outlineWidth),
+          tag: el?.tagName
+        };
+      });
+      const visibleRing = state => state.outlineStyle !== 'none' && state.outlineWidth >= 2;
+      await forcedPage.keyboard.press('Tab');
+      let state = await focusRing();
+      assert.equal(state.id, 'skip-navigation');
+      assert.ok(visibleRing(state), 'skip link focus ring visible in forced colors');
+      await forcedPage.keyboard.press('Enter');
+      state = await focusRing();
+      assert.equal(state.id, 'workspace');
+      assert.ok(visibleRing(state), 'workspace focus ring visible in forced colors');
+      await forcedPage.locator('.nav-item[data-view="pipeline"]').focus();
+      state = await focusRing();
+      assert.equal(state.view, 'pipeline');
+      assert.ok(visibleRing(state), 'nav item focus ring visible in forced colors');
+      console.log('forced-colors: skip link, workspace and nav focus indicators passed');
+    } finally {
+      await forcedPage.close();
+    }
   } finally {
     await browser.close();
   }
