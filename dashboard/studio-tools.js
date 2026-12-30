@@ -108,8 +108,9 @@
   function safeStorageGet(key) {
     try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
   }
+  // Returns false when the browser blocks storage or it is full.
   function safeStorageSet(key, value) {
-    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore quota */ }
+    try { localStorage.setItem(key, JSON.stringify(value)); return true; } catch { return false; }
   }
   function safeStorageRemove(key) {
     try { localStorage.removeItem(key); } catch { /* ignore */ }
@@ -175,10 +176,14 @@
     return cues.map((c, i) => `${i + 1}\n${fmtTs(c.start, ',')} --> ${fmtTs(c.end, ',')}\n${String(c.text || '').trim()}\n`).join('\n');
   }
 
+  function subtitleFontSize(value) {
+    return Math.max(12, Math.min(72, Number(value) || 28));
+  }
+
   function formatVTT(cues, style = {}) {
     const hasStyle = style && (style.fontSize || style.textColor || style.backgroundColor);
     const styleBlock = hasStyle
-      ? `STYLE\n::cue {\n  font-size: ${Math.max(12, Math.min(72, Number(style.fontSize) || 28))}px;\n  color: ${/^#[0-9a-fA-F]{6}$/.test(style.textColor || '') ? style.textColor : '#FFFFFF'};\n  background-color: ${/^#[0-9a-fA-F]{6}$/.test(style.backgroundColor || '') ? style.backgroundColor : '#000000'};\n}\n\n`
+      ? `STYLE\n::cue {\n  font-size: ${subtitleFontSize(style.fontSize)}px;\n  color: ${/^#[0-9a-fA-F]{6}$/.test(style.textColor || '') ? style.textColor : '#FFFFFF'};\n  background-color: ${/^#[0-9a-fA-F]{6}$/.test(style.backgroundColor || '') ? style.backgroundColor : '#000000'};\n}\n\n`
       : '';
     const align = ['start', 'center', 'end'].includes(style.align) ? ` align:${style.align}` : '';
     const line = style.position === 'top' ? ' line:8%' : style.position === 'middle' ? ' line:50%' : '';
@@ -353,7 +358,7 @@
     setSaveStatus('Unsaved changes', 'warning');
     clearTimeout(state.script.saveTimer);
     state.script.saveTimer = setTimeout(async () => {
-      safeStorageSet(`yaa_script_draft_${state.projectId}`, {
+      const savedLocally = safeStorageSet(`yaa_script_draft_${state.projectId}`, {
         title: state.script.title,
         body: state.script.body,
         language: state.script.language,
@@ -372,9 +377,12 @@
             payload: { title: state.script.title, body: state.script.body, language: state.script.language, direction: state.script.direction, paceWpm: state.script.paceWpm }
           })
         });
-        setSaveStatus(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
+        // Only the browser copy is offered again after a reload.
+        if (savedLocally) setSaveStatus(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
+        else setSaveStatus('Saved on the server, not in this browser', 'warning');
       } catch {
-        setSaveStatus('Saved locally in browser', 'warning');
+        if (savedLocally) setSaveStatus('Saved locally in browser', 'warning');
+        else setSaveStatus('Not saved. Copy or download the script.', 'failed');
       }
     }, 900);
   }
@@ -584,8 +592,8 @@
         showToast('Choose a valid UTF-8 text file.', 'error');
         return;
       }
-      state.script.body = text.normalize('NFC');
-      textarea.value = state.script.body;
+      textarea.value = text.normalize('NFC');
+      state.script.body = textarea.value;
       updateCounts();
       scheduleScriptAutosave();
       showToast(`Imported ${file.name}.`);
@@ -682,8 +690,12 @@
   }
 
   // ---------- 2. Thumbnail Studio (Native Canvas) ----------
+  function thumbSnapshot() {
+    return JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId });
+  }
+
   function pushThumbUndo() {
-    state.thumb.undoStack.push(JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId }));
+    state.thumb.undoStack.push(thumbSnapshot());
     if (state.thumb.undoStack.length > 40) state.thumb.undoStack.shift();
     state.thumb.redoStack = [];
   }
@@ -701,7 +713,7 @@
         { id: 'lyr_text_1', type: 'text', x: 110, y: 260, text: 'MAIN HOOK TITLE', fontSize: 82, fontWeight: '700', color: '#FAFAFA', outlineColor: '#0A0B0E', outlineWidth: 6, shadow: true, align: 'left', rotation: 0 }
       ];
       state.thumb.selectedId = 'lyr_text_1';
-      state.thumb.undoStack = [JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId })];
+      state.thumb.undoStack = [thumbSnapshot()];
     }
   }
 
@@ -1036,25 +1048,33 @@
       });
     });
     if (sel) {
-      $('#lyr-up')?.addEventListener('click', () => {
-        const i = state.thumb.layers.findIndex(l => l.id === sel.id);
-        if (i < state.thumb.layers.length - 1) { [state.thumb.layers[i], state.thumb.layers[i + 1]] = [state.thumb.layers[i + 1], state.thumb.layers[i]]; renderThumbPanel(); }
-      });
-      $('#lyr-down')?.addEventListener('click', () => {
-        const i = state.thumb.layers.findIndex(l => l.id === sel.id);
-        if (i > 0) { [state.thumb.layers[i], state.thumb.layers[i - 1]] = [state.thumb.layers[i - 1], state.thumb.layers[i]]; renderThumbPanel(); }
-      });
+      const editLayers = change => {
+        // Selection and property edits can change the current snapshot without adding a step.
+        state.thumb.undoStack.splice(-1, 1, thumbSnapshot());
+        change();
+        pushThumbUndo();
+        renderThumbPanel();
+      };
+      const moveLayer = offset => {
+        const layers = state.thumb.layers;
+        const from = layers.indexOf(sel);
+        const to = from + offset;
+        if (from < 0 || to < 0 || to >= layers.length) return;
+        editLayers(() => {
+          [layers[from], layers[to]] = [layers[to], layers[from]];
+        });
+      };
+      $('#lyr-up')?.addEventListener('click', () => moveLayer(1));
+      $('#lyr-down')?.addEventListener('click', () => moveLayer(-1));
       $('#lyr-dup')?.addEventListener('click', () => {
         pushThumbUndo();
         const copy = { ...sel, id: `lyr_dup_${Date.now().toString(36)}`, x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 };
         state.thumb.layers.push(copy); state.thumb.selectedId = copy.id; renderThumbPanel();
       });
-      $('#lyr-del')?.addEventListener('click', () => {
-        pushThumbUndo();
+      $('#lyr-del')?.addEventListener('click', () => editLayers(() => {
         state.thumb.layers = state.thumb.layers.filter(l => l.id !== sel.id);
         state.thumb.selectedId = state.thumb.layers[0]?.id || null;
-        renderThumbPanel();
-      });
+      }));
       $('#lyr-text')?.addEventListener('input', e => { sel.text = e.target.value; refreshThumbPreviews(); });
       $('#lyr-size')?.addEventListener('input', e => { sel.fontSize = Number(e.target.value); refreshThumbPreviews(); });
       $('#lyr-weight')?.addEventListener('change', e => { sel.fontWeight = e.target.value; refreshThumbPreviews(); });
@@ -1238,6 +1258,30 @@
     return issues;
   }
 
+  function refreshCueDiagnostics() {
+    const panel = $('#studio-panel-audio');
+    if (!panel) return;
+    const editor = panel.querySelectorAll('.panel')[1];
+    if (!editor) return;
+    const issues = validateLocalCues(state.subs.cues);
+    const badge = editor.querySelector('.panel-heading .status');
+    if (badge) {
+      badge.className = `status ${issues.length ? 'warning' : 'approved'}`;
+      badge.textContent = issues.length ? `${issues.length} timing issue(s)` : 'Valid timing';
+    }
+    let callout = editor.querySelector('.callout');
+    if (!issues.length) {
+      callout?.remove();
+      return;
+    }
+    if (!callout) {
+      callout = document.createElement('div');
+      callout.className = 'callout';
+      editor.querySelector('.studio-cue-list')?.before(callout);
+    }
+    callout.textContent = issues.slice(0, 4).map(i => i.msg).join(' · ');
+  }
+
   function drawWaveform(canvas, peaks, progress = 0) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1274,7 +1318,7 @@
     if (!panel) return;
     const audioAssets = state.assets.items.filter(a => a.kind === 'audio' || a.kind === 'voiceover' || a.mimeType.startsWith('audio/'));
     const issues = validateLocalCues(state.subs.cues);
-    const activeCue = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime <= c.end);
+    const activeCue = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime < c.end);
     panel.innerHTML = `
       <div class="panel">
         <div class="panel-heading">
@@ -1295,7 +1339,7 @@
         <audio id="studio-audio-el" controls ${state.audio.url ? `src="${escapeHTML(state.audio.url)}"` : ''} class="studio-audio-player"></audio>
         <div class="studio-waveform-wrap">
           <canvas id="studio-waveform" aria-label="Audio waveform"></canvas>
-          <div id="studio-sub-live" class="studio-sub-live" style="font-size:${Math.min(28, Number(state.subs.style.fontSize) || 18)}px;color:${escapeHTML(state.subs.style.textColor || '#FFFFFF')};background:${escapeHTML(state.subs.style.backgroundColor || '#000000')}CC;">${escapeHTML(activeCue?.text || 'Live subtitle preview synced to playback')}</div>
+          <div id="studio-sub-live" class="studio-sub-live">${escapeHTML(activeCue?.text || 'Live subtitle preview synced to playback')}</div>
         </div>
         <small class="muted-copy">Waveform source: ${escapeHTML(state.audio.peakSource)}. Amber lines mark subtitle cue boundaries. Windows System.Speech alignment stays preserved on Windows.</small>
       </div>
@@ -1345,7 +1389,7 @@
       state.audio.currentTime = audioEl.currentTime || 0;
       if (audioEl.duration) state.audio.duration = audioEl.duration;
       drawWaveform(wfCanvas, state.audio.peaks, state.audio.duration ? state.audio.currentTime / state.audio.duration : 0);
-      const live = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime <= c.end);
+      const live = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime < c.end);
       const liveEl = $('#studio-sub-live');
       if (liveEl) liveEl.textContent = live?.text || 'Live subtitle preview synced to playback';
     });
@@ -1429,9 +1473,26 @@
     });
     $('#sub-export-srt').addEventListener('click', () => downloadText(`${state.projectId}.srt`, formatSRT(state.subs.cues)));
     $('#sub-export-vtt').addEventListener('click', () => downloadText(`${state.projectId}.vtt`, formatVTT(state.subs.cues, state.subs.style), 'text/vtt;charset=utf-8'));
-    $('#sub-style-size').addEventListener('change', e => { state.subs.style.fontSize = Number(e.target.value); });
-    $('#sub-style-color').addEventListener('input', e => { state.subs.style.textColor = e.target.value; });
-    $('#sub-style-bg').addEventListener('input', e => { state.subs.style.backgroundColor = e.target.value; });
+    const preview = $('#studio-sub-live');
+    const applyStyle = () => {
+      const { fontSize, textColor, backgroundColor } = state.subs.style;
+      preview.style.fontSize = `${subtitleFontSize(fontSize)}px`;
+      preview.style.color = textColor || '#FFFFFF';
+      preview.style.backgroundColor = `${backgroundColor || '#000000'}CC`;
+    };
+    applyStyle();
+    $('#sub-style-size').addEventListener('input', e => {
+      state.subs.style.fontSize = subtitleFontSize(e.target.value);
+      applyStyle();
+    });
+    $('#sub-style-color').addEventListener('input', e => {
+      state.subs.style.textColor = e.target.value;
+      applyStyle();
+    });
+    $('#sub-style-bg').addEventListener('input', e => {
+      state.subs.style.backgroundColor = e.target.value;
+      applyStyle();
+    });
     $('#sub-save-btn').addEventListener('click', async () => {
       try {
         const saved = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
@@ -1445,14 +1506,17 @@
     panel.querySelectorAll('[data-cue-start]').forEach(inp => inp.addEventListener('change', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueStart);
       const val = parseTs(inp.value); if (c && val !== null) c.start = val;
+      refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-end]').forEach(inp => inp.addEventListener('change', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueEnd);
       const val = parseTs(inp.value); if (c && val !== null) c.end = val;
+      refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-text]').forEach(inp => inp.addEventListener('input', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueText);
       if (c) c.text = inp.value;
+      refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-del]').forEach(btn => btn.addEventListener('click', () => {
       state.subs.cues = state.subs.cues.filter(x => x.id !== btn.dataset.cueDel); renderAudioSubsPanel();
@@ -1647,11 +1711,14 @@
 
     $('#wizard-save-draft')?.addEventListener('click', async () => {
       const data = Object.fromEntries(new FormData(form).entries());
-      safeStorageSet('yaa_wizard_incomplete_draft', { ...data, savedAt: new Date().toISOString() });
+      const savedLocally = safeStorageSet('yaa_wizard_incomplete_draft', { ...data, savedAt: new Date().toISOString() });
       try {
         await api('/api/studio/drafts/wizard_latest', { method: 'PUT', body: JSON.stringify({ payload: data }) });
         showToast('Incomplete video draft saved.');
-      } catch { showToast('Saved draft locally in browser.'); }
+      } catch {
+        if (savedLocally) showToast('Saved draft locally in browser.');
+        else showToast('Draft not saved. Keep this window open and try again.', 'error');
+      }
     });
 
     $('#wizard-open-studio')?.addEventListener('click', () => {
