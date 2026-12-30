@@ -154,3 +154,19 @@ test('TSV keeps imported text in literal cells and rejects conflicting options',
   assert.equal(conflict.status, 1);
   assert.match(conflict.stderr.toString(), /either --text or --tsv/);
 });
+
+test('subtitle offsets shift both ends and reject invalid input before output', () => {
+  const file = path.resolve(__dirname, '../../examples/train.txt');
+  const normal = run('subtitle-drafts.js', file);
+  assert.equal(run('subtitle-drafts.js', file, '--offset-ms', '0'), normal);
+  const shifted = run('subtitle-drafts.js', file, '150', '--offset-ms', '2500');
+  assert.match(shifted, /00:00:02,500 --> 00:00:04,900/);
+  const text = output => output.split('\n').filter(line => !line.includes(' --> '));
+  assert.deepEqual(text(shifted), text(normal));
+  assert.match(run('subtitle-drafts.js', file, '--offset-ms', '59900', '--vtt'), /00:00:59\.900 --> 00:01:02\.300/);
+  for (const values of [[], ['1', '--offset-ms', '2'], ['-1'], ['1.5'], ['9007199254740992'], ['9007199254740991']]) {
+    const result = spawnSync(process.execPath, [path.resolve(__dirname, '../subtitle-drafts.js'), file, '--offset-ms', ...values]);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.length, 0);
+  }
+});
