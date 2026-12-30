@@ -169,11 +169,16 @@ class AudienceEngagementService {
   }
 
   parseAIJsonResponse(response) {
-    const cleaned = String(response || '').replace(/```json\s*/gi, '').replace(/```/g, '').trim();
+    const raw = String(response || '').trim();
     try {
-      return JSON.parse(cleaned);
+      return JSON.parse(raw);
+    } catch (_direct) { /* Try the fenced response below. */ }
+    const fenced = raw.match(/^```(?:json)?\s*([\s\S]*?)\s*```$/i);
+    const candidate = fenced ? fenced[1].trim() : raw;
+    try {
+      return JSON.parse(candidate);
     } catch (_error) {
-      const match = cleaned.match(/\[[\s\S]*\]|\{[\s\S]*\}/);
+      const match = candidate.match(/\[[\s\S]*\]|\{[\s\S]*\}/);
       if (!match) return null;
       try {
         return JSON.parse(match[0]);

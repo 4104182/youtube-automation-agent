@@ -160,7 +160,16 @@ class ShortsRepurposingService {
       changes.layout = input.layout;
     }
     if (input.publishTime !== undefined) {
-      const date = new Date(input.publishTime);
+      if (typeof input.publishTime !== 'string') throw new Error('Short publish time is invalid');
+      const raw = input.publishTime.trim();
+      const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|[T\s])/.exec(raw);
+      if (!match) throw new Error('Short publish time is invalid');
+      const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+      const calendar = new Date(Date.UTC(year, month - 1, day));
+      if (calendar.getUTCFullYear() !== year || calendar.getUTCMonth() !== month - 1 || calendar.getUTCDate() !== day) {
+        throw new Error('Short publish time is invalid');
+      }
+      const date = new Date(raw);
       if (Number.isNaN(date.getTime())) throw new Error('Short publish time is invalid');
       changes.publishTime = date.toISOString();
     }
