@@ -1336,8 +1336,14 @@
     $('#sub-import-file').addEventListener('change', async e => {
       const file = e.target.files?.[0];
       if (!file) return;
-      state.subs.cues = parseSubsText(await file.text());
-      showToast(`Imported ${state.subs.cues.length} subtitle cues.`);
+      e.target.value = '';
+      let text;
+      try { text = await file.text(); }
+      catch { return showToast('Could not read the file. Current subtitles kept.', 'error'); }
+      const cues = parseSubsText(text);
+      if (!cues.length) return showToast('No subtitle cues found. Current subtitles kept.', 'error');
+      state.subs.cues = cues;
+      showToast(`Imported ${cues.length} subtitle cues.`);
       renderAudioSubsPanel();
     });
     $('#sub-export-srt').addEventListener('click', () => downloadText(`${state.projectId}.srt`, formatSRT(state.subs.cues)));
