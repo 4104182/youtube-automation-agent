@@ -220,3 +220,45 @@ test('TSV keeps imported text in literal cells and rejects conflicting options',
   assert.equal(conflict.status, 1);
   assert.match(conflict.stderr.toString(), /either --text or --tsv/);
 });
+
+test('Storyboard CLI supports --pace across JSON, text and TSV while preserving scene durations', () => {
+  const input = 'examples/storyboard.json';
+  const defaultJson = JSON.parse(run('import-storyboard.js', input));
+  const slowJson = JSON.parse(run('import-storyboard.js', input, '--pace', '120'));
+  const defaultEnd = defaultJson.plan.shots.at(-1).narrationEnd;
+  const slowEnd = slowJson.plan.shots.at(-1).narrationEnd;
+  assert.equal(defaultEnd, 7.6);
+  assert.equal(slowEnd, 9.5);
+  assert.deepEqual(
+    slowJson.scenes.map(scene => scene.duration),
+    defaultJson.scenes.map(scene => scene.duration)
+  );
+
+  const slowText = run('import-storyboard.js', input, '--text', '--pace', '120').trimEnd().split(/\r?\n/);
+  assert.match(slowText.at(-1), new RegExp(`–${slowEnd}s \\|`));
+  const slowTsv = run('import-storyboard.js', input, '--tsv', '--pace=120').trimEnd().split(/\r?\n/);
+  assert.equal(Number(slowTsv.at(-1).split('\t')[2]), slowEnd);
+
+  const help = run('import-storyboard.js', '--help');
+  assert.match(help, /--pace/);
+  assert.match(help, /40 to 400/);
+
+  const cwd = path.resolve(__dirname, '../..');
+  for (const [args, pattern] of [
+    [[input, '--pace'], /value after --pace/],
+    [[input, '--pace='], /value after --pace/],
+    [[input, '--pace', '120', '--pace', '130'], /--pace at most once/],
+    [[input, '--text', '--text'], /--text at most once/],
+    [[input, '--tsv', '--tsv'], /--tsv at most once/],
+    [[input, '--pace', '39'], /between 40 and 400/],
+    [[input, '--pace', '401'], /between 40 and 400/],
+    [[input, '--pace', 'fast'], /between 40 and 400/]
+  ]) {
+    const bad = spawnSync(process.execPath, ['scripts/import-storyboard.js', ...args], {
+      cwd, encoding: 'utf8'
+    });
+    assert.equal(bad.status, 1, args.join(' '));
+    assert.equal(bad.stdout, '', args.join(' '));
+    assert.match(bad.stderr, pattern, args.join(' '));
+  }
+});
