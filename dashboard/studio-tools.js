@@ -152,24 +152,25 @@
   }
 
   function parseSubsText(raw) {
+    const isVtt = /^WEBVTT\b/i.test(String(raw || '').trimStart());
     const text = String(raw || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^WEBVTT[^\n]*\n+/i, '').trim();
-    if (!text) return [];
+    if (!text) return { cues: [] };
     const out = [];
-    for (const block of text.split(/\n{2,}/)) {
+    let invalidBlock;
+    for (const [index, block] of text.split(/\n{2,}/).entries()) {
       const lines = block.split('\n').map(l => l.trimEnd());
-      if (!lines.length || /^NOTE\b/i.test(lines[0])) continue;
+      if (isVtt && /^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(lines[0])) continue;
       const ti = lines[0].includes('-->') ? 0 : (lines[1]?.includes('-->') ? 1 : -1);
-      if (ti < 0) continue;
-      const m = lines[ti].match(/^([0-9:,.]+)\s*-->\s*([0-9:,.]+)/);
-      if (!m) continue;
+      const m = lines[ti]?.match(/^([0-9:,.]+)\s*-->\s*([0-9:,.]+)(?:\s|$)/);
+      if (!m) { invalidBlock ??= index + 1; continue; }
       const start = parseTs(m[1]);
       const end = parseTs(m[2]);
       const body = lines.slice(ti + 1).join('\n').trim();
       if (start !== null && end !== null && body) {
         out.push({ id: `cue_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, start, end, text: body });
-      }
+      } else invalidBlock ??= index + 1;
     }
-    return out;
+    return { cues: out, invalidBlock };
   }
 
   function formatSRT(cues) {
@@ -1463,7 +1464,8 @@
       } catch {
         return showToast('Could not read the file as UTF-8. Current subtitles kept.', 'error');
       }
-      const cues = parseSubsText(text);
+      const { cues, invalidBlock } = parseSubsText(text);
+      if (invalidBlock && cues.length) return showToast(`Invalid subtitle block ${invalidBlock}. Current subtitles kept.`, 'error');
       if (!cues.length) return showToast('No subtitle cues found. Current subtitles kept.', 'error');
       state.subs.cues = cues;
       showToast(`Imported ${cues.length} subtitle cues.`);
