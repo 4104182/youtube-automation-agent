@@ -67,10 +67,20 @@ async function checkCueImport(page) {
   assert.equal(await page.locator('[data-cue-text]').count(), 2);
   assert.equal(await cue.inputValue(), 'Unsaved line');
   assert.deepEqual(await selection(), [2, 6]);
+  assert.equal(await page.locator('[data-cue-end]').last().inputValue(), '00:00:04.000');
+
+  const prefix = '1\n00:00:00,000 --> 00:00:01,000\nHi';
+  await upload('captions.srt', Buffer.concat([Buffer.from(prefix), Buffer.from([0xff])]));
+  await page.locator('#toast').filter({ hasText: /UTF-8|Imported 1 subtitle/ }).waitFor();
+  assert.equal(await cue.inputValue(), 'Unsaved line');
+  assert.match(await page.locator('#toast').innerText(), /UTF-8/);
+  assert.equal(await picker.inputValue(), '');
+  assert.equal(await page.locator('[data-cue-text]').count(), 2);
+  assert.deepEqual(await selection(), [2, 6]);
   assert.equal(await exportSrt(page), before);
 
-  const srt = '1\n00:00:04,000 --> 00:00:06,000\nBack in sync\n';
-  await upload('valid.srt', srt);
+  const srt = `${prefix}\uFFFD\n`;
+  await upload('captions.srt', srt);
   await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
   assert.equal(await exportSrt(page), srt);
 
