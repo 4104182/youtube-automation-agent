@@ -62,6 +62,7 @@
     assets: {
       items: [],
       total: 0,
+      offset: 0,
       layout: 'grid',
       search: '',
       kind: '',
@@ -1022,12 +1023,17 @@
     try {
       const qs = new URLSearchParams({
         limit: '100',
+        offset: String(state.assets.offset),
         sort: state.assets.sort,
         ...(state.assets.kind ? { kind: state.assets.kind } : {}),
         ...(state.assets.search ? { search: state.assets.search } : {}),
         ...(state.assets.favOnly ? { favorite: '1' } : {})
       });
       const res = await api(`/api/studio/assets?${qs}`);
+      if (state.assets.offset > 0 && state.assets.offset >= (res.result?.total || 0)) {
+        state.assets.offset = Math.max(0, Math.floor(((res.result?.total || 0) - 1) / 100) * 100);
+        return loadAssetsData();
+      }
       state.assets.items = res.result?.items || [];
       state.assets.total = res.result?.total || 0;
     } catch {
@@ -1060,6 +1066,11 @@
           <label class="button primary small studio-file-btn">Upload asset<input id="ast-upload-input" type="file" hidden></label>
         </div>
         <p class="muted-copy">${state.assets.total} asset(s) tracked locally. SHA-256 duplicate detection and active-project delete protection are enabled.</p>
+        <div class="inline-actions" role="group" aria-label="Asset pages">
+          <button type="button" class="button ghost small" id="ast-prev" ${state.assets.offset === 0 ? 'disabled' : ''}>Previous page</button>
+          <span role="status">${state.assets.items.length ? state.assets.offset + 1 : 0}–${state.assets.offset + state.assets.items.length} of ${state.assets.total}</span>
+          <button type="button" class="button ghost small" id="ast-next" ${state.assets.offset + state.assets.items.length >= state.assets.total ? 'disabled' : ''}>Next page</button>
+        </div>
         <div class="studio-assets-${state.assets.layout}">
           ${state.assets.items.length ? state.assets.items.map(a => `
             <article class="studio-asset-card">
@@ -1086,10 +1097,17 @@
         </div>
       </div>`;
 
-    $('#ast-search').addEventListener('change', async e => { state.assets.search = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
-    $('#ast-kind').addEventListener('change', async e => { state.assets.kind = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
-    $('#ast-sort').addEventListener('change', async e => { state.assets.sort = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
-    $('#ast-fav').addEventListener('change', async e => { state.assets.favOnly = e.target.checked; await loadAssetsData(); renderAssetsPanel(); });
+    for (const [id, delta] of [['ast-prev', -100], ['ast-next', 100]]) {
+      $('#' + id).addEventListener('click', async () => {
+        state.assets.offset = Math.max(0, state.assets.offset + delta);
+        await loadAssetsData();
+        renderAssetsPanel();
+      });
+    }
+    $('#ast-search').addEventListener('change', async e => { state.assets.offset = 0; state.assets.search = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-kind').addEventListener('change', async e => { state.assets.offset = 0; state.assets.kind = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-sort').addEventListener('change', async e => { state.assets.offset = 0; state.assets.sort = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-fav').addEventListener('change', async e => { state.assets.offset = 0; state.assets.favOnly = e.target.checked; await loadAssetsData(); renderAssetsPanel(); });
     $('#ast-layout-btn').addEventListener('click', () => { state.assets.layout = state.assets.layout === 'grid' ? 'list' : 'grid'; renderAssetsPanel(); });
     $('#ast-upload-input').addEventListener('change', async e => {
       const file = e.target.files?.[0];
