@@ -1,9 +1,71 @@
 // An offline render fixture using original geometric artwork and no provider calls.
+const { execFile } = require('node:child_process');
 const fs = require('node:fs/promises');
 const path = require('node:path');
+const { promisify } = require('node:util');
 const sharp = require('sharp');
 const { AIVideoGenerator } = require('../utils/ai-video-generator');
-const { getMediaDuration, runFFmpeg } = require('../utils/ffmpeg');
+const { getFFprobePath, getMediaDuration, runFFmpeg } = require('../utils/ffmpeg');
+
+const execFileAsync = promisify(execFile);
+const EXPECTED_WIDTH = 1920;
+const EXPECTED_HEIGHT = 1080;
+
+async function probeVideoStream(filePath, { ffprobePath = getFFprobePath() } = {}) {
+  const probeInput = typeof filePath === 'string' && filePath.startsWith('-') && filePath !== '-'
+    ? `./${filePath}`
+    : filePath;
+  let stdout;
+  try {
+    ({ stdout } = await execFileAsync(ffprobePath, [
+      '-v', 'error',
+      '-select_streams', 'v:0',
+      '-show_entries', 'stream=codec_type,width,height',
+      '-of', 'json',
+      probeInput
+    ]));
+  } catch (error) {
+    if (error && error.code === 'ENOENT') {
+      throw new Error(
+        `Could not probe video stream because ffprobe (${ffprobePath}) is not available. ` +
+        'Install FFmpeg/ffprobe on your PATH or set FFPROBE_PATH to your ffprobe executable.'
+      );
+    }
+    const detail = String(error?.stderr || error?.message || error).trim();
+    throw new Error(`ffprobe failed while inspecting ${filePath}: ${detail}`);
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(String(stdout || '{}'));
+  } catch (error) {
+    throw new Error(`ffprobe returned unreadable JSON for ${filePath}: ${error.message}`);
+  }
+
+  const stream = Array.isArray(parsed.streams)
+    ? parsed.streams.find(entry => entry && entry.codec_type === 'video')
+    : null;
+  if (!stream) {
+    throw new Error(`Expected a video stream in ${filePath}, but none was found`);
+  }
+  const width = Number(stream.width);
+  const height = Number(stream.height);
+  if (!Number.isInteger(width) || width <= 0 || !Number.isInteger(height) || height <= 0) {
+    throw new Error(`Video stream in ${filePath} reported invalid dimensions (${stream.width}x${stream.height})`);
+  }
+  return { width, height };
+}
+
+async function verifyVideoDimensions(
+  filePath,
+  { expectedWidth = EXPECTED_WIDTH, expectedHeight = EXPECTED_HEIGHT, ffprobePath = getFFprobePath() } = {}
+) {
+  const { width, height } = await probeVideoStream(filePath, { ffprobePath });
+  if (width !== expectedWidth || height !== expectedHeight) {
+    throw new Error(`Expected ${expectedWidth}x${expectedHeight} video stream, measured ${width}x${height}`);
+  }
+  return { width, height };
+}
 
 async function main() {
   const root = path.resolve(__dirname, '../temp');
@@ -27,7 +89,19 @@ async function main() {
   await new AIVideoGenerator({}).renderSlidesToVideo(stills, 3, output);
   const seconds = await getMediaDuration(output);
   if (!(Math.abs(seconds - 3) < 0.08)) throw Error('Expected 3 seconds, measured ' + seconds);
+  const { width, height } = await verifyVideoDimensions(output);
   await runFFmpeg(['-v', 'error', '-xerror', '-i', output, '-f', 'null', '-']);
-  console.log('Decoded silent demo:', output, seconds, 'seconds');
+  console.log(`Decoded silent demo: ${output} ${seconds} seconds (${width}x${height})`);
 }
-main().catch(error => { console.error(error.message); process.exitCode = 1; });
+
+if (require.main === module) {
+  main().catch(error => { console.error(error.message); process.exitCode = 1; });
+}
+
+module.exports = {
+  EXPECTED_WIDTH,
+  EXPECTED_HEIGHT,
+  probeVideoStream,
+  verifyVideoDimensions,
+  main
+};
