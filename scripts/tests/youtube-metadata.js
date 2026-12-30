@@ -103,6 +103,8 @@ module.exports = function youtubeMetadataTests() {
   assert.equal(parseYouTubeFeed(feed(missing), channel)[0].title, '');
   const html = entry('markup').replace('<title>', '<title type="html">');
   assert.equal(parseYouTubeFeed(feed(html), channel)[0].title, '');
+  assert.deepEqual(normalizeTags(['valid', null, false, 5, {}, ['bad']]), ['valid']);
+  assert.equal(parseYouTubeFeed(feed(entry('bad').replace('abcdefghijk', '') + entry('valid').repeat(15)), channel).length, 15);
   assert.equal(parseYouTubeFeed(feed(entry('title').repeat(16)), channel).length, 15);
   assert.throws(() => parseYouTubeFeed(feed(entry('title')), 'UCdifferent'), /channel identity/);
   assert.throws(() => parseYouTubeFeed(feed(entry('title').repeat(15) + entry('wrong', 'UCdifferent')), channel),

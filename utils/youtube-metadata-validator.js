@@ -15,7 +15,11 @@ function cleanText(value) {
 }
 
 function normalizeTags(input) {
-  const values = Array.isArray(input) ? input : String(input || '').split(',');
+  const values = Array.isArray(input)
+    ? input.filter(value => typeof value === 'string')
+    : typeof input === 'string'
+      ? input.split(',')
+      : [];
   const unique = [];
   const seen = new Set();
   let totalLength = 0;
@@ -199,10 +203,10 @@ function parseYouTubeFeed(xml, channelId) {
   const actualId = xml.match(/<yt:channelId>([^<]+)<\/yt:channelId>/)?.[1];
   if (actualId !== channelId && `UC${actualId}` !== channelId) throw new Error('Public feed channel identity did not match the requested channel.');
   if ([...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].some(match => match[1].match(/<yt:channelId>([^<]+)/)?.[1] !== channelId)) throw new Error('A public feed entry belongs to another channel.');
-  return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 15).map(match => ({
+  return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(match => ({
     videoId: match[1].match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/)?.[1],
     title: decode(match[1].match(/<title(?:\s+type\s*=\s*(?:"text"|'text'))?\s*>([\s\S]*?)<\/title>/)?.[1] || ''),
     publishedAt: match[1].match(/<published>([^<]+)<\/published>/)?.[1] || null,
     sourceType: 'public_channel_feed', inspectionMethod: 'feed_metadata_only'
-  })).filter(item => item.videoId);
+  })).filter(item => item.videoId).slice(0, 15);
 }
