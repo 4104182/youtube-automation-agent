@@ -138,6 +138,24 @@ test('Doctor prints --help and -h without installed dependencies', () => {
   }
 });
 
+test('Doctor rejects unknown options before running diagnostics', () => {
+  // Without node_modules, any diagnostic that starts prints an OK or FAILED line.
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-args-'));
+  try {
+    const scriptsDir = path.join(dir, 'scripts');
+    fs.mkdirSync(scriptsDir, { recursive: true });
+    fs.copyFileSync(path.resolve(__dirname, '../doctor.js'), path.join(scriptsDir, 'doctor.js'));
+    for (const args of [['--heath'], ['notes.txt'], ['--health', 'notes.txt'], ['--health', '--help']]) {
+      const r = spawnSync(process.execPath, ['scripts/doctor.js', ...args], { cwd: dir, encoding: 'utf8' });
+      assert.equal(r.status, 1, args.join(' '));
+      assert.equal(r.stdout, '', args.join(' '));
+      assert.match(r.stderr, /^Unknown or misplaced argument: (--heath|notes\.txt|--help)\nUsage: node scripts\/doctor\.js \[--health\]\n$/);
+    }
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test('TSV keeps imported text in literal cells and rejects conflicting options', () => {
   const { tsvPlan } = require('../import-storyboard');
   for (const prefix of ['=', '+', '-', '@']) {
