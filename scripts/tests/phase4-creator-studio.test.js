@@ -267,3 +267,16 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
     await ctx.cleanup();
   }
 });
+
+test('WebVTT omits invalid font sizes and empty style blocks', () => {
+  const cues = [{ start: 0, end: 1, text: 'Example' }];
+  for (const fontSize of ['large', Infinity, NaN, '', null, {}, true]) {
+    assert.equal(formatVTT(cues, { fontSize }), formatVTT(cues));
+  }
+  const color = formatVTT(cues, { fontSize: 'large', textColor: '#112233' });
+  assert.match(color, /color: #112233/);
+  assert.doesNotMatch(color, /font-size/);
+  assert.match(formatVTT(cues, { fontSize: 1 }), /font-size: 12px/);
+  assert.match(formatVTT(cues, { fontSize: '90' }), /font-size: 72px/);
+  assert.equal(formatSRT(cues), '1\n00:00:00,000 --> 00:00:01,000\nExample\n');
+});

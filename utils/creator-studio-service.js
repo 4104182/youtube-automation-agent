@@ -190,9 +190,17 @@ function formatSRT(cues = []) {
 
 function formatVTT(cues = [], style = {}) {
   const safeStyle = style && typeof style === 'object' ? style : {};
-  const styleBlock = safeStyle.fontSize || safeStyle.textColor || safeStyle.backgroundColor || safeStyle.outline
-    ? `STYLE\n::cue {\n${safeStyle.fontSize ? `  font-size: ${Math.max(12, Math.min(72, Number(safeStyle.fontSize)))}px;\n` : ''}${/^#[0-9a-fA-F]{6}$/.test(safeStyle.textColor || '') ? `  color: ${safeStyle.textColor};\n` : ''}${/^#[0-9a-fA-F]{6}$/.test(safeStyle.backgroundColor || '') ? `  background-color: ${safeStyle.backgroundColor};\n` : ''}}\n\n`
-    : '';
+  const declarations = [];
+  const size = safeStyle.fontSize;
+  const numeric = typeof size === 'number' || (typeof size === 'string' && size.trim() !== '');
+  if (numeric && Number.isFinite(Number(size))) {
+    declarations.push(`  font-size: ${Math.max(12, Math.min(72, Number(size)))}px;`);
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(safeStyle.textColor || '')) declarations.push(`  color: ${safeStyle.textColor};`);
+  if (/^#[0-9a-fA-F]{6}$/.test(safeStyle.backgroundColor || '')) {
+    declarations.push(`  background-color: ${safeStyle.backgroundColor};`);
+  }
+  const styleBlock = declarations.length ? `STYLE\n::cue {\n${declarations.join('\n')}\n}\n\n` : '';
   const align = ['start', 'center', 'end'].includes(safeStyle.align) ? ` align:${safeStyle.align}` : '';
   const line = safeStyle.position === 'top' ? ' line:8%' : safeStyle.position === 'middle' ? ' line:50%' : '';
   const settings = `${align}${line}`;
