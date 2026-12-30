@@ -80,12 +80,16 @@ if (typeof module !== 'undefined') {
     return text;
   }
 
+  function searchText(value) {
+    return value.normalize('NFC').toLowerCase();
+  }
+
   function filterScenes() {
-    const query = search.value.toLowerCase();
+    const query = searchText(search.value);
     let matches = 0;
     for (const row of list.children) {
       row.hidden = query !== '' && !Array.from(row.children).some(field =>
-        field.textContent.toLowerCase().includes(query));
+        searchText(field.textContent).includes(query));
       if (!row.hidden) matches++;
     }
     count.textContent = matches + ' of ' + list.childElementCount + ' scenes. Copy and download include all scenes.';
