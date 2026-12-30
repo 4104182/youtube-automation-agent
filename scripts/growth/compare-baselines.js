@@ -3,11 +3,19 @@
 const fs = require('node:fs');
 const fields = ['stars', 'forks', 'subscribers'];
 
+function validCapture(value) {
+  if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.exec(value);
+  if (!match) return false;
+  const date = new Date(match[1] + '-' + match[2] + '-' + match[3] + 'T00:00:00Z');
+  return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value.slice(0, 10);
+}
+
 function readBaseline(file) {
   const snapshot = JSON.parse(fs.readFileSync(file, 'utf8'));
   const repo = snapshot?.repository;
   if (snapshot?.schemaVersion !== 1 || typeof repo?.fullName !== 'string' || !repo.fullName.trim() ||
-      typeof snapshot.capturedAt !== 'string' || !Number.isFinite(Date.parse(snapshot.capturedAt)) ||
+      !validCapture(snapshot.capturedAt) ||
       fields.some(key => !Number.isSafeInteger(repo[key]) || repo[key] < 0)) {
     throw new Error('Invalid baseline.');
   }

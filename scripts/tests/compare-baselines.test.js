@@ -19,6 +19,17 @@ test('compare local baselines without printing private input', t => {
   const result = run();
   assert.equal(result.status, 0);
   assert.equal(result.stdout.trim(), a.capturedAt + ' → ' + b.capturedAt + '\nstars: +2\nforks: -1\nsubscribers: 0');
+  for (const capturedAt of ['2026-02-30T00:00:00Z', '2026-02-29T00:00:00Z', '2026-04-31T12:00:00+02:00']) {
+    fs.writeFileSync(files[1], JSON.stringify({ ...b, capturedAt }));
+    const invalid = run();
+    assert.equal(invalid.status, 1);
+    assert.equal(invalid.stdout, '');
+    assert.doesNotMatch(invalid.stderr, /private|2026-/);
+  }
+  for (const capturedAt of ['2028-02-29T00:00:00Z', '2026-02-01T00:00:00+02:00']) {
+    fs.writeFileSync(files[1], JSON.stringify({ ...b, capturedAt }));
+    assert.equal(run().status, 0);
+  }
   for (const other of [{ ...b, schemaVersion: 2 }, { ...b, capturedAt: '2025-01-01' },
     { ...b, repository: { ...b.repository, fullName: 'demo/other' } },
     ...[-1, 0.5, '2', null].map(stars => ({ ...b, repository: { ...b.repository, stars } }))]) {
