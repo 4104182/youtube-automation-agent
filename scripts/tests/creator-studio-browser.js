@@ -8,6 +8,29 @@ async function exportSrt(page) {
   return readFile(await download.path(), 'utf8');
 }
 
+async function checkThumbnailDrag(page) {
+  const canvas = page.locator('#thumb-canvas');
+  const snapshot = () => canvas.evaluate(el => el.toDataURL());
+  for (const end of ['pointercancel', 'lostpointercapture', 'pointerup']) {
+    await canvas.scrollIntoViewIfNeeded();
+    const { x, y, width, height } = await canvas.boundingBox();
+    const before = await snapshot();
+    await page.mouse.move(x + width / 3, y + height / 3);
+    await page.mouse.down();
+    await page.mouse.move(x + width / 2, y + height / 2);
+    const moved = await snapshot();
+    assert.ok(moved !== before, 'the selected layer should move');
+    if (end !== 'pointerup') await canvas.dispatchEvent(end, { pointerId: 1 });
+    else await page.mouse.up();
+    await page.mouse.move(x + width * 0.6, y + height * 0.6);
+    assert.ok(await snapshot() === moved, `movement after ${end} changed the layer`);
+    if (end !== 'pointerup') await page.mouse.up();
+    await canvas.dispatchEvent('lostpointercapture', { pointerId: 1 });
+    await page.click('#thm-undo');
+    assert.ok(await snapshot() === before, `one undo should reverse the drag after ${end}`);
+  }
+}
+
 async function checkCueSplit(page) {
   await page.click('#sub-add');
   const cue = page.locator('[data-cue-text]');
@@ -59,6 +82,28 @@ async function checkCueImport(page) {
   assert.equal(await exportSrt(page), '1\n00:00:07,125 --> 00:00:08,500\n日本語\n');
 }
 
+async function checkCueOffsets(page) {
+  const load = async (text, count) => {
+    await page.locator('#sub-import-file').setInputFiles({ name: 'times.srt', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await page.locator('#toast').filter({ hasText: `Imported ${count} subtitle` }).waitFor();
+  };
+  const times = () => page.locator('[data-cue-start], [data-cue-end]').evaluateAll(fields => fields.map(field => field.value));
+
+  // The second cue blocks the entire shift, including the safe first cue.
+  await load('1\n00:00:02,000 --> 00:00:03,000\nLater\n\n2\n00:00:00,100 --> 00:00:00,200\nEarly\n', 2);
+  await page.click('#sub-offset-neg');
+  assert.deepEqual(await times(), ['00:00:02.000', '00:00:03.000', '00:00:00.100', '00:00:00.200']);
+  assert.match(await page.locator('#toast').innerText(), /Cue 2.*before zero/);
+
+  await page.click('#sub-offset-btn');
+  assert.deepEqual(await times(), ['00:00:02.500', '00:00:03.500', '00:00:00.600', '00:00:00.700']);
+
+  // An exact move to zero must preserve the 100 ms duration.
+  await load('1\n00:00:00,500 --> 00:00:00,600\nShort\n', 1);
+  await page.click('#sub-offset-neg');
+  assert.equal(await exportSrt(page), '1\n00:00:00,000 --> 00:00:00,100\nShort\n');
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -78,9 +123,11 @@ async function check() {
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
       await page.waitForSelector('#studio-panel-' + tab + '.active > *:visible');
+      if (tab === 'thumbnails') await checkThumbnailDrag(page);
       if (tab === 'audio') {
         await checkCueSplit(page);
         await checkCueImport(page);
+        await checkCueOffsets(page);
       }
     }
     assert.deepEqual(errors, []);

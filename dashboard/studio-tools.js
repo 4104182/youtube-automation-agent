@@ -65,6 +65,7 @@
       layout: 'grid',
       search: '',
       kind: '',
+      uploadKind: 'image',
       sort: 'newest',
       favOnly: false
     },
@@ -383,7 +384,6 @@
     const words = countWords(state.script.body);
     const chars = [...state.script.body].length;
     const estSec = words > 0 ? (words / state.script.paceWpm) * 60 : 0;
-    const paragraphs = state.script.body.split(/\n{2,}/).filter(p => p.trim());
     const approvedNote = state.script.approvedRevision
       ? `<span class="status approved">Approved rev ${state.script.approvedRevision} protected — edits save as new draft</span>`
       : '';
@@ -454,10 +454,8 @@
         </div>
         <aside class="studio-script-side">
           <div class="panel">
-            <h3>Paragraphs (${paragraphs.length})</h3>
-            <div class="studio-para-list">
-              ${paragraphs.length ? paragraphs.slice(0, 60).map((p, i) => `<button type="button" class="studio-para-item" data-para-idx="${i}"><span>${i + 1}</span>${escapeHTML(p.replace(/\s+/g, ' ').slice(0, 56))}</button>`).join('') : '<p class="muted-copy">Paragraphs appear as you write.</p>'}
-            </div>
+            <h3>Paragraphs</h3>
+            <div class="studio-para-list"></div>
           </div>
           <div class="panel">
             <h3>Version history (${state.script.revisions.length})</h3>
@@ -478,7 +476,42 @@
       </div>`;
 
     const textarea = $('#scr-body');
+    const paragraphList = panel.querySelector('.studio-para-list');
+    const paragraphHeading = paragraphList.previousElementSibling;
+    const updateParagraphs = () => {
+      const blocks = textarea.value.split(/(\n{2,})/);
+      const paragraphs = [];
+      let offset = 0;
+      for (const block of blocks) {
+        if (block.trim()) paragraphs.push({ text: block, offset });
+        offset += block.length;
+      }
+      paragraphHeading.textContent = `Paragraphs (${paragraphs.length})`;
+      paragraphList.replaceChildren();
+      if (!paragraphs.length) {
+        const empty = document.createElement('p');
+        empty.className = 'muted-copy';
+        empty.textContent = 'Paragraphs appear as you write.';
+        paragraphList.append(empty);
+      }
+      paragraphs.slice(0, 60).forEach(({ text, offset }, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'studio-para-item';
+        button.dataset.paraIdx = String(i);
+        const index = document.createElement('span');
+        index.textContent = String(i + 1);
+        button.append(index, text.replace(/\s+/g, ' ').slice(0, 56));
+        button.addEventListener('click', () => {
+          textarea.focus();
+          textarea.setSelectionRange(offset, offset);
+        });
+        paragraphList.append(button);
+      });
+    };
+    updateParagraphs();
     const updateCounts = () => {
+      updateParagraphs();
       const w = countWords(state.script.body);
       $('#scr-words').textContent = w.toLocaleString();
       $('#scr-chars').textContent = [...state.script.body].length.toLocaleString();
@@ -517,16 +550,23 @@
       scheduleScriptAutosave();
     });
     $('#scr-insert-scene').addEventListener('click', () => {
-      const pos = textarea.selectionStart || textarea.value.length;
+      const pos = textarea.selectionStart ?? textarea.value.length;
+      const paragraphs = textarea.value.split(/\n{2,}/).filter(p => p.trim());
       const marker = `\n\n[SCENE ${paragraphs.length + 1}]\n`;
       textarea.value = textarea.value.slice(0, pos) + marker + textarea.value.slice(pos);
+      textarea.focus();
+      textarea.setSelectionRange(pos + marker.length, pos + marker.length);
       state.script.body = textarea.value;
       updateCounts();
       scheduleScriptAutosave();
     });
     $('#scr-copy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(state.script.body); showToast('Script copied to clipboard.'); }
-      catch { showToast('Clipboard permission denied.', 'error'); }
+      catch {
+        textarea.focus();
+        textarea.select();
+        showToast('Script selected. Press Ctrl+C or Command+C to copy.', 'warning');
+      }
     });
     $('#scr-download').addEventListener('click', () => {
       downloadText(`${state.projectId}_script.txt`, state.script.body);
@@ -536,7 +576,13 @@
       const file = e.target.files?.[0];
       if (!file) return;
       if (file.size > 2 * 1024 * 1024) return showToast('TXT file exceeds 2 MB limit.', 'error');
-      const text = await file.text();
+      let text;
+      try {
+        text = new window.TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        showToast('Choose a valid UTF-8 text file.', 'error');
+        return;
+      }
       state.script.body = text.normalize('NFC');
       textarea.value = state.script.body;
       updateCounts();
@@ -549,17 +595,28 @@
       if (!find) return;
       const parts = state.script.body.split(find);
       if (parts.length <= 1) return showToast('Text not found.', 'warning');
-      state.script.body = parts.join(repl);
-      textarea.value = state.script.body;
-      updateCounts();
-      scheduleScriptAutosave();
+      const next = parts.join(repl);
+      if (next === state.script.body) return;
+      textarea.value = next;
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
       showToast(`Replaced ${parts.length - 1} occurrence(s).`);
     });
-    $('#scr-fullscreen-btn').addEventListener('click', () => {
-      const main = panel.querySelector('.studio-script-main');
-      main.classList.toggle('is-fullscreen');
-      $('#scr-fullscreen-btn').textContent = main.classList.contains('is-fullscreen') ? 'Exit fullscreen' : 'Fullscreen';
-    });
+    const fullscreen = $('#scr-fullscreen-btn');
+    const main = panel.querySelector('.studio-script-main');
+    const setFullscreen = expanded => {
+      main.classList.toggle('is-fullscreen', expanded);
+      fullscreen.textContent = expanded ? 'Exit fullscreen' : 'Fullscreen';
+      fullscreen.setAttribute('aria-pressed', String(expanded));
+    };
+    fullscreen.setAttribute('aria-pressed', 'false');
+    fullscreen.addEventListener('click', () => setFullscreen(!main.classList.contains('is-fullscreen')));
+    panel.onkeydown = event => {
+      if (event.key !== 'Escape' || event.defaultPrevented || !main.classList.contains('is-fullscreen')) return;
+      if (document.querySelector('dialog[open], .cmdk-backdrop:not(.hidden)')) return;
+      event.preventDefault();
+      setFullscreen(false);
+      fullscreen.focus();
+    };
     $('#scr-save-rev').addEventListener('click', async () => {
       try {
         setSaveStatus('Saving revision…', 'unverified');
@@ -586,22 +643,6 @@
         setSaveStatus('Save conflict / error', 'failed');
         showToast(err.message, 'error');
       }
-    });
-    panel.querySelectorAll('[data-para-idx]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.paraIdx);
-        const chunks = textarea.value.split(/(\n{2,})/);
-        let offset = 0, seen = 0;
-        for (const chunk of chunks) {
-          if (chunk.trim()) {
-            if (seen === idx) break;
-            seen += 1;
-          }
-          offset += chunk.length;
-        }
-        textarea.focus();
-        textarea.setSelectionRange(offset, offset);
-      });
     });
     panel.querySelectorAll('[data-scr-compare]').forEach(btn => {
       btn.addEventListener('click', () => { state.script.compareRev = Number(btn.dataset.scrCompare); renderScriptPanel(); });
@@ -838,11 +879,11 @@
       const rect = canvas.getBoundingClientRect();
       const sx = canvas.width / rect.width;
       const sy = canvas.height / rect.height;
-      state.thumb.dragging = { sx: (e.clientX - rect.left) * sx - (sel.x || 0), sy: (e.clientY - rect.top) * sy - (sel.y || 0) };
+      state.thumb.dragging = { pointerId: e.pointerId, sx: (e.clientX - rect.left) * sx - (sel.x || 0), sy: (e.clientY - rect.top) * sy - (sel.y || 0) };
       canvas.setPointerCapture?.(e.pointerId);
     });
     canvas.addEventListener('pointermove', e => {
-      if (!state.thumb.dragging || !sel) return;
+      if (state.thumb.dragging?.pointerId !== e.pointerId || !sel) return;
       const rect = canvas.getBoundingClientRect();
       const sx = canvas.width / rect.width;
       const sy = canvas.height / rect.height;
@@ -850,9 +891,14 @@
       sel.y = Math.round((e.clientY - rect.top) * sy - state.thumb.dragging.sy);
       refreshThumbPreviews();
     });
-    canvas.addEventListener('pointerup', () => {
-      if (state.thumb.dragging) { state.thumb.dragging = null; pushThumbUndo(); }
-    });
+    const endDrag = e => {
+      if (state.thumb.dragging?.pointerId !== e.pointerId) return;
+      state.thumb.dragging = null;
+      pushThumbUndo();
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('lostpointercapture', endDrag);
 
     $('#thm-title').addEventListener('input', e => { state.thumb.title = e.target.value; });
     $('#thm-preset').addEventListener('change', e => {
@@ -1049,13 +1095,14 @@
           </select>
           <select id="ast-sort" aria-label="Sort assets">
             <option value="newest" ${state.assets.sort === 'newest' ? 'selected' : ''}>Newest</option>
+            <option value="oldest" ${state.assets.sort === 'oldest' ? 'selected' : ''}>Oldest</option>
             <option value="name" ${state.assets.sort === 'name' ? 'selected' : ''}>Name</option>
             <option value="size" ${state.assets.sort === 'size' ? 'selected' : ''}>Largest</option>
           </select>
           <label class="inline-check"><input id="ast-fav" type="checkbox" ${state.assets.favOnly ? 'checked' : ''}> Favorites</label>
           <button type="button" class="button ghost small" id="ast-layout-btn">${state.assets.layout === 'grid' ? 'List view' : 'Grid view'}</button>
           <select id="ast-upload-kind" aria-label="Upload type">
-            ${['image', 'audio', 'voiceover', 'video', 'thumbnail', 'subtitle', 'character_reference', 'storyboard'].map(k => `<option value="${k}">${k.replaceAll('_', ' ')}</option>`).join('')}
+            ${['image', 'audio', 'voiceover', 'video', 'thumbnail', 'subtitle', 'character_reference', 'storyboard'].map(k => `<option value="${k}" ${state.assets.uploadKind === k ? 'selected' : ''}>${k.replaceAll('_', ' ')}</option>`).join('')}
           </select>
           <label class="button primary small studio-file-btn">Upload asset<input id="ast-upload-input" type="file" hidden></label>
         </div>
@@ -1091,13 +1138,14 @@
     $('#ast-sort').addEventListener('change', async e => { state.assets.sort = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
     $('#ast-fav').addEventListener('change', async e => { state.assets.favOnly = e.target.checked; await loadAssetsData(); renderAssetsPanel(); });
     $('#ast-layout-btn').addEventListener('click', () => { state.assets.layout = state.assets.layout === 'grid' ? 'list' : 'grid'; renderAssetsPanel(); });
+    $('#ast-upload-kind').addEventListener('change', e => { state.assets.uploadKind = e.target.value; });
     $('#ast-upload-input').addEventListener('change', async e => {
       const file = e.target.files?.[0];
       if (!file) return;
       try {
         const res = await apiRaw('/api/studio/assets/upload', 'POST', file, {
           'Content-Type': file.type || 'application/octet-stream',
-          'x-asset-kind': $('#ast-upload-kind').value,
+          'x-asset-kind': state.assets.uploadKind,
           'x-file-name': encodeURIComponent(file.name),
           'x-asset-name': encodeURIComponent(file.name),
           ...(state.projectId !== DEFAULT_PROJECT_ID ? { 'x-production-id': state.projectId } : {})
@@ -1332,8 +1380,11 @@
       renderAudioSubsPanel();
     });
     const shiftAll = delta => {
-      state.subs.cues = state.subs.cues.map(c => ({ ...c, start: Math.max(0, c.start + delta), end: Math.max(0.2, c.end + delta) }));
+      const blocked = state.subs.cues.findIndex(c => c.start + delta < 0 || c.end + delta < 0);
+      if (blocked >= 0) return showToast(`Cue ${blocked + 1} would move before zero. No cues were shifted.`, 'warning');
+      state.subs.cues = state.subs.cues.map(c => ({ ...c, start: c.start + delta, end: c.end + delta }));
       renderAudioSubsPanel();
+      if (state.subs.cues.length) showToast(`Shifted all cues by ${delta} seconds.`);
     };
     $('#sub-offset-btn').addEventListener('click', () => shiftAll(0.5));
     $('#sub-offset-neg').addEventListener('click', () => shiftAll(-0.5));
