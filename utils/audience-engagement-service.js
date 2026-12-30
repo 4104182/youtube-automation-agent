@@ -66,8 +66,9 @@ class AudienceEngagementService {
   }
 
   isSyncDue(insight, publishedAt, now = new Date()) {
-    if (!insight?.lastSyncedAt) return true;
     const published = publishedAt ? new Date(publishedAt) : null;
+    if (published && published > now) return false;
+    if (!insight?.lastSyncedAt) return true;
     if (!published || Number.isNaN(published.getTime())) return false;
     const ageHours = (now - published) / 3600000;
     if (ageHours > 24 * 30) return false;
