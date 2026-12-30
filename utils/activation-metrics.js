@@ -29,14 +29,22 @@ class ActivationMetrics {
   }
 
   async validRealVideo(production) {
-    const video = production.assets?.finalVideo;
-    if (!video?.path || video.simulated || path.extname(video.path).toLowerCase() !== '.mp4') return false;
+    const video = production?.assets?.finalVideo;
+    const videoPath = video?.path;
+    if (
+      typeof videoPath !== 'string' ||
+      !videoPath.trim() ||
+      video.simulated ||
+      path.extname(videoPath).toLowerCase() !== '.mp4'
+    ) {
+      return false;
+    }
     let handle;
     try {
-      const stats = await fs.stat(video.path);
+      const stats = await fs.stat(videoPath);
       if (!stats.isFile() || stats.size < 12) return false;
 
-      handle = await fs.open(video.path, 'r');
+      handle = await fs.open(videoPath, 'r');
       const header = Buffer.alloc(12);
       const { bytesRead } = await handle.read(header, 0, header.length, 0);
       return bytesRead === header.length && header.toString('ascii', 4, 8) === 'ftyp';
