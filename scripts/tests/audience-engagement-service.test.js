@@ -53,3 +53,21 @@ test('a request in Urdu is saved as a recommendation of its own', async () => {
   assert.deepEqual(saved.map(item => item.proposedChange.topic), ['سفر', 'موسم']);
   assert.notEqual(saved[0].fingerprint, saved[1].fingerprint);
 });
+
+test('fallback analysis recognizes ASCII, Urdu and full-width question marks', () => {
+  const comments = [
+    { commentId: 'ascii', text: 'Ready?' },
+    { commentId: 'urdu', text: 'کیا ہوا؟' },
+    { commentId: 'fullwidth', text: '元気ですか？' },
+    { commentId: 'repeated', text: 'کیا؟!؟؟' },
+    { commentId: 'plain', text: 'Great video, thanks for sharing.' }
+  ];
+  const originalTexts = comments.map(c => c.text);
+  const { perComment, themes } = AudienceEngagementService.prototype.buildFallbackAnalysis(comments);
+  assert.deepEqual(themes, []);
+  assert.deepEqual(comments.map(c => c.text), originalTexts);
+  for (const id of ['ascii', 'urdu', 'fullwidth', 'repeated']) {
+    assert.deepEqual(perComment.get(id), { flags: ['question'], sentiment: 'neutral' });
+  }
+  assert.deepEqual(perComment.get('plain'), { flags: [], sentiment: 'neutral' });
+});

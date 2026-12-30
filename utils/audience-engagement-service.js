@@ -226,7 +226,7 @@ Comments: ${JSON.stringify(payload)}`;
   buildFallbackAnalysis(comments) {
     const perComment = new Map();
     for (const comment of comments) {
-      const flags = String(comment.text || '').includes('?') ? ['question'] : [];
+      const flags = /[?\u061f\uff1f]/u.test(String(comment.text || '')) ? ['question'] : [];
       perComment.set(comment.commentId, { flags, sentiment: 'neutral' });
     }
     return { perComment, themes: [] };
