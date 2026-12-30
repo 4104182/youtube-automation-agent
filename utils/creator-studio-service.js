@@ -472,8 +472,9 @@ class CreatorStudioService {
     if (kind) { where.push('kind = ?'); params.push(kind); }
     if (favOnly) { where.push('favorite = 1'); }
     if (search) {
-      where.push('(LOWER(name) LIKE ? OR LOWER(original_name) LIKE ? OR LOWER(tags_json) LIKE ?)');
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+      const pattern = `%${search.replace(/[!%_]/g, '!$&')}%`;
+      where.push("(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(original_name) LIKE ? ESCAPE '!' OR LOWER(tags_json) LIKE ? ESCAPE '!')");
+      params.push(pattern, pattern, pattern);
     }
     const whereSQL = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const orderMap = {
