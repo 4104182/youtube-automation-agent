@@ -2,6 +2,7 @@ const fs = require('fs').promises;
 const path = require('path');
 const { runFFmpeg } = require('./ffmpeg');
 const { Logger } = require('./logger');
+const { normalizeTags } = require('./youtube-metadata-validator');
 
 const LAYOUTS = new Set(['blur', 'crop', 'stacked']);
 
@@ -15,8 +16,9 @@ function sentence(value = '') {
 
 function truncate(value, maximum) {
   const normalized = String(value || '').replace(/\s+/g, ' ').trim();
-  if (normalized.length <= maximum) return normalized;
-  return `${normalized.slice(0, Math.max(0, maximum - 1)).trim()}…`;
+  const chars = Array.from(normalized);
+  if (chars.length <= maximum) return normalized;
+  return `${chars.slice(0, Math.max(0, maximum - 1)).join('').trim()}…`;
 }
 
 function srtTime(milliseconds) {
@@ -73,7 +75,10 @@ class ShortsRepurposingService {
         position,
         title,
         description: truncate(`A quick takeaway from ${sourceTitle}. Watch the full video on this channel. #Shorts`, 5000),
-        tags: [...new Set([...(bundle.seo?.tags || []), 'Shorts'])].slice(0, 15),
+        tags: (() => {
+          const base = normalizeTags(bundle.seo?.tags).filter(t => t.toLowerCase() !== 'shorts');
+          return [...base.slice(0, 14), 'Shorts'];
+        })(),
         sourceSceneIds: window.scenes.map(scene => scene.id),
         startSeconds: window.startSeconds,
         duration: window.duration,

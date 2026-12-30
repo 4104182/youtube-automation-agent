@@ -5,12 +5,13 @@ const { TextDecoder } = require('node:util');
 const readStoryboard = require('../dashboard/storyboard-import');
 const { buildShotPlan } = require('../utils/narration-shot-planner');
 
-const HELP = `Usage: node scripts/import-storyboard.js export.json [--text | --tsv] [--pace <words-per-minute>]
+const HELP = `Usage: node scripts/import-storyboard.js export.json [--text | --tsv | --check] [--pace <words-per-minute>]
 
 Import a storyboard export (JSON, up to 1 MiB) and print the scenes with an
 estimated shot plan as JSON.
 
   --pace <wpm>  narration pace in words per minute, 40 to 400 (default 150)
+  --check       validate the export and print only the scene count
   --tsv         print spreadsheet columns with start and end times in seconds
   --text        print a numbered shot list instead of JSON
   -h, --help    show this text
@@ -19,7 +20,7 @@ Example:
   node scripts/import-storyboard.js examples/storyboard.json
   node scripts/import-storyboard.js examples/storyboard.json --text --pace 120`;
 
-const USAGE = 'Usage: node scripts/import-storyboard.js export.json [--text | --tsv] [--pace <words-per-minute>]';
+const USAGE = 'Usage: node scripts/import-storyboard.js export.json [--text | --tsv | --check] [--pace <words-per-minute>]';
 
 function parsePace(value) {
   const text = typeof value === 'string' ? value.trim() : value;
@@ -63,6 +64,7 @@ function tsvPlan({ scenes, plan }) {
 }
 
 function parseArgs(args) {
+  let check = false;
   let text = false;
   let tsv = false;
   let wordsPerMinute;
@@ -70,7 +72,10 @@ function parseArgs(args) {
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
-    if (arg === '--text') {
+    if (arg === '--check') {
+      if (check) throw new Error('Pass --check at most once.');
+      check = true;
+    } else if (arg === '--text') {
       if (text) throw new Error('Pass --text at most once.');
       text = true;
     } else if (arg === '--tsv') {
@@ -94,9 +99,10 @@ function parseArgs(args) {
     }
   }
 
+  if (check && (text || tsv || wordsPerMinute !== undefined)) throw new Error('Use --check on its own.');
   if (text && tsv) throw new Error('Choose either --text or --tsv.');
   if (files.length !== 1) throw new Error(USAGE);
-  return { file: files[0], text, tsv, wordsPerMinute };
+  return { file: files[0], check, text, tsv, wordsPerMinute };
 }
 
 if (require.main === module) {
@@ -105,7 +111,7 @@ if (require.main === module) {
     if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
       console.log(HELP);
     } else {
-      const { file, text, tsv, wordsPerMinute } = parseArgs(args);
+      const { file, check, text, tsv, wordsPerMinute } = parseArgs(args);
       const stat = fs.statSync(file);
       if (!stat.isFile() || stat.size > 1048576) throw new Error('Expected a file up to 1 MiB.');
       const bytes = fs.readFileSync(file);
@@ -115,11 +121,16 @@ if (require.main === module) {
       } catch {
         throw new Error('Expected a UTF-8 encoded storyboard.');
       }
+      if (check) {
+        const scenes = readStoryboard(JSON.parse(source));
+        console.log(scenes.length + ' scenes');
+        return;
+      }
       const result = importPlan(JSON.parse(source), { wordsPerMinute });
       console.log(tsv ? tsvPlan(result) : text ? textPlan(result) : JSON.stringify(result, null, 2));
     }
   } catch (error) {
-    console.error('Storyboard import failed:', error.message);
+    console.error('Storyboard import failed:', process.argv.includes('--check') ? 'Check the file and format.' : error.message);
     process.exitCode = 1;
   }
 }

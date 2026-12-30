@@ -52,3 +52,10 @@ if (require.main === module) {
   console.log('Subtitle draft checks passed.');
 }
 module.exports = testDrafts;
+
+(() => {
+  const { draft } = require('../subtitle-drafts');
+  assert.equal(draft('One\rTwo'), draft('One\nTwo'));
+  assert.equal(draft('One\r\nTwo\r\n'), draft('One\nTwo\n'));
+  assert.equal(draft('One\rTwo', 150, true), draft('One\nTwo', 150, true));
+})();
