@@ -20,9 +20,10 @@ module.exports = function testShortsWindows() {
   assert.equal(fractional[1].scenes[1].startSeconds, 20.5);
 
   const missing = service.selectWindows([{ id: 'a' }, { id: 'b', duration: 2 }], 2);
-  assert.deepEqual(missing[1].scenes.map(scene => scene.startSeconds), [0, 5]);
-  assert.equal(missing[1].scenes[0].duration, 5);
-  assert.equal(missing[1].scenes[1].duration, 2);
+  assert.equal(missing.length, 1, "identical expanded windows must collapse");
+  assert.deepEqual(missing[0].scenes.map(scene => scene.startSeconds), [0, 5]);
+  assert.equal(missing[0].scenes[0].duration, 5);
+  assert.equal(missing[0].scenes[1].duration, 2);
 
   const clamped = service.selectWindows([{ id: 'a', duration: 100 }, { id: 'b', duration: 100 }], 1);
   assert.equal(clamped[0].duration, 100);

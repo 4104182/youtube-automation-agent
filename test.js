@@ -1614,7 +1614,9 @@ class SystemTest {
         dataRoot: path.join(directory, 'shorts'), width: 360, height: 640, logger: this.logger
       });
       const proposed = await service.propose(productionId, { count: 3 });
-      if (proposed.length !== 3 || proposed.some(clip => !clip.sourceSceneIds.length || clip.status !== 'proposed')) {
+      // Each anchor expands to the same four-second clip. Keep all source IDs exactly once.
+      if (proposed.length !== 1 || proposed[0].status !== 'proposed' ||
+          proposed[0].sourceSceneIds.join(',') !== 'short-source-1,short-source-2,short-source-3') {
         throw new Error('Short drafts did not preserve source-scene identity');
       }
       const edited = await service.update(productionId, proposed[0].id, {
