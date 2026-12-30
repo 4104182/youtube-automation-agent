@@ -68,6 +68,16 @@ async function verify() {
       assert.ok(await copy.isHidden());
       await page.locator('#storyboard-file').setInputFiles(path.resolve(__dirname, '../../examples/storyboard.json'));
       await copy.waitFor();
+      const status = page.locator('#storyboard-status');
+      assert.match(await status.textContent(), /3 scenes imported.*Estimated duration: 9\.5 seconds/);
+      const narration = page.locator('#storyboard-script');
+      const previous = await narration.inputValue();
+      await page.locator('#storyboard-file').setInputFiles({
+        name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{')
+      });
+      await page.getByText(/Import failed.*Previous storyboard retained/).waitFor();
+      assert.equal(await narration.inputValue(), previous);
+      assert.equal(await page.locator('#storyboard-scenes li').count(), 3);
       assert.deepEqual(writes, []);
       await copy.focus();
       await page.keyboard.press('Enter');

@@ -63,7 +63,10 @@ if (typeof module !== 'undefined') {
       output.value = scenes.map(scene => scene.scriptText).join('\n\n');
       output.hidden = false;
       copy.hidden = false;
-      status.textContent = scenes.length + ' scenes imported. Estimated timing only. Copy the narration below before leaving.';
+      const total = scenes.reduce((sum, scene) => sum + scene.estimatedSeconds, 0);
+      const seconds = Number(total.toFixed(3));
+      status.textContent = scenes.length + ' scenes imported. Estimated duration: ' + seconds +
+        ' seconds. Copy the narration below before leaving.';
     } catch (error) {
       status.textContent = 'Import failed. ' + (error instanceof SyntaxError ? 'Invalid JSON.' : error.message) +
         (output.hidden ? '' : ' Previous storyboard retained.');
