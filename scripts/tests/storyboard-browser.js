@@ -2,6 +2,7 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const { chromium } = require('playwright');
+const { expect } = require('playwright/test');
 const { draft } = require('../subtitle-drafts');
 const sample = require('../../examples/storyboard.json');
 
@@ -67,6 +68,10 @@ async function verify() {
       await verifyImages(page);
       console.log(width + 'px: PNG decoding and corrupt image warning passed');
       await page.getByText('Import storyboard JSON', { exact: true }).click();
+      const guidance = page.locator('#storyboard-requirements');
+      await expect(guidance).toBeVisible();
+      await expect(page.locator('#storyboard-file')).toHaveAccessibleDescription(/version 2 JSON.*1 MiB.*1–500 shots/);
+      assert.ok(await guidance.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= window.innerWidth));
       const copy = page.locator('#copy-narration');
       const clear = page.locator('#clear-storyboard');
       assert.ok(await clear.isHidden());
@@ -81,6 +86,7 @@ async function verify() {
         name: 'bad.json', mimeType: 'application/json', buffer: Buffer.from('{')
       });
       await page.getByText(/Import failed.*Previous storyboard retained/).waitFor();
+      assert.match(await status.textContent(), /Import failed.*Previous storyboard retained/);
       assert.equal(await narration.inputValue(), previous);
       assert.equal(await page.locator('#storyboard-scenes li').count(), 3);
       assert.deepEqual(writes, []);

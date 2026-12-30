@@ -288,10 +288,10 @@
         <details class="panel storyboard-drawer">
           <summary>Import storyboard JSON</summary>
           <div class="storyboard-drawer-body">
-            <p class="muted-copy">Choose a live demo export (v2, up to 1 MiB). Preview stays in this tab. No media or approvals are imported.</p>
+            <p id="storyboard-requirements" class="muted-copy">Choose a version 2 JSON export up to 1 MiB with 1–500 shots. Preview stays in this tab. No media or approvals are imported.</p>
             <label class="file-field">
               <span>Storyboard file</span>
-              <input id="storyboard-file" type="file" accept=".json,application/json">
+              <input id="storyboard-file" aria-describedby="storyboard-requirements" type="file" accept=".json,application/json">
             </label>
             <p id="storyboard-status" role="status"></p>
             <ol id="storyboard-scenes"></ol>
