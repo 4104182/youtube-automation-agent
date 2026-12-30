@@ -79,3 +79,29 @@ In `examples/storyboard.json`, the three scenes list `durationSec` values of `3`
 - **Storyboard `durationSec` (`9.5s`):** The visual scene duration used by the storyboard preview.
 - **TSV planner (`7.6s`):** A word-count-based narration estimate derived from `spoken_text` at the default speaking pace.
 - Neither value measures actual recorded audio; replace them with real audio durations once voiceover is recorded.
+
+## Check a reviewed narration alignment
+
+Run this example in Node from the repository root. Start and end times are
+seconds from the beginning of a three-second recording. The half-second
+pause between segments is allowed. Each word and punctuation mark must be
+covered in order.
+
+```js
+const { validateAlignment } = require('./utils/narration-shot-planner');
+const text = 'Rain stops. Birds return.';
+const segments = [
+  { text: 'Rain stops.', start: 0, end: 1 },
+  { text: 'Birds return.', start: 1.5, end: 3 }
+];
+console.log(validateAlignment(text, segments, 3).coverage.segmentCount);
+try {
+  validateAlignment(text, [segments[0], { ...segments[1], text: 'Birds.' }], 3);
+} catch (error) {
+  console.log(error.code);
+}
+```
+
+The first call prints `2`. The second prints `INVALID_NARRATION_TIMING`
+because it omits “return”. These synthetic times demonstrate the validator.
+They provide no evidence of speech recognition or actual recording quality.
