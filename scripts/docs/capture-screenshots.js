@@ -9,6 +9,8 @@
  * Playwright Chromium at 1440x900 (dark color scheme), and writes PNGs to
  * assets/screenshots/:
  *
+ *   studio.png     Creator Tools script editor (sample mode)
+ *   pipeline.png   production status board (sample mode)
  *   overview.png   the Overview view
  *   review.png     the content review dialog for the first pipeline item
  *   operator.png   the Autonomous operator view
@@ -115,7 +117,7 @@ function applySampleData() {
     initialized: true,
     agents: ['strategy', 'scriptWriter', 'thumbnailDesigner', 'seoOptimizer', 'production', 'publishing', 'analytics']
   };
-  state.profile = { ...state.profile, channel_name: state.profile?.channel_name || 'Futurecraft' };
+  state.profile = { ...state.profile, channel_name: 'Futurecraft' };
   state.stats = { ...state.stats, published: 12 };
   state.analytics = { ...state.analytics, totalVideos: 9, averagePerformanceScore: 71 };
 
@@ -184,8 +186,19 @@ function applySampleData() {
     scenes: [], provenance: {}, shorts: {}
   };
   const originalApi = api;
+  const example = {
+    title: 'A repeatable research system for creators',
+    body: [
+      'A notebook full of ideas is useful until you need to find the source behind a single sentence.',
+      'Start with one question. What would change your mind about the story? Write that question above the draft.',
+      'Next, save each claim beside its source. Mark what you saw yourself and what someone else reported.',
+      'When you edit the narration, keep those notes close. A good research system makes it easy to check a sentence before it reaches your audience.'
+    ].join('\n\n')
+  };
   window.api = async (url, ...rest) => {
     if (typeof url === 'string' && url.startsWith('/api/content/')) return sampleContent;
+    if (url === '/api/studio/projects') return { result: [] };
+    if (/^\/api\/studio\/projects\/[^/]+\/scripts$/.test(url)) return { result: { legacySeed: example } };
     return originalApi(url, ...rest);
   };
 
@@ -243,6 +256,17 @@ async function main() {
     }
 
     await save(page, 'overview.png');
+    if (!LIVE) {
+      await page.evaluate(() => window.switchView('studio'));
+      await page.waitForFunction(() => document.querySelector('#scr-body')?.value.length > 0);
+      await settle(page);
+      await save(page, 'studio.png');
+      await page.evaluate(() => window.switchView('pipeline'));
+      await page.click('[data-pipeline-layout="board"]');
+      await settle(page);
+      await save(page, 'pipeline.png');
+      await page.click('[data-pipeline-layout="list"]');
+    }
 
     await page.evaluate(() => window.switchView('operator'));
     await page.waitForTimeout(500);

@@ -88,7 +88,11 @@ console.log(draft(narration, 150, true));
 
 [![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/overview.png)](assets/screenshots/overview.png)
 
-*Dashboard preview with sample data. Select any screenshot to see it full size.*
+*These screenshots use sample data. Select any image to view it at full size.*
+
+| Write and revise a script | Track videos by status |
+| --- | --- |
+| [![Creator Tools script editor with paragraph navigation and version history](assets/screenshots/studio.png)](assets/screenshots/studio.png) | [![Content pipeline board showing review, scheduled and published videos](assets/screenshots/pipeline.png)](assets/screenshots/pipeline.png) |
 
 ## Record the storyboard demo locally
 
