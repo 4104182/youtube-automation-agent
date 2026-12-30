@@ -65,6 +65,7 @@
       layout: 'grid',
       search: '',
       kind: '',
+      uploadKind: 'image',
       sort: 'newest',
       favOnly: false
     },
@@ -1055,7 +1056,7 @@
           <label class="inline-check"><input id="ast-fav" type="checkbox" ${state.assets.favOnly ? 'checked' : ''}> Favorites</label>
           <button type="button" class="button ghost small" id="ast-layout-btn">${state.assets.layout === 'grid' ? 'List view' : 'Grid view'}</button>
           <select id="ast-upload-kind" aria-label="Upload type">
-            ${['image', 'audio', 'voiceover', 'video', 'thumbnail', 'subtitle', 'character_reference', 'storyboard'].map(k => `<option value="${k}">${k.replaceAll('_', ' ')}</option>`).join('')}
+            ${['image', 'audio', 'voiceover', 'video', 'thumbnail', 'subtitle', 'character_reference', 'storyboard'].map(k => `<option value="${k}" ${state.assets.uploadKind === k ? 'selected' : ''}>${k.replaceAll('_', ' ')}</option>`).join('')}
           </select>
           <label class="button primary small studio-file-btn">Upload asset<input id="ast-upload-input" type="file" hidden></label>
         </div>
@@ -1091,13 +1092,14 @@
     $('#ast-sort').addEventListener('change', async e => { state.assets.sort = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
     $('#ast-fav').addEventListener('change', async e => { state.assets.favOnly = e.target.checked; await loadAssetsData(); renderAssetsPanel(); });
     $('#ast-layout-btn').addEventListener('click', () => { state.assets.layout = state.assets.layout === 'grid' ? 'list' : 'grid'; renderAssetsPanel(); });
+    $('#ast-upload-kind').addEventListener('change', e => { state.assets.uploadKind = e.target.value; });
     $('#ast-upload-input').addEventListener('change', async e => {
       const file = e.target.files?.[0];
       if (!file) return;
       try {
         const res = await apiRaw('/api/studio/assets/upload', 'POST', file, {
           'Content-Type': file.type || 'application/octet-stream',
-          'x-asset-kind': $('#ast-upload-kind').value,
+          'x-asset-kind': state.assets.uploadKind,
           'x-file-name': encodeURIComponent(file.name),
           'x-asset-name': encodeURIComponent(file.name),
           ...(state.projectId !== DEFAULT_PROJECT_ID ? { 'x-production-id': state.projectId } : {})
