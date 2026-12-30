@@ -114,6 +114,27 @@ async function checkCueOffsets(page) {
   assert.equal(await exportSrt(page), '1\n00:00:00,000 --> 00:00:00,100\nShort\n');
 }
 
+async function checkCuePlayback(page) {
+  const draft = '1\n00:00:00,000 --> 00:00:01,000\nA\n\n2\n00:00:01,000 --> 00:00:02,000\nB\n\n3\n00:00:03,000 --> 00:00:04,000\nC\n';
+  const preview = page.locator('#studio-sub-live');
+  const seek = time => page.locator('#studio-audio-el').evaluate((audio, seconds) => {
+    audio.currentTime = seconds;
+    audio.dispatchEvent(new window.Event('timeupdate'));
+  }, time);
+
+  await seek(1);
+  await page.locator('#sub-import-file').setInputFiles({ name: 'adjacent.srt', mimeType: 'text/plain', buffer: Buffer.from(draft) });
+  await page.locator('#toast').filter({ hasText: 'Imported 3 subtitle' }).waitFor();
+  assert.equal(await preview.textContent(), 'B');
+
+  const empty = 'Live subtitle preview synced to playback';
+  for (const [time, expected] of [[0.999, 'A'], [1, 'B'], [2, empty], [2.5, empty], [3, 'C'], [0.5, 'A']]) {
+    await seek(time);
+    assert.equal(await preview.textContent(), expected);
+  }
+  assert.equal(await exportSrt(page), draft);
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -138,6 +159,7 @@ async function check() {
         await checkCueSplit(page);
         await checkCueImport(page);
         await checkCueOffsets(page);
+        await checkCuePlayback(page);
       }
     }
     assert.deepEqual(errors, []);

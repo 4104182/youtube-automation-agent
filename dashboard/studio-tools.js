@@ -1274,7 +1274,7 @@
     if (!panel) return;
     const audioAssets = state.assets.items.filter(a => a.kind === 'audio' || a.kind === 'voiceover' || a.mimeType.startsWith('audio/'));
     const issues = validateLocalCues(state.subs.cues);
-    const activeCue = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime <= c.end);
+    const activeCue = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime < c.end);
     panel.innerHTML = `
       <div class="panel">
         <div class="panel-heading">
@@ -1345,7 +1345,7 @@
       state.audio.currentTime = audioEl.currentTime || 0;
       if (audioEl.duration) state.audio.duration = audioEl.duration;
       drawWaveform(wfCanvas, state.audio.peaks, state.audio.duration ? state.audio.currentTime / state.audio.duration : 0);
-      const live = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime <= c.end);
+      const live = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime < c.end);
       const liveEl = $('#studio-sub-live');
       if (liveEl) liveEl.textContent = live?.text || 'Live subtitle preview synced to playback';
     });
