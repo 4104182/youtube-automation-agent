@@ -89,7 +89,9 @@ function validateYouTubeMetadata(metadata = {}) {
     if (Array.from(value.description).length > MAX_DESCRIPTION_LENGTH) errors.push(`Description exceeds ${MAX_DESCRIPTION_LENGTH} characters.`);
   }
   if (!/^\d{1,3}$/.test(value.categoryId)) errors.push('YouTube category must be a numeric category ID.');
-  if (!/^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(value.defaultLanguage)) errors.push('Default language must be a valid language code.');
+  const isLanguageCode = (code) => /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(code);
+  if (!isLanguageCode(value.defaultLanguage)) errors.push('Default language must be a valid language code.');
+  if (!isLanguageCode(value.defaultAudioLanguage)) errors.push('Default audio language must be a valid language code.');
   if (value.tags.length < 3) warnings.push('Fewer than three usable tags remain after validation.');
 
   return { valid: errors.length === 0, errors, warnings, value };
@@ -142,7 +144,8 @@ function extractYouTubeJSON(html, marker) {
 }
 
 function publicYouTubeCount(value) {
-  if (value === null || value === undefined || !/^\d+$/.test(String(value))) return null;
+  if (typeof value === 'number') return Number.isSafeInteger(value) && value >= 0 ? value : null;
+  if (typeof value !== 'string' || !/^\d+$/.test(value)) return null;
   const number = Number(value);
   return Number.isSafeInteger(number) ? number : null;
 }
