@@ -648,7 +648,9 @@ class AIVideoGenerator {
       throw new Error('Slideshow duration must allow at least one frame per image');
     }
     const seconds = count => (count / fps).toFixed(6);
-    const fadeFrames = Math.min(15, Math.floor(frames / (2 * stills.length)));
+    // A one-frame crossfade looks like a cut, and FFmpeg 6.0 loses frames after it. Use a real cut instead.
+    const longestFade = Math.min(15, Math.floor(frames / (2 * stills.length)));
+    const fadeFrames = longestFade > 1 ? longestFade : 0;
     const boundary = index => Math.round(index * frames / stills.length);
     // Bound filter parallelism on high-core hosts with many full-HD inputs.
     const args = ['-y', '-filter_complex_threads', '2', '-filter_threads', '2'];
@@ -681,13 +683,16 @@ class AIVideoGenerator {
       filters.push(`${prev}[s${i}]${transition}${out}`);
       prev = out;
     }
-    filters.push(`${prev}format=yuv420p[vfinal]`);
+    // One-frame slides reach concat without a length and share a timestamp, so number the frames again after cuts.
+    filters.push(`${prev}${fadeFrames ? '' : `setpts=N/(${fps}*TB),`}format=yuv420p[vfinal]`);
 
     args.push(
       '-filter_complex', filters.join(';'),
       '-map', '[vfinal]',
       '-c:v', 'libx264',
       '-r', '30',
+      // FFmpeg 6.0 skips a timestamp in each crossfade, which would add a frame at the end.
+      '-frames:v', String(frames),
       videoPath
     );
 

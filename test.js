@@ -3170,9 +3170,12 @@ class SystemTest {
       }
 
       // Short cuts must retain all images without stretching a three-second timeline.
-      for (const [name, frames] of [['short', 90], ['uneven', 43], ['hard-cut', 3]]) {
+      for (const [name, frames, slides = stills] of [
+        ['short', 90], ['uneven', 43], ['hard-cut', 3], ['two-slide', 4, stills.slice(0, 2)],
+        ['one frame each', 5, [...stills, ...stills.slice(0, 2)]]
+      ]) {
         const target = path.join(dir, name + '.mp4');
-        await generator.renderSlidesToVideo(stills, frames / 30, target);
+        await generator.renderSlidesToVideo(slides, frames / 30, target);
         const duration = await getMediaDuration(target);
         const { stdout } = await runFFmpeg([
           '-nostdin', '-v', 'error', '-xerror', '-i', target, '-map', '0:v:0',
