@@ -63,7 +63,11 @@ class ChannelLearningEngine {
     const watchTime = analytics.watchTime || {};
     const engagement = analytics.engagement || {};
     const outcomes = analytics.outcomes || {};
-    const impressions = this.number(views.totalImpressions || report.thumbnailMetrics?.impressions);
+    const primaryImpressions = this.optionalNumber(views.totalImpressions);
+    const thumbnailImpressions = report.thumbnailMetrics?.available === false
+      ? null
+      : this.optionalNumber(report.thumbnailMetrics?.impressions);
+    const impressions = primaryImpressions !== null ? primaryImpressions : thumbnailImpressions;
     const totalViews = this.number(views.totalViews);
     const watchMinutes = this.number(watchTime.totalWatchTime);
     const netSubscribers = outcomes.subscribersAvailable ? this.optionalNumber(outcomes.netSubscribers) : null;
@@ -398,10 +402,11 @@ class ChannelLearningEngine {
     if (!goal) {
       return { configured: false, available: false, goal: null, evidencePolicy: 'Configure a channel strategy to activate outcome tracking.' };
     }
-    const cutoff = Date.now() - goal.windowDays * 86400000;
+    const referenceTime = Date.now();
+    const cutoff = referenceTime - goal.windowDays * 86400000;
     const recent = snapshots.filter(snapshot => {
       const measured = new Date(snapshot.measuredAt || snapshot.measured_at || 0).getTime();
-      return Number.isFinite(measured) && measured >= cutoff;
+      return Number.isFinite(measured) && measured >= cutoff && measured <= referenceTime;
     });
     const values = recent
       .map(snapshot => this.outcomeMetricValue(snapshot, goal))
@@ -539,9 +544,14 @@ class ChannelLearningEngine {
   }
 
   optionalNumber(value) {
-    if (value === null || value === undefined || value === '') return null;
-    const number = Number(value);
-    return Number.isFinite(number) ? number : null;
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) return null;
+      const number = Number(trimmed);
+      return Number.isFinite(number) ? number : null;
+    }
+    return null;
   }
 
   outcomeMetricValue(snapshot, goal) {

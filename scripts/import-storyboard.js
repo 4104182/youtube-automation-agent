@@ -39,11 +39,15 @@ function importPlan(data, options = {}) {
   return { scenes, plan };
 }
 
+function oneLine(value) {
+  return String(value).replace(/[\t\r\n\u2028\u2029]+/gu, ' ');
+}
+
 function textPlan({ scenes, plan }) {
   const labels = new Map(scenes.map(scene => [scene.id, scene.frameKind]));
   return ['Shot list · estimated timing in seconds', ...plan.shots.map((shot, i) => {
-    const label = labels.get(shot.parentSceneId).replace(/\s+/gu, ' ').trim();
-    return [i + 1, shot.narrationStart + '–' + shot.narrationEnd + 's', label, shot.spokenText].join(' | ');
+    const label = oneLine(labels.get(shot.parentSceneId)).replace(/\s+/gu, ' ').trim();
+    return [i + 1, shot.narrationStart + '–' + shot.narrationEnd + 's', label, oneLine(shot.spokenText)].join(' | ');
   })].join('\n');
 }
 
@@ -123,3 +127,4 @@ module.exports = importPlan;
 module.exports.textPlan = textPlan;
 module.exports.HELP = HELP;
 module.exports.tsvPlan = tsvPlan;
+module.exports.oneLine = oneLine;
