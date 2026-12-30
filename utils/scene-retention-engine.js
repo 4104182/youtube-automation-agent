@@ -61,23 +61,25 @@ class SceneRetentionEngine {
   }
 
   scaleTimeline(scenes, durationSeconds) {
-    const total = scenes.reduce((sum, scene) => sum + Math.max(0, this.number(scene.duration)), 0);
+    const lengths = scenes.map(scene => Math.max(0, this.number(scene.duration)));
+    const total = lengths.reduce((sum, length) => sum + length, 0);
     if (!total) return [];
     const scale = durationSeconds / total;
+    // The last scene with a length ends exactly with the video. Empty scenes after it start and end there.
+    const lastPlayable = lengths.findLastIndex(length => length > 0);
     let cursor = 0;
     return scenes.map((scene, index) => {
-      const duration = Math.max(0.01, this.number(scene.duration) * scale);
-      const item = {
+      const duration = lengths[index] * scale;
+      const startSeconds = index > lastPlayable ? durationSeconds : Math.min(durationSeconds, Number(cursor.toFixed(2)));
+      cursor += duration;
+      return {
         id: scene.id || `scene_${index}`,
         position: Number.isFinite(Number(scene.position)) ? Number(scene.position) : index,
         label: String(scene.label || `Scene ${index + 1}`),
-        startSeconds: Number(cursor.toFixed(2)),
-        endSeconds: Number(Math.min(durationSeconds, cursor + duration).toFixed(2)),
+        startSeconds,
+        endSeconds: index >= lastPlayable ? durationSeconds : Math.min(durationSeconds, Number(cursor.toFixed(2))),
         duration: Number(duration.toFixed(2))
       };
-      cursor += duration;
-      if (index === scenes.length - 1) item.endSeconds = durationSeconds;
-      return item;
     });
   }
 
