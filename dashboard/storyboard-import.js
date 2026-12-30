@@ -86,7 +86,14 @@ if (typeof module !== 'undefined') {
     clear.disabled = true;
     try {
       if (file.size > 1048576) throw new Error('Choose a JSON file up to 1 MiB.');
-      const scenes = readStoryboard(JSON.parse(await file.text()));
+      const bytes = await file.arrayBuffer();
+      let source;
+      try {
+        source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+      } catch {
+        throw new Error('Expected a UTF-8 encoded storyboard.');
+      }
+      const scenes = readStoryboard(JSON.parse(source));
       const rows = scenes.map(scene => {
         const row = document.createElement('li');
         row.textContent = scene.frameKind + ' · ~' + scene.estimatedSeconds + 's — ' + scene.scriptText;
