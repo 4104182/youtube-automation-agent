@@ -37,8 +37,9 @@ async function record() {
     await heading.evaluate(el => { el.textContent = 'Select examples/storyboard.json'; });
     await page.waitForTimeout(2400);
     await page.locator('#storyboard-file').setInputFiles(demo);
-    await page.getByText('3 scenes imported.', { exact: false }).waitFor();
-    assert.equal(await page.locator('#storyboard-scenes li').count(), 3);
+    const expectedCount = sample.shots.length;
+    await page.getByText(`${expectedCount} scenes imported.`, { exact: false }).waitFor();
+    assert.equal(await page.locator('#storyboard-scenes li').count(), expectedCount);
     const narration = page.locator('#storyboard-script');
     assert.equal(await narration.inputValue(), sample.shots.map(s => s.text).join('\n\n'));
     await heading.evaluate(el => { el.textContent = 'Review the shots and estimated timing'; });
