@@ -97,7 +97,9 @@ async function verify() {
       assert.equal(await scenes.innerText(), previousRows);
       assert.equal(await picker.isEnabled(), true);
       const multilingual = { ...sample, shots: [
-        { ...sample.shots[0], text: 'کیا وقت ہوا؟\n日本語 �' }, ...sample.shots.slice(1)
+        { ...sample.shots[0], text: 'کیا وقت ہوا؟\n日本語 � Cafe\u0301' },
+        { ...sample.shots[1], frameKind: 'Café' },
+        sample.shots[2]
       ] };
       const fullText = multilingual.shots.map(s => s.text).join('\n\n');
       await picker.setInputFiles({ name: 'valid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(multilingual)) });
@@ -108,6 +110,15 @@ async function verify() {
       await expect(scenes.locator('li').nth(1).locator('bdi').last()).toHaveCSS('direction', 'ltr');
       await expect(search).toHaveAccessibleName('Search scene labels and narration');
       const visible = scenes.locator('li:visible');
+      for (const query of ['CAFÉ', 'Cafe\u0301']) {
+        await search.fill(query);
+        await expect(visible).toHaveCount(2);
+        await expect(count).toContainText('2 of 3 scenes');
+      }
+      assert.equal(await visible.first().locator('bdi').last().textContent(), multilingual.shots[0].text);
+      assert.equal(await visible.nth(1).locator('bdi').first().textContent(), multilingual.shots[1].frameKind);
+      await search.fill('Cafe');
+      await expect(visible).toHaveCount(0);
       await search.fill('ClOcK');
       await expect(count).toContainText('1 of 3 scenes');
       await expect(visible).toHaveCount(1);
