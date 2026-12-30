@@ -66,6 +66,42 @@ async function checkNavigation() {
       await page.close();
       console.log(width + 'px: ' + views.length + ' views, history and refresh passed');
     }
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.goto(base.origin + '/');
+      await page.locator('#loading.active').waitFor({ state: 'hidden' });
+      const ages = await page.evaluate(() => {
+        const realNow = Date.now;
+        Date.now = () => Date.parse('2026-06-15T12:00:00Z');
+        try {
+          return {
+            invalid: timeAgo('oops'),
+            absent: timeAgo(null),
+            recent: timeAgo('2026-06-15T11:59:30Z'),
+            minute: timeAgo('2026-06-15T11:59:00Z'),
+            hour: timeAgo('2026-06-15T11:00:00Z'),
+            day: timeAgo('2026-06-14T12:00:00Z')
+          };
+        } finally {
+          Date.now = realNow;
+        }
+      });
+      assert.equal(ages.invalid, 'unknown');
+      assert.equal(ages.absent, '');
+      assert.equal(ages.recent, 'just now');
+      assert.equal(ages.minute, '1m ago');
+      assert.equal(ages.hour, '1h ago');
+      assert.equal(ages.day, '1d ago');
+      const rowText = await page.evaluate(() => {
+        renderNotifications([{ level: 'info', title: 'Bad time', message: 'Malformed activity entry', created_at: 'oops' }], []);
+        return document.querySelector('#notification-list').textContent;
+      });
+      assert.doesNotMatch(rowText, /NaN|Invalid Date/);
+      assert.match(rowText, /unknown/);
+      console.log('invalid timestamps: timeAgo and activity row passed');
+    } finally {
+      await page.close();
+    }
   } finally {
     await browser.close();
   }

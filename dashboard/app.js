@@ -77,7 +77,9 @@ function formatDate(value, includeTime = true) {
 
 function timeAgo(value) {
   if (!value) return '';
-  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+  const time = new Date(value).getTime();
+  if (!Number.isFinite(time)) return 'unknown';
+  const seconds = Math.max(0, Math.floor((Date.now() - time) / 1000));
   if (seconds < 60) return 'just now';
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
