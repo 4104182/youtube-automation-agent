@@ -526,7 +526,11 @@
     });
     $('#scr-copy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(state.script.body); showToast('Script copied to clipboard.'); }
-      catch { showToast('Clipboard permission denied.', 'error'); }
+      catch {
+        textarea.focus();
+        textarea.select();
+        showToast('Script selected. Press Ctrl+C or Command+C to copy.', 'warning');
+      }
     });
     $('#scr-download').addEventListener('click', () => {
       downloadText(`${state.projectId}_script.txt`, state.script.body);
