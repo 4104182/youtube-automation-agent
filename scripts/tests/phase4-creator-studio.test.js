@@ -13,6 +13,7 @@ const {
   countWords,
   estimateDurationSec,
   detectBinaryMime,
+  formatTimestamp,
   parseSubtitles,
   validateCues,
   formatSRT,
@@ -265,5 +266,20 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
     assert.ok(getFFprobePath().length > 0);
   } finally {
     await ctx.cleanup();
+  }
+});
+
+test('oversized subtitles leave the prior revision intact', async t => {
+  const ctx = await makeIsolatedStudio('cue-limit');
+  t.after(() => ctx.cleanup());
+  const cues = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), start: i, end: i + 1, text: 'Hi' }));
+  const saved = await ctx.service.saveSubtitles('limit', { cues: cues.slice(0, 5000) });
+  assert.equal(saved.cues.length, 5000);
+  const rawText = cues.map((_, i) => `${i + 1}\n${formatTimestamp(i, ',')} --> ${formatTimestamp(i + 1, ',')}\nHi\n`).join('\n');
+  for (const input of [{ cues }, { rawText }]) {
+    await assert.rejects(() => ctx.service.saveSubtitles('limit', input), error => error.status === 413 && /5,000/.test(error.message));
+    const previous = await ctx.service.getSubtitles('limit');
+    assert.equal(previous.revision, saved.revision);
+    assert.deepEqual(previous.cues, saved.cues);
   }
 });

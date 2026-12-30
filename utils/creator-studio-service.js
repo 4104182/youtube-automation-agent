@@ -723,7 +723,8 @@ class CreatorStudioService {
   async saveSubtitles(productionId, input = {}) {
     await this.ensureTables();
     const cuesInput = typeof input.rawText === 'string' ? parseSubtitles(input.rawText) : (Array.isArray(input.cues) ? input.cues : []);
-    const cues = cuesInput.slice(0, 5000).map(c => ({
+    if (cuesInput.length > 5000) throw httpError(413, 'Subtitles support at most 5,000 cues.');
+    const cues = cuesInput.map(c => ({
       id: c.id || makeId('cue'),
       start: Number(c.start) || 0,
       end: Number(c.end) || 0,
