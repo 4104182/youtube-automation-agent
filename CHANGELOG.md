@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## v2.12.0-rc.2 — 2026-12-30
+
+- Keep all the slides in very short sequences and stop at the requested frame count at 30 fps. Thanks to @DonFazen for the cross-platform investigation and fix in #212.
+- Search imported scenes by label or narration, read mixed-direction text and download the full narration as UTF-8 text. Searches keep the original scene numbers.
+- Use `npm run demo:render -- --clean-stills` to keep only the verified MP4 from a successful demo run.
+- Share installation results without raw errors or local paths using `node scripts/doctor.js --json`. Add `--health` to include the local dashboard.
 - Run isolated Chromium checks with `npm run test:dashboard`. CI also checks the offline archive. Manual workflows cover Windows speech and OpenSSF reporting separately.
 
 - Copy narration with keyboard support and a manual fallback. Export a printable shot list with `--text` or WebVTT subtitles with `--vtt`.

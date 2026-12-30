@@ -1,6 +1,6 @@
 {
   "name": "youtube-automation-agent",
-  "version": "2.12.0-rc.1",
+  "version": "2.12.0-rc.2",
   "description": "Self-hosted YouTube automation with AI scriptwriting, narration-driven storyboards, local FFmpeg rendering, Shorts and channel analytics.",
   "repository": {
     "type": "git",
