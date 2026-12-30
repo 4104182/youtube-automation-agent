@@ -40,7 +40,8 @@ function draft(text, wordsPerMinute = 150, webVtt = false) {
     : value;
   validatePace(wordsPerMinute);
   if (!text.trim() || text.includes('\0')) throw Error('Provide a nonempty plain text script.');
-  const plan = buildShotPlan([{ id: 'draft', scriptText: text }], { wordsPerMinute });
+  const normalized = text.replace(/\r\n?/g, '\n');
+  const plan = buildShotPlan([{ id: 'draft', scriptText: normalized }], { wordsPerMinute });
   return (webVtt ? 'WEBVTT\n\n' : '') + plan.shots.map((shot, index) => [
     index + 1,
     timestamp(shot.narrationStart, separator) + ' --> ' + timestamp(shot.narrationEnd, separator),
