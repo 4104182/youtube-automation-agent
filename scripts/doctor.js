@@ -72,8 +72,12 @@ async function doctor() {
   console.log('Optional Windows speech, live providers and YouTube access are not checked.');
 }
 const args = process.argv.slice(2);
+const unknown = args.find(arg => arg !== '--health');
 if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
   console.log(HELP);
+} else if (unknown !== undefined) {
+  console.error('Unknown or misplaced argument: ' + unknown + '\n' + HELP.split('\n')[0]);
+  process.exitCode = 1;
 } else {
   doctor().catch(error => { console.error(error.message); process.exitCode = 1; });
 }
