@@ -838,11 +838,11 @@
       const rect = canvas.getBoundingClientRect();
       const sx = canvas.width / rect.width;
       const sy = canvas.height / rect.height;
-      state.thumb.dragging = { sx: (e.clientX - rect.left) * sx - (sel.x || 0), sy: (e.clientY - rect.top) * sy - (sel.y || 0) };
+      state.thumb.dragging = { pointerId: e.pointerId, sx: (e.clientX - rect.left) * sx - (sel.x || 0), sy: (e.clientY - rect.top) * sy - (sel.y || 0) };
       canvas.setPointerCapture?.(e.pointerId);
     });
     canvas.addEventListener('pointermove', e => {
-      if (!state.thumb.dragging || !sel) return;
+      if (state.thumb.dragging?.pointerId !== e.pointerId || !sel) return;
       const rect = canvas.getBoundingClientRect();
       const sx = canvas.width / rect.width;
       const sy = canvas.height / rect.height;
@@ -850,9 +850,14 @@
       sel.y = Math.round((e.clientY - rect.top) * sy - state.thumb.dragging.sy);
       refreshThumbPreviews();
     });
-    canvas.addEventListener('pointerup', () => {
-      if (state.thumb.dragging) { state.thumb.dragging = null; pushThumbUndo(); }
-    });
+    const endDrag = e => {
+      if (state.thumb.dragging?.pointerId !== e.pointerId) return;
+      state.thumb.dragging = null;
+      pushThumbUndo();
+    };
+    canvas.addEventListener('pointerup', endDrag);
+    canvas.addEventListener('pointercancel', endDrag);
+    canvas.addEventListener('lostpointercapture', endDrag);
 
     $('#thm-title').addEventListener('input', e => { state.thumb.title = e.target.value; });
     $('#thm-preset').addEventListener('change', e => {
