@@ -62,6 +62,7 @@
     assets: {
       items: [],
       total: 0,
+      offset: 0,
       layout: 'grid',
       search: '',
       kind: '',
@@ -682,7 +683,7 @@
 
   // ---------- 2. Thumbnail Studio (Native Canvas) ----------
   function pushThumbUndo() {
-    state.thumb.undoStack.push(JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers }));
+    state.thumb.undoStack.push(JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId }));
     if (state.thumb.undoStack.length > 40) state.thumb.undoStack.shift();
     state.thumb.redoStack = [];
   }
@@ -700,7 +701,7 @@
         { id: 'lyr_text_1', type: 'text', x: 110, y: 260, text: 'MAIN HOOK TITLE', fontSize: 82, fontWeight: '700', color: '#FAFAFA', outlineColor: '#0A0B0E', outlineWidth: 6, shadow: true, align: 'left', rotation: 0 }
       ];
       state.thumb.selectedId = 'lyr_text_1';
-      state.thumb.undoStack = [JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers })];
+      state.thumb.undoStack = [JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId })];
     }
   }
 
@@ -833,8 +834,8 @@
             ${sel ? `
             <div class="studio-layer-props">
               <div class="inline-actions">
-                <button type="button" class="button ghost small" id="lyr-up">↑ Up</button>
-                <button type="button" class="button ghost small" id="lyr-down">↓ Down</button>
+                <button type="button" class="button ghost small" id="lyr-up" ${state.thumb.layers.indexOf(sel) === state.thumb.layers.length - 1 ? 'disabled' : ''}>↑ Up</button>
+                <button type="button" class="button ghost small" id="lyr-down" ${state.thumb.layers.indexOf(sel) === 0 ? 'disabled' : ''}>↓ Down</button>
                 <button type="button" class="button ghost small" id="lyr-dup">Duplicate</button>
                 <button type="button" class="button ghost small danger-text" id="lyr-del">Delete</button>
               </div>
@@ -911,24 +912,24 @@
     $('#thm-bg').addEventListener('input', e => { state.thumb.bgColor = e.target.value; refreshThumbPreviews(); });
     $('#thm-guides').addEventListener('change', e => { state.thumb.safeGuides = e.target.checked; refreshThumbPreviews(); });
     $('#thm-add-text').addEventListener('click', () => {
-      pushThumbUndo();
       const id = `lyr_t_${Date.now().toString(36)}`;
       state.thumb.layers.push({ id, type: 'text', x: 100, y: 120, text: 'NEW TEXT', fontSize: 64, fontWeight: '800', color: '#FFFFFF', outlineColor: '#000000', outlineWidth: 5, shadow: true, align: 'left', rotation: 0 });
       state.thumb.selectedId = id;
+      pushThumbUndo();
       renderThumbPanel();
     });
     $('#thm-add-rect').addEventListener('click', () => {
-      pushThumbUndo();
       const id = `lyr_r_${Date.now().toString(36)}`;
       state.thumb.layers.push({ id, type: 'rect', x: 140, y: 140, w: 320, h: 180, color: '#6E56CF', opacity: 0.75, rotation: 0 });
       state.thumb.selectedId = id;
+      pushThumbUndo();
       renderThumbPanel();
     });
     $('#thm-add-circle').addEventListener('click', () => {
-      pushThumbUndo();
       const id = `lyr_c_${Date.now().toString(36)}`;
       state.thumb.layers.push({ id, type: 'circle', x: 300, y: 160, w: 220, h: 220, color: '#F59E0B', opacity: 0.85, rotation: 0 });
       state.thumb.selectedId = id;
+      pushThumbUndo();
       renderThumbPanel();
     });
     $('#thm-img-upload').addEventListener('change', e => {
@@ -956,6 +957,7 @@
       state.thumb.redoStack.push(state.thumb.undoStack.pop());
       const snap = JSON.parse(state.thumb.undoStack[state.thumb.undoStack.length - 1]);
       state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      state.thumb.selectedId = snap.selectedId ?? snap.layers[0]?.id ?? null;
       renderThumbPanel();
     });
     $('#thm-redo').addEventListener('click', () => {
@@ -964,6 +966,7 @@
       state.thumb.undoStack.push(raw);
       const snap = JSON.parse(raw);
       state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      state.thumb.selectedId = snap.selectedId ?? snap.layers[0]?.id ?? null;
       renderThumbPanel();
     });
     $('#thm-reset').addEventListener('click', () => {
@@ -1024,8 +1027,11 @@
         state.thumb.id = found.id; state.thumb.title = found.title; state.thumb.preset = found.preset;
         state.thumb.width = found.width; state.thumb.height = found.height;
         state.thumb.bgColor = found.state?.bgColor || '#13141A';
-        state.thumb.layers = Array.isArray(found.state?.layers) ? found.state.layers : [];
+        state.thumb.layers = Array.isArray(found.state?.layers) ? window.structuredClone(found.state.layers) : [];
         state.thumb.selectedId = state.thumb.layers[0]?.id || null;
+        state.thumb.dragging = null;
+        state.thumb.undoStack = [];
+        pushThumbUndo();
         renderThumbPanel();
       });
     });
@@ -1068,12 +1074,17 @@
     try {
       const qs = new URLSearchParams({
         limit: '100',
+        offset: String(state.assets.offset),
         sort: state.assets.sort,
         ...(state.assets.kind ? { kind: state.assets.kind } : {}),
         ...(state.assets.search ? { search: state.assets.search } : {}),
         ...(state.assets.favOnly ? { favorite: '1' } : {})
       });
       const res = await api(`/api/studio/assets?${qs}`);
+      if (state.assets.offset > 0 && state.assets.offset >= (res.result?.total || 0)) {
+        state.assets.offset = Math.max(0, Math.floor(((res.result?.total || 0) - 1) / 100) * 100);
+        return loadAssetsData();
+      }
       state.assets.items = res.result?.items || [];
       state.assets.total = res.result?.total || 0;
     } catch {
@@ -1107,6 +1118,11 @@
           <label class="button primary small studio-file-btn">Upload asset<input id="ast-upload-input" type="file" hidden></label>
         </div>
         <p class="muted-copy">${state.assets.total} asset(s) tracked locally. SHA-256 duplicate detection and active-project delete protection are enabled.</p>
+        <div class="inline-actions" role="group" aria-label="Asset pages">
+          <button type="button" class="button ghost small" id="ast-prev" ${state.assets.offset === 0 ? 'disabled' : ''}>Previous page</button>
+          <span role="status">${state.assets.items.length ? state.assets.offset + 1 : 0}–${state.assets.offset + state.assets.items.length} of ${state.assets.total}</span>
+          <button type="button" class="button ghost small" id="ast-next" ${state.assets.offset + state.assets.items.length >= state.assets.total ? 'disabled' : ''}>Next page</button>
+        </div>
         <div class="studio-assets-${state.assets.layout}">
           ${state.assets.items.length ? state.assets.items.map(a => `
             <article class="studio-asset-card">
@@ -1133,10 +1149,17 @@
         </div>
       </div>`;
 
-    $('#ast-search').addEventListener('change', async e => { state.assets.search = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
-    $('#ast-kind').addEventListener('change', async e => { state.assets.kind = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
-    $('#ast-sort').addEventListener('change', async e => { state.assets.sort = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
-    $('#ast-fav').addEventListener('change', async e => { state.assets.favOnly = e.target.checked; await loadAssetsData(); renderAssetsPanel(); });
+    for (const [id, delta] of [['ast-prev', -100], ['ast-next', 100]]) {
+      $('#' + id).addEventListener('click', async () => {
+        state.assets.offset = Math.max(0, state.assets.offset + delta);
+        await loadAssetsData();
+        renderAssetsPanel();
+      });
+    }
+    $('#ast-search').addEventListener('change', async e => { state.assets.offset = 0; state.assets.search = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-kind').addEventListener('change', async e => { state.assets.offset = 0; state.assets.kind = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-sort').addEventListener('change', async e => { state.assets.offset = 0; state.assets.sort = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-fav').addEventListener('change', async e => { state.assets.offset = 0; state.assets.favOnly = e.target.checked; await loadAssetsData(); renderAssetsPanel(); });
     $('#ast-layout-btn').addEventListener('click', () => { state.assets.layout = state.assets.layout === 'grid' ? 'list' : 'grid'; renderAssetsPanel(); });
     $('#ast-upload-kind').addEventListener('change', e => { state.assets.uploadKind = e.target.value; });
     $('#ast-upload-input').addEventListener('change', async e => {
@@ -1408,10 +1431,11 @@
     $('#sub-style-bg').addEventListener('input', e => { state.subs.style.backgroundColor = e.target.value; });
     $('#sub-save-btn').addEventListener('click', async () => {
       try {
-        await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
+        const saved = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
           method: 'PUT',
-          body: JSON.stringify({ language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
+          body: JSON.stringify({ baseRevision: state.subs.revision, language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
         });
+        state.subs.revision = saved.result.revision;
         showToast('Subtitles saved.');
       } catch (err) { showToast(err.message, 'error'); }
     });
