@@ -248,6 +248,7 @@ async function checkSceneBreakHistory(page) {
 async function checkScriptImport(page) {
   const body = page.locator('#scr-body');
   const count = page.locator('#scr-chars');
+  const before = await body.inputValue();
   const text = 'First\n\nSecond\n日本語';
   await page.locator('#scr-import-file').setInputFiles({
     name: 'paragraphs.txt', mimeType: 'text/plain', buffer: Buffer.from('First\r\n\r\nSecond\r日本語')
@@ -255,6 +256,15 @@ async function checkScriptImport(page) {
   await page.locator('#toast').filter({ hasText: 'Imported paragraphs.txt' }).waitFor();
   assert.equal(await body.inputValue(), text);
   assert.equal(await count.textContent(), String([...text].length));
+
+  await page.click('#scr-undo');
+  assert.equal(await body.inputValue(), before);
+  await page.locator('#scr-import-file').setInputFiles({
+    name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from([0xff])
+  });
+  await page.locator('#toast').filter({ hasText: 'valid UTF-8' }).waitFor();
+  await page.click('#scr-redo');
+  assert.equal(await body.inputValue(), text);
 
   const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
   await page.click('#scr-save-rev');
@@ -265,6 +275,25 @@ async function checkScriptImport(page) {
   await page.locator('#toast').filter({ hasText: 'Saved script revision' }).waitFor();
   await body.fill(text + '!');
   assert.equal(await count.textContent(), String([...text].length + 1));
+}
+
+async function checkRecoveryHistory(page) {
+  const body = page.locator('#scr-body');
+  const recovered = 'Recovered draft';
+  await body.fill(recovered);
+  await page.locator('#studio-save-status').filter({ hasText: /^Draft autosaved / }).waitFor();
+  await page.reload();
+  await page.locator('#scr-recover-yes').waitFor();
+  await body.fill('Stale edit');
+  await page.click('#scr-undo');
+  await page.click('#scr-recover-yes');
+  await page.click('#scr-redo');
+  assert.equal(await body.inputValue(), recovered);
+  await body.fill('New edit');
+  await page.click('#scr-undo');
+  assert.equal(await body.inputValue(), recovered);
+  await page.click('#scr-redo');
+  assert.equal(await body.inputValue(), 'New edit');
 }
 
 async function checkAutosave(page) {
@@ -365,6 +394,7 @@ async function check() {
     await page.reload();
     await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
     await checkScriptImport(page);
+    await checkRecoveryHistory(page);
     await checkAutosave(page);
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
