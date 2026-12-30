@@ -59,7 +59,34 @@ if (typeof module !== 'undefined') {
   count.id = 'storyboard-count';
   count.className = 'muted-copy';
   count.setAttribute('role', 'status');
-  list.before(filter, count);
+  const navigation = document.createElement('div');
+  const previous = document.createElement('button');
+  const next = document.createElement('button');
+  const position = document.createElement('span');
+  position.setAttribute('role', 'status');
+  for (const [button, label] of [[previous, 'Previous match'], [next, 'Next match']]) {
+    button.type = 'button';
+    button.textContent = label;
+    button.setAttribute('aria-controls', list.id);
+  }
+  navigation.append(previous, position, next);
+  let visibleRows = [];
+  let activeIndex = -1;
+  function selectMatch(index, scroll = false) {
+    activeIndex = index;
+    previous.disabled = index <= 0;
+    next.disabled = index < 0 || index >= visibleRows.length - 1;
+    position.textContent = index < 0 ? 'No matches' : 'Match ' + (index + 1) + ' of ' + visibleRows.length;
+    for (const row of list.children) row.removeAttribute('aria-current');
+    const row = visibleRows[index];
+    if (row) {
+      row.setAttribute('aria-current', 'true');
+      if (scroll) row.scrollIntoView({ block: 'nearest' });
+    }
+  }
+  previous.addEventListener('click', () => selectMatch(activeIndex - 1, true));
+  next.addEventListener('click', () => selectMatch(activeIndex + 1, true));
+  list.before(filter, count, navigation);
   list.style.maxHeight = '40vh';
   list.style.overflow = 'auto';
   list.style.paddingLeft = '4ch';
@@ -92,13 +119,15 @@ if (typeof module !== 'undefined') {
         searchText(field.textContent).includes(query));
       if (!row.hidden) matches++;
     }
+    visibleRows = Array.from(list.children).filter(row => !row.hidden);
+    selectMatch(matches ? 0 : -1);
     count.textContent = matches + ' of ' + list.childElementCount + ' scenes. Copy and download include all scenes.';
   }
   search.addEventListener('input', filterScenes);
 
   function showPreview(visible) {
     search.value = '';
-    for (const control of [filter, count, output, copy, download, clear]) control.hidden = !visible;
+    for (const control of [filter, count, navigation, output, copy, download, clear]) control.hidden = !visible;
     if (visible) filterScenes();
     else count.textContent = '';
   }
