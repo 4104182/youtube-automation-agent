@@ -1387,7 +1387,12 @@
       const idx = Number(btn.dataset.cueMerge);
       if (idx >= state.subs.cues.length - 1) return;
       const a = state.subs.cues[idx], b = state.subs.cues[idx + 1];
-      state.subs.cues.splice(idx, 2, { id: a.id, start: a.start, end: b.end, text: `${a.text} ${b.text}`.trim() });
+      state.subs.cues.splice(idx, 2, {
+        id: a.id,
+        start: Math.min(a.start, b.start),
+        end: Math.max(a.end, b.end),
+        text: `${a.text} ${b.text}`.trim(),
+      });
       renderAudioSubsPanel();
     }));
   }
