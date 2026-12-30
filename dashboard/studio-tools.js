@@ -175,10 +175,14 @@
     return cues.map((c, i) => `${i + 1}\n${fmtTs(c.start, ',')} --> ${fmtTs(c.end, ',')}\n${String(c.text || '').trim()}\n`).join('\n');
   }
 
+  function subtitleFontSize(value) {
+    return Math.max(12, Math.min(72, Number(value) || 28));
+  }
+
   function formatVTT(cues, style = {}) {
     const hasStyle = style && (style.fontSize || style.textColor || style.backgroundColor);
     const styleBlock = hasStyle
-      ? `STYLE\n::cue {\n  font-size: ${Math.max(12, Math.min(72, Number(style.fontSize) || 28))}px;\n  color: ${/^#[0-9a-fA-F]{6}$/.test(style.textColor || '') ? style.textColor : '#FFFFFF'};\n  background-color: ${/^#[0-9a-fA-F]{6}$/.test(style.backgroundColor || '') ? style.backgroundColor : '#000000'};\n}\n\n`
+      ? `STYLE\n::cue {\n  font-size: ${subtitleFontSize(style.fontSize)}px;\n  color: ${/^#[0-9a-fA-F]{6}$/.test(style.textColor || '') ? style.textColor : '#FFFFFF'};\n  background-color: ${/^#[0-9a-fA-F]{6}$/.test(style.backgroundColor || '') ? style.backgroundColor : '#000000'};\n}\n\n`
       : '';
     const align = ['start', 'center', 'end'].includes(style.align) ? ` align:${style.align}` : '';
     const line = style.position === 'top' ? ' line:8%' : style.position === 'middle' ? ' line:50%' : '';
@@ -1295,7 +1299,7 @@
         <audio id="studio-audio-el" controls ${state.audio.url ? `src="${escapeHTML(state.audio.url)}"` : ''} class="studio-audio-player"></audio>
         <div class="studio-waveform-wrap">
           <canvas id="studio-waveform" aria-label="Audio waveform"></canvas>
-          <div id="studio-sub-live" class="studio-sub-live" style="font-size:${Math.min(28, Number(state.subs.style.fontSize) || 18)}px;color:${escapeHTML(state.subs.style.textColor || '#FFFFFF')};background:${escapeHTML(state.subs.style.backgroundColor || '#000000')}CC;">${escapeHTML(activeCue?.text || 'Live subtitle preview synced to playback')}</div>
+          <div id="studio-sub-live" class="studio-sub-live">${escapeHTML(activeCue?.text || 'Live subtitle preview synced to playback')}</div>
         </div>
         <small class="muted-copy">Waveform source: ${escapeHTML(state.audio.peakSource)}. Amber lines mark subtitle cue boundaries. Windows System.Speech alignment stays preserved on Windows.</small>
       </div>
@@ -1429,9 +1433,26 @@
     });
     $('#sub-export-srt').addEventListener('click', () => downloadText(`${state.projectId}.srt`, formatSRT(state.subs.cues)));
     $('#sub-export-vtt').addEventListener('click', () => downloadText(`${state.projectId}.vtt`, formatVTT(state.subs.cues, state.subs.style), 'text/vtt;charset=utf-8'));
-    $('#sub-style-size').addEventListener('change', e => { state.subs.style.fontSize = Number(e.target.value); });
-    $('#sub-style-color').addEventListener('input', e => { state.subs.style.textColor = e.target.value; });
-    $('#sub-style-bg').addEventListener('input', e => { state.subs.style.backgroundColor = e.target.value; });
+    const preview = $('#studio-sub-live');
+    const applyStyle = () => {
+      const { fontSize, textColor, backgroundColor } = state.subs.style;
+      preview.style.fontSize = `${subtitleFontSize(fontSize)}px`;
+      preview.style.color = textColor || '#FFFFFF';
+      preview.style.backgroundColor = `${backgroundColor || '#000000'}CC`;
+    };
+    applyStyle();
+    $('#sub-style-size').addEventListener('input', e => {
+      state.subs.style.fontSize = subtitleFontSize(e.target.value);
+      applyStyle();
+    });
+    $('#sub-style-color').addEventListener('input', e => {
+      state.subs.style.textColor = e.target.value;
+      applyStyle();
+    });
+    $('#sub-style-bg').addEventListener('input', e => {
+      state.subs.style.backgroundColor = e.target.value;
+      applyStyle();
+    });
     $('#sub-save-btn').addEventListener('click', async () => {
       try {
         const saved = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {

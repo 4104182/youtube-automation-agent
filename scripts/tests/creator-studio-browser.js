@@ -31,6 +31,34 @@ async function checkThumbnailDrag(page) {
   }
 }
 
+async function checkLiveSubtitleStyle(page) {
+  await page.click('#sub-add');
+  const audio = await page.locator('#studio-audio-el').elementHandle();
+  // A silent stream keeps the player running without an audio asset or device.
+  await audio.evaluate(async el => {
+    const context = new window.AudioContext();
+    el.srcObject = context.createMediaStreamDestination().stream;
+    el.muted = true;
+    await context.resume();
+    await el.play();
+  });
+  const preview = page.locator('#studio-sub-live');
+  await page.fill('#sub-style-color', '#ff0000');
+  assert.equal(await preview.evaluate(el => el.style.color), 'rgb(255, 0, 0)');
+  await page.fill('#sub-style-bg', '#123456');
+  assert.equal(await preview.evaluate(el => el.style.backgroundColor), 'rgba(18, 52, 86, 0.8)');
+  await page.fill('#sub-style-size', '36');
+  assert.equal(await preview.evaluate(el => el.style.fontSize), '36px');
+  assert.ok(await audio.evaluate(el => el === document.querySelector('#studio-audio-el') && !el.paused));
+
+  const [vtt] = await Promise.all([page.waitForEvent('download'), page.click('#sub-export-vtt')]);
+  const styled = await readFile(await vtt.path(), 'utf8');
+  assert.match(styled, /font-size: 36px;/);
+  assert.match(styled, /color: #ff0000;/i);
+  assert.match(styled, /background-color: #123456;/i);
+  assert.equal(await exportSrt(page), '1\n00:00:00,000 --> 00:00:03,000\nNew subtitle line\n');
+}
+
 async function checkCueSplit(page) {
   await page.click('#sub-add');
   const cue = page.locator('[data-cue-text]');
@@ -140,6 +168,12 @@ async function check() {
         await checkCueOffsets(page);
       }
     }
+    const stylePage = await browser.newPage();
+    stylePage.on('pageerror', e => errors.push(e.message));
+    await stylePage.goto(origin + '/#studio');
+    await stylePage.click('[data-studio-tab="audio"]');
+    await checkLiveSubtitleStyle(stylePage);
+    await stylePage.close();
     assert.deepEqual(errors, []);
     console.log('Creator Tools direct entry, Unicode revision reload and six tabs passed');
   } finally {
