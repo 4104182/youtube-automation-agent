@@ -66,6 +66,42 @@ async function checkNavigation() {
       await page.close();
       console.log(width + 'px: ' + views.length + ' views, history and refresh passed');
     }
+    const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await page.goto(base.origin + '/');
+      await page.locator('#loading.active').waitFor({ state: 'hidden' });
+      const dates = await page.evaluate(() => {
+        const original = { profile: { ...(ui.state?.profile || {}) } };
+        const setZone = zone => { ui.state = { ...(ui.state || {}), profile: { ...original.profile, timezone: zone } }; };
+        setZone('Bad/Zone');
+        const invalidZone = formatDate('2025-06-20T00:00:00Z');
+        const invalidZoneDateOnly = formatDate('2025-06-20T00:00:00Z', false);
+        const savedZone = ui.state.profile.timezone;
+        const invalidDate = formatDate('not-a-date');
+        const unscheduled = formatDate(null);
+        setZone('Asia/Karachi');
+        const validZone = formatDate('2025-06-20T00:00:00Z');
+        const nearMidnight = formatDate('2025-06-19T20:00:00Z');
+        setZone(undefined);
+        const noZone = formatDate('2025-06-20T00:00:00Z', false);
+        setZone('Bad/Zone');
+        const afterInvalid = formatDate('2025-06-20T12:30:00Z');
+        ui.state = { ...(ui.state || {}), profile: original.profile };
+        return { invalidZone, invalidZoneDateOnly, savedZone, invalidDate, unscheduled, validZone, nearMidnight, noZone, afterInvalid };
+      });
+      assert.match(dates.invalidZone, /UTC/);
+      assert.match(dates.invalidZoneDateOnly, /UTC/);
+      assert.equal(dates.savedZone, 'Bad/Zone');
+      assert.equal(dates.invalidDate, 'Not scheduled');
+      assert.equal(dates.unscheduled, 'Not scheduled');
+      assert.doesNotMatch(dates.validZone, /UTC/);
+      assert.ok(dates.validZone.length > 0 && dates.nearMidnight.length > 0);
+      assert.ok(dates.noZone.length > 0);
+      assert.match(dates.afterInvalid, /UTC/);
+      console.log('invalid time zone: formatDate fallback passed');
+    } finally {
+      await page.close();
+    }
   } finally {
     await browser.close();
   }
