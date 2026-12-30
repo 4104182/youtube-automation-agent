@@ -42,6 +42,25 @@ function testShortsCaptions() {
   assert.deepEqual(check(scenes, 0.001, text, 1), [[0, 1]]);
   check([{ label: 'First label' }, { scriptText: 'नमस्ते दुनिया' }], 4, 'First label नमस्ते दुनिया', 2);
   check([], 1, 'Watch the full video for more.', 1);
+  assert.equal(service.buildCaptions([{ narrationStatus: 'intentional_silence', scriptText: '', label: 'Backstage notes' }], 5), '');
+  assert.equal(service.buildCaptions([{ narrationStatus: 'intentional_silence', label: 'Backstage notes' }], 5), '');
+  const mixed = service.buildCaptions([
+    { narrationStatus: 'intentional_silence', scriptText: '', label: 'Backstage notes' },
+    { narrationStatus: 'current', scriptText: 'Spoken words remain visible.' }
+  ], 4);
+  assert.match(mixed, /Spoken words remain visible\./);
+  assert.doesNotMatch(mixed, /Backstage notes|Watch the full video/);
+  for (const layout of ['crop', 'stacked', 'blur']) {
+    const silentFilter = service.videoFilter(layout, null);
+    assert.match(silentFilter, /\[shortv\]$/);
+    assert.doesNotMatch(silentFilter, /subtitles=/);
+    assert.ok(!silentFilter.includes(',,'));
+    const emptyFilter = service.videoFilter(layout, '');
+    assert.equal(emptyFilter, silentFilter);
+    const captionFilter = service.videoFilter(layout, 'captions.srt');
+    assert.match(captionFilter, /subtitles=/);
+    assert.match(captionFilter, /format=yuv420p\[shortv\]$/);
+  }
   assert.throws(() => service.buildCaptions(scenes, 0.0009), /at least one millisecond/);
 }
 

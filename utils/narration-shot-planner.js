@@ -45,11 +45,13 @@ function trimRange(text,start,end) {
 function visualUnits(text) {
   const boundaries=new Set([0,text.length]);
   // Sentence endings, paragraph changes and clause changes remain reviewable editorial boundaries.
-  for(const match of text.matchAll(/[.!?;؟۔؛।॥]+(?:["'’”)]*)(?=\s|$)|\n+/gu)) {
+  for(const match of text.matchAll(/[.!?;؟۔؛।॥]+(?:["'’”»)]*)(?=\s|$)|。+["'’”)」』]*|\n+/gu)) {
     // Keep a title with the following name, but still respect paragraph breaks.
     if(match[0]==='.' && /\b(?:Dr|Mr|Mrs|Ms|Prof|Sr|Jr)$/iu.test(text.slice(Math.max(0,match.index-6),match.index))
       && /^[ \t]+\p{L}/u.test(text.slice(match.index+1))) continue;
     if(match[0]==='.' && /\d[ \t]*[ap]\.m$/iu.test(text.slice(0,match.index))
+      && /^[ \t]+[a-z]/u.test(text.slice(match.index+1))) continue;
+    if(match[0]==='.' && /\b(?:e\.g|i\.e)$/iu.test(text.slice(0,match.index))
       && /^[ \t]+[a-z]/u.test(text.slice(match.index+1))) continue;
     boundaries.add(match.index+match[0].length);
   }
@@ -118,7 +120,14 @@ function alignmentCut(segments,offset) {
 
 function buildShotPlan(scenes,options={}) {
   if(!Array.isArray(scenes)||!scenes.length)failure('Existing logical scenes are required.');
-  if(scenes.some(scene=>typeof scene.id!=='string'||!scene.id))failure('Every logical scene requires its stable existing scene ID.');
+  const seenIds=new Set();
+  for(const [position,scene] of scenes.entries()) {
+    if(!scene||typeof scene!=='object'||Array.isArray(scene))failure(`Logical scene ${position+1} must be an object with its stable existing scene ID.`);
+    if(typeof scene.id!=='string'||!scene.id.trim())failure(`Logical scene ${position+1} requires a nonblank string scene ID.`);
+    const idKey=scene.id.trim();
+    if(seenIds.has(idKey))failure(`Logical scene ${position+1} duplicates parent scene ID "${scene.id}".`);
+    seenIds.add(idKey);
+  }
   const {narrationText,parents}=sourceNarration(scenes),warnings=[];
   if(!normalized(narrationText))failure('Approved spoken narration text is missing; add it before planning image shots.');
   const suppliedDuration=finite(options.duration)&&options.duration>0,measured=suppliedDuration&&options.timingBasis!=='estimated',duration=suppliedDuration?options.duration:normalized(narrationText).split(' ').length/(finite(options.wordsPerMinute)&&options.wordsPerMinute>0?options.wordsPerMinute/60:2.5);
@@ -169,7 +178,12 @@ function buildShotPlan(scenes,options={}) {
     }
   }
   shots.forEach((shot,index)=>{shot.position=index;if(shot.isPause){shot.holdPrevious=index>0;shot.holdNext=index===0;}});
-  const complete=normalized(shots.filter(shot=>!shot.isPause).map(shot=>shot.spokenText).join(' '))===normalized(narrationText);
+  let coveredEnd=0;
+  const complete=shots.filter(shot=>!shot.isPause).every(shot=>{
+    const intact=shot.sourceStart>=coveredEnd&&!narrationText.slice(coveredEnd,shot.sourceStart).trim()
+      &&narrationText.slice(shot.sourceStart,shot.sourceEnd)===shot.spokenText;
+    coveredEnd=shot.sourceEnd;return intact;
+  })&&!narrationText.slice(coveredEnd).trim();
   if(!complete)failure('Shot extraction could not preserve all approved narration; no partial plan was produced.');
   return {version:1,shots,narrationText,timingBasis,duration:round(duration),alignmentMethod:alignment?supplied.method:null,warnings,coverage:{complete:true,spokenSegments:units.length,logicalScenes:scenes.length,plannedImages:shots.filter(shot=>shot.requiresNewImage).length,pauseHolds:shots.filter(shot=>shot.isPause).length,textSha256:crypto.createHash('sha256').update(normalized(narrationText)).digest('hex')}};
 }

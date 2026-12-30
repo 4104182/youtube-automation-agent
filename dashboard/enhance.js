@@ -172,7 +172,10 @@
     listEl.querySelector('.cmdk-row.selected')?.scrollIntoView({ block: 'nearest' });
   }
 
+  let returnFocus = null;
   function openPalette() {
+    const active = document.activeElement;
+    returnFocus = active instanceof window.HTMLElement && active !== document.body ? active : null;
     palette.classList.remove('hidden');
     document.body.classList.add('cmdk-open');
     inputEl.value = '';
@@ -180,14 +183,18 @@
     renderList();
     requestAnimationFrame(() => inputEl.focus());
   }
-  function closePalette() {
+  function closePalette({ restoreFocus = true } = {}) {
     palette.classList.add('hidden');
     document.body.classList.remove('cmdk-open');
+    const target = returnFocus;
+    returnFocus = null;
+    if (restoreFocus && target && target.isConnected && !target.disabled) target.focus();
+    if (palette.contains(document.activeElement)) document.activeElement.blur();
   }
   function runCommand(index) {
     const cmd = filtered[index];
     if (!cmd) return;
-    closePalette();
+    closePalette({ restoreFocus: false });
     setTimeout(() => cmd.run(), 60);
   }
 
@@ -204,6 +211,19 @@
       return palette.classList.contains('hidden') ? openPalette() : closePalette();
     }
     if (!palette.classList.contains('hidden')) {
+      if (event.key === 'Tab') {
+        const focusable = Array.from(palette.querySelectorAll('input, button, a[href], select, textarea, [tabindex]:not([tabindex="-1"])'))
+          .filter(el => !el.disabled && el.getClientRects().length > 0);
+        event.preventDefault();
+        if (!focusable.length) return;
+        const current = focusable.indexOf(document.activeElement);
+        const step = event.shiftKey ? -1 : 1;
+        const next = current === -1
+          ? (event.shiftKey ? focusable.length - 1 : 0)
+          : (current + step + focusable.length) % focusable.length;
+        focusable[next].focus();
+        return;
+      }
       if (event.key === 'Escape') { event.preventDefault(); return closePalette(); }
       if (event.key === 'ArrowDown') { event.preventDefault(); selected = Math.min(filtered.length - 1, selected + 1); return renderList(); }
       if (event.key === 'ArrowUp') { event.preventDefault(); selected = Math.max(0, selected - 1); return renderList(); }
@@ -244,7 +264,7 @@
   trigger.className = 'kbd-trigger';
   trigger.setAttribute('aria-label', 'Open command palette');
   trigger.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search</span><kbd>Ctrl K</kbd>';
-  trigger.addEventListener('click', openPalette);
+  trigger.addEventListener('click', () => openPalette());
   $('.top-actions').prepend(trigger);
 
   /* ---------- 4. Sticky topbar elevation ---------- */
