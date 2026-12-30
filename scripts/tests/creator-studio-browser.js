@@ -114,6 +114,27 @@ async function checkCueOffsets(page) {
   assert.equal(await exportSrt(page), '1\n00:00:00,000 --> 00:00:00,100\nShort\n');
 }
 
+async function checkScriptImport(page) {
+  const body = page.locator('#scr-body');
+  const count = page.locator('#scr-chars');
+  const text = 'First\n\nSecond\n日本語';
+  await page.locator('#scr-import-file').setInputFiles({
+    name: 'paragraphs.txt', mimeType: 'text/plain', buffer: Buffer.from('First\r\n\r\nSecond\r日本語')
+  });
+  await page.locator('#toast').filter({ hasText: 'Imported paragraphs.txt' }).waitFor();
+  assert.equal(await body.inputValue(), text);
+  assert.equal(await count.textContent(), String([...text].length));
+
+  const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
+  await page.click('#scr-save-rev');
+  const response = await saved;
+  assert.ok(response.ok());
+  assert.equal(response.request().postDataJSON().body, text);
+
+  await body.fill(text + '!');
+  assert.equal(await count.textContent(), String([...text].length + 1));
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -130,6 +151,7 @@ async function check() {
     assert.ok((await saved).ok());
     await page.reload();
     await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
+    await checkScriptImport(page);
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
       await page.waitForSelector('#studio-panel-' + tab + '.active > *:visible');

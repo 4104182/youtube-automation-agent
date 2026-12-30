@@ -584,8 +584,8 @@
         showToast('Choose a valid UTF-8 text file.', 'error');
         return;
       }
-      state.script.body = text.normalize('NFC');
-      textarea.value = state.script.body;
+      textarea.value = text.normalize('NFC');
+      state.script.body = textarea.value;
       updateCounts();
       scheduleScriptAutosave();
       showToast(`Imported ${file.name}.`);
