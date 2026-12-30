@@ -4,18 +4,20 @@ const { TextDecoder } = require('node:util');
 const fs = require('node:fs');
 const { buildShotPlan } = require('../utils/narration-shot-planner');
 
-const HELP = `Usage: node scripts/subtitle-drafts.js script.txt [words-per-minute] [--vtt]
+const HELP = `Usage: node scripts/subtitle-drafts.js <script.txt|-> [words-per-minute] [--vtt]
 
 Draft SRT subtitles from a plain text script (up to 128 KiB), timing the cues
 from the words. The draft goes to stdout; review it against the audio before use.
 
+  -                 read UTF-8 text from stdin instead of a file
   words-per-minute  narration pace, 40 to 400 (default 150)
   --vtt             write WebVTT instead of SRT
   -h, --help        show this text
 
 Example:
   node scripts/subtitle-drafts.js examples/train.txt
-  node scripts/subtitle-drafts.js examples/train.txt 130 --vtt`;
+  node scripts/subtitle-drafts.js examples/train.txt 130 --vtt
+  node scripts/subtitle-drafts.js - --vtt < examples/train.txt`;
 
 function timestamp(seconds, separator = ',') {
   const ms = Math.round(seconds * 1000);
@@ -41,26 +43,44 @@ function draft(text, wordsPerMinute = 150, webVtt = false) {
   ].join('\n')).join('\n\n') + '\n';
 }
 
+async function readScript(file) {
+  const limit = 128 * 1024;
+  if (file !== '-') {
+    const stat = fs.statSync(file);
+    if (!stat.isFile() || stat.size > limit) throw Error('Choose a text file up to 128 KiB.');
+    return fs.readFileSync(file);
+  }
+
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of process.stdin) {
+    size += chunk.length;
+    if (size > limit) throw Error('Provide up to 128 KiB on stdin.');
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks, size);
+}
+
+async function main(args) {
+  if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
+    console.log(HELP);
+    return;
+  }
+  const webVtt = args.includes('--vtt');
+  if (webVtt) args.splice(args.indexOf('--vtt'), 1);
+  const [file, pace, extra] = args;
+  if (!file || extra !== undefined) throw Error(HELP.split('\n')[0]);
+  const bytes = await readScript(file);
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  const output = draft(text, pace === undefined ? 150 : Number(pace), webVtt);
+  console.error('Draft only. Timing is estimated from text. Review against audio before use.');
+  process.stdout.write(output);
+}
+
 if (require.main === module) {
-  try {
-    const args = process.argv.slice(2);
-    if (args.length === 1 && (args[0] === '--help' || args[0] === '-h')) {
-      console.log(HELP);
-    } else {
-      const webVtt = args.includes('--vtt');
-      if (webVtt) args.splice(args.indexOf('--vtt'), 1);
-      const [file, pace, extra] = args;
-      if (!file || extra !== undefined) throw Error('Usage: node scripts/subtitle-drafts.js script.txt [words-per-minute] [--vtt]');
-      const stat = fs.statSync(file);
-      if (!stat.isFile() || stat.size > 131072) throw Error('Choose a text file up to 128 KiB.');
-      const text = new TextDecoder('utf-8', { fatal: true }).decode(fs.readFileSync(file));
-      const output = draft(text, pace === undefined ? 150 : Number(pace), webVtt);
-      console.error('Draft only. Timing is estimated from text. Review against audio before use.');
-      process.stdout.write(output);
-    }
-  } catch (error) {
+  main(process.argv.slice(2)).catch(error => {
     console.error(error.message);
     process.exitCode = 1;
-  }
+  });
 }
 module.exports = { draft, timestamp, HELP };
