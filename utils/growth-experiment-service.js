@@ -347,8 +347,15 @@ class GrowthExperimentService {
       ? Number((best.result.averageViewPercentage - control.result.averageViewPercentage).toFixed(2))
       : 0;
     const trafficShift = Number(best.result.trafficSourceShiftPoints || 0);
-    const guardrailsPassed = retentionDrop >= -Number(experiment.guardrails.maximumRetentionDropPoints || 5)
-      && trafficShift <= Number(experiment.guardrails.maximumTrafficSourceShiftPoints || 20);
+    const guardrails = experiment.guardrails || {};
+    const retentionLimit = guardrails.maximumRetentionDropPoints === undefined || guardrails.maximumRetentionDropPoints === null
+      ? 5
+      : Number(guardrails.maximumRetentionDropPoints);
+    const trafficLimit = guardrails.maximumTrafficSourceShiftPoints === undefined || guardrails.maximumTrafficSourceShiftPoints === null
+      ? 20
+      : Number(guardrails.maximumTrafficSourceShiftPoints);
+    const guardrailsPassed = retentionDrop >= -retentionLimit
+      && trafficShift <= trafficLimit;
     Object.assign(result, {
       zScore: Number(zScore.toFixed(3)),
       liftPercent: runnerUp.result.ctr > 0
