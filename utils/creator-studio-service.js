@@ -461,8 +461,10 @@ class CreatorStudioService {
 
   async listAssets(query = {}) {
     await this.ensureTables();
-    const limit = Math.max(1, Math.min(200, Number(query.limit) || 60));
-    const offset = Math.max(0, Number(query.offset) || 0);
+    const requestedLimit = Number(query.limit);
+    const requestedOffset = Number(query.offset);
+    const limit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(200, requestedLimit) : 60;
+    const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 ? requestedOffset : 0;
     const kind = query.kind && VALID_KINDS.has(query.kind) ? query.kind : null;
     const search = String(query.search || '').trim().toLowerCase();
     const favOnly = query.favorite === '1' || query.favorite === 'true';

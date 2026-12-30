@@ -267,3 +267,16 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
     await ctx.cleanup();
   }
 });
+
+test('asset paging accepts only safe integers and caps page size', async t => {
+  const ctx = await makeIsolatedStudio('paging');
+  t.after(() => ctx.cleanup());
+  for (const [options, limit, offset] of [
+    [{}, 60, 0], [{ limit: '2.5', offset: '3.2' }, 60, 0],
+    [{ limit: -3, offset: -9 }, 60, 0], [{ limit: 900, offset: 0 }, 200, 0],
+    [{ limit: '5', offset: '2' }, 5, 2], [{ limit: Infinity, offset: NaN }, 60, 0]
+  ]) {
+    const result = await ctx.service.listAssets(options);
+    assert.deepEqual([result.limit, result.offset], [limit, offset]);
+  }
+});
