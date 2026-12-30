@@ -15,7 +15,11 @@ function cleanText(value) {
 }
 
 function normalizeTags(input) {
-  const values = Array.isArray(input) ? input : String(input || '').split(',');
+  const values = Array.isArray(input)
+    ? input.filter(value => typeof value === 'string')
+    : typeof input === 'string'
+      ? input.split(',')
+      : [];
   const unique = [];
   const seen = new Set();
   let totalLength = 0;
@@ -148,7 +152,8 @@ function publicYouTubeCount(value) {
 }
 
 function parsePublicYouTubeVideo(html, expectedId, expectedChannelId = null) {
-  const player = extractYouTubeJSON(html, 'ytInitialPlayerResponse =') || extractYouTubeJSON(html, 'ytInitialPlayerResponse=');
+  const assignment = /ytInitialPlayerResponse\s*=/.exec(html);
+  const player = assignment ? extractYouTubeJSON(html.slice(assignment.index), assignment[0]) : null;
   const details = player?.videoDetails;
   const publication = player?.microformat?.playerMicroformatRenderer;
   const matched = details?.videoId === expectedId && (!expectedChannelId || details.channelId === expectedChannelId);
