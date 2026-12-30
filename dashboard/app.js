@@ -68,11 +68,18 @@ function formatDate(value, includeTime = true) {
   if (!value) return 'Not scheduled';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Not scheduled';
-  return new Intl.DateTimeFormat(undefined, {
+  const options = {
     month: 'short', day: 'numeric',
-    ...(ui.state?.profile?.timezone ? { timeZone: ui.state.profile.timezone } : {}),
     ...(includeTime ? { hour: 'numeric', minute: '2-digit' } : {})
-  }).format(date);
+  };
+  const timeZone = ui.state?.profile?.timezone;
+  if (!timeZone) return new Intl.DateTimeFormat(undefined, options).format(date);
+  try {
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(date);
+  } catch (_error) {
+    // Invalid or unsupported configured zone: render in UTC and say so instead of aborting.
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(date) + ' UTC';
+  }
 }
 
 function timeAgo(value) {

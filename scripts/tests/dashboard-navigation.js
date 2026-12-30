@@ -1,3 +1,4 @@
+/* global timeAgo, renderNotifications, ui, formatDate */
 /* global refreshDashboard, innerWidth, renderActivation */
 // Run against a local Setup Mode server. Only read requests to that server are allowed.
 const assert = require('node:assert/strict');
@@ -116,8 +117,105 @@ async function checkNavigation() {
       assert.doesNotMatch(rowText, /NaN|Invalid Date/);
       assert.match(rowText, /unknown/);
       console.log('invalid timestamps: timeAgo and activity row passed');
+      const dates = await page.evaluate(() => {
+        const original = { profile: { ...(ui.state?.profile || {}) } };
+        const setZone = zone => { ui.state = { ...(ui.state || {}), profile: { ...original.profile, timezone: zone } }; };
+        setZone('Bad/Zone');
+        const invalidZone = formatDate('2025-06-20T00:00:00Z');
+        const invalidZoneDateOnly = formatDate('2025-06-20T00:00:00Z', false);
+        const savedZone = ui.state.profile.timezone;
+        const invalidDate = formatDate('not-a-date');
+        const unscheduled = formatDate(null);
+        setZone('Asia/Karachi');
+        const validZone = formatDate('2025-06-20T00:00:00Z');
+        const nearMidnight = formatDate('2025-06-19T20:00:00Z');
+        setZone(undefined);
+        const noZone = formatDate('2025-06-20T00:00:00Z', false);
+        setZone('Bad/Zone');
+        const afterInvalid = formatDate('2025-06-20T12:30:00Z');
+        ui.state = { ...(ui.state || {}), profile: original.profile };
+        return { invalidZone, invalidZoneDateOnly, savedZone, invalidDate, unscheduled, validZone, nearMidnight, noZone, afterInvalid };
+      });
+      assert.match(dates.invalidZone, /UTC/);
+      assert.match(dates.invalidZoneDateOnly, /UTC/);
+      assert.equal(dates.savedZone, 'Bad/Zone');
+      assert.equal(dates.invalidDate, 'Not scheduled');
+      assert.equal(dates.unscheduled, 'Not scheduled');
+      assert.doesNotMatch(dates.validZone, /UTC/);
+      assert.ok(dates.validZone.length > 0 && dates.nearMidnight.length > 0);
+      assert.ok(dates.noZone.length > 0);
+      assert.match(dates.afterInvalid, /UTC/);
+      console.log('invalid time zone: formatDate fallback passed');
+      await page.goto(base.origin + '/#overview');
+      await page.locator('#loading.active').waitFor({ state: 'hidden' });
+      const insidePalette = () => page.evaluate(() => Boolean(document.activeElement?.closest('.cmdk')));
+      await page.locator('.kbd-trigger').focus();
+      await page.keyboard.press('Enter');
+      await page.locator('.cmdk-backdrop:not(.hidden)').waitFor();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('cmdk-input'));
+      for (let i = 0; i < 3; i += 1) {
+        await page.keyboard.press('Shift+Tab');
+        assert.equal(await insidePalette(), true, 'Shift+Tab stays in palette');
+      }
+      for (let i = 0; i < 3; i += 1) {
+        await page.keyboard.press('Tab');
+        assert.equal(await insidePalette(), true, 'Tab stays in palette');
+      }
+      await page.keyboard.press('Escape');
+      await page.locator('.cmdk-backdrop.hidden').waitFor({ state: 'attached' });
+      assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kbd-trigger')), true, 'Escape restores trigger focus');
+      await page.keyboard.press('Control+k');
+      await page.locator('.cmdk-backdrop:not(.hidden)').waitFor();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('cmdk-input'));
+      await page.keyboard.type('Pipeline');
+      await page.keyboard.press('Enter');
+      await page.locator('#pipeline-view.active').waitFor();
+      assert.equal(await page.locator('.cmdk-backdrop.hidden').count(), 1);
+      assert.equal(await insidePalette(), false, 'palette closed after command');
+      assert.equal(await page.evaluate(() => document.activeElement?.classList.contains('kbd-trigger')), false, 'command does not steal focus back');
+      assert.equal(new URL(page.url()).hash, '#pipeline');
+      await page.keyboard.press('Control+k');
+      await page.locator('.cmdk-backdrop:not(.hidden)').waitFor();
+      await page.waitForFunction(() => document.activeElement?.classList.contains('cmdk-input'));
+      await page.keyboard.press('Escape');
+      await page.locator('.cmdk-backdrop.hidden').waitFor({ state: 'attached' });
+      assert.equal(await insidePalette(), false);
+      console.log('command palette: focus trap, restore and escape passed');
     } finally {
       await page.close();
+    }
+    const forcedPage = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    try {
+      await forcedPage.emulateMedia({ forcedColors: 'active' });
+      await forcedPage.goto(base.origin + '/#pipeline');
+      await forcedPage.locator('#loading.active').waitFor({ state: 'hidden' });
+      const focusRing = () => forcedPage.evaluate(() => {
+        const el = document.activeElement;
+        const style = window.getComputedStyle(el);
+        return {
+          id: el?.id || '',
+          view: el?.dataset?.view || '',
+          outlineStyle: style.outlineStyle,
+          outlineWidth: parseFloat(style.outlineWidth),
+          tag: el?.tagName
+        };
+      });
+      const visibleRing = state => state.outlineStyle !== 'none' && state.outlineWidth >= 2;
+      await forcedPage.keyboard.press('Tab');
+      let state = await focusRing();
+      assert.equal(state.id, 'skip-navigation');
+      assert.ok(visibleRing(state), 'skip link focus ring visible in forced colors');
+      await forcedPage.keyboard.press('Enter');
+      state = await focusRing();
+      assert.equal(state.id, 'workspace');
+      assert.ok(visibleRing(state), 'workspace focus ring visible in forced colors');
+      await forcedPage.locator('.nav-item[data-view="pipeline"]').focus();
+      state = await focusRing();
+      assert.equal(state.view, 'pipeline');
+      assert.ok(visibleRing(state), 'nav item focus ring visible in forced colors');
+      console.log('forced-colors: skip link, workspace and nav focus indicators passed');
+    } finally {
+      await forcedPage.close();
     }
   } finally {
     await browser.close();

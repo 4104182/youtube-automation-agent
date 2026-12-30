@@ -107,7 +107,8 @@ class SystemTest {
       { name: 'Inside the Pattern Channel Intelligence', test: () => require('./scripts/tests/channel-intelligence.test').testChannelIntelligence() },
       { name: 'Inside the Pattern Real Channel Evidence and Creative Decisions', test: () => require('./scripts/tests/channel-evidence.test').testChannelEvidence() },
       { name: 'Mind Decode US Global Rebrand', test: () => require('./scripts/tests/global-rebrand.test').testGlobalRebrand() },
-      { name: 'Mind Decode US Four-Channel Reset and Creative Research', test: () => require('./scripts/tests/competitor-reset.test').testCompetitorReset() }
+      { name: 'Mind Decode US Four-Channel Reset and Creative Research', test: () => require('./scripts/tests/competitor-reset.test').testCompetitorReset() },
+      { name: 'Shorts Caption Path Escaping', test: () => require('./scripts/tests/shorts-caption-path')() }
     ];
 
     let incomplete = 0;
