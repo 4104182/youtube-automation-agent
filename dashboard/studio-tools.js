@@ -1357,10 +1357,11 @@
     $('#sub-style-bg').addEventListener('input', e => { state.subs.style.backgroundColor = e.target.value; });
     $('#sub-save-btn').addEventListener('click', async () => {
       try {
-        await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
+        const saved = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
           method: 'PUT',
-          body: JSON.stringify({ language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
+          body: JSON.stringify({ baseRevision: state.subs.revision, language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
         });
+        state.subs.revision = saved.result.revision;
         showToast('Subtitles saved.');
       } catch (err) { showToast(err.message, 'error'); }
     });

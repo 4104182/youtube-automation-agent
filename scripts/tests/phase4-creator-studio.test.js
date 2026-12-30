@@ -362,3 +362,23 @@ test('subtitle reading speed counts graphemes without spaces', () => {
   }
   assert.equal(validateCues([{ start: 0, end: 1, text: 'a'.repeat(23) }])[0].type, 'high_cps');
 });
+
+test('subtitle revisions reject stale saves and allow a retry after reload', async t => {
+  const ctx = await makeIsolatedStudio('subtitle-revision');
+  t.after(() => ctx.cleanup());
+  const other = new CreatorStudioService(ctx.db, { dataDir: ctx.dir });
+  const first = await ctx.service.saveSubtitles('shared', { baseRevision: 0, cues: [] });
+  const second = await other.getSubtitles('shared');
+  const cues = [{ id: 'a', start: 0, end: 1, text: 'First editor' }];
+  const updated = await ctx.service.saveSubtitles('shared', { baseRevision: first.revision, cues });
+  await assert.rejects(() => other.saveSubtitles('shared', { baseRevision: second.revision, cues: [] }), e => e.status === 409);
+  const current = await other.getSubtitles('shared');
+  assert.equal(current.revision, updated.revision);
+  assert.deepEqual(current.cues, cues);
+  const retried = await other.saveSubtitles('shared', { baseRevision: current.revision, cues: [] });
+  assert.equal(retried.revision, current.revision + 1);
+  const writes = await Promise.allSettled([ctx.service, other].map(service =>
+    service.saveSubtitles('shared', { baseRevision: retried.revision, cues })));
+  assert.equal(writes.filter(result => result.status === 'fulfilled').length, 1);
+  assert.equal(writes.find(result => result.status === 'rejected').reason.status, 409);
+});

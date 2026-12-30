@@ -751,20 +751,29 @@ class CreatorStudioService {
       align: ['start', 'center', 'end'].includes(input.style.align) ? input.style.align : 'center'
     } : {};
     const existing = await this.db.getRow('SELECT id, revision FROM creator_subtitle_docs WHERE production_id = ?', [productionId]);
+    const baseRevision = input.baseRevision ?? (existing?.revision || 0);
+    if (!Number.isSafeInteger(baseRevision) || baseRevision < 0) throw httpError(400, 'Invalid subtitle revision.');
+    if (baseRevision !== (existing?.revision || 0)) {
+      throw httpError(409, 'Subtitles changed in another editor. Copy your edits before reloading.');
+    }
     const nextRev = (existing?.revision || 0) + 1;
     const timingSource = ['measured', 'estimated'].includes(input.timingSource) ? input.timingSource : 'estimated';
     const language = String(input.language || 'en').slice(0, 24);
     const now = new Date().toISOString();
+    let saved;
     if (existing) {
-      await this.db.executeQuery(
-        'UPDATE creator_subtitle_docs SET language = ?, revision = ?, cues_json = ?, style_json = ?, timing_source = ?, updated_at = ? WHERE production_id = ?',
-        [language, nextRev, JSON.stringify(cues), JSON.stringify(style), timingSource, now, productionId]
+      saved = await this.db.executeQuery(
+        'UPDATE creator_subtitle_docs SET language = ?, revision = ?, cues_json = ?, style_json = ?, timing_source = ?, updated_at = ? WHERE production_id = ? AND revision = ?',
+        [language, nextRev, JSON.stringify(cues), JSON.stringify(style), timingSource, now, productionId, baseRevision]
       );
     } else {
-      await this.db.executeQuery(
-        'INSERT INTO creator_subtitle_docs (id, production_id, language, revision, cues_json, style_json, timing_source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+      saved = await this.db.executeQuery(
+        'INSERT INTO creator_subtitle_docs (id, production_id, language, revision, cues_json, style_json, timing_source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(production_id) DO NOTHING',
         [makeId('sub'), productionId, language, nextRev, JSON.stringify(cues), JSON.stringify(style), timingSource, now]
       );
+    }
+    if (saved.changes !== 1) {
+      throw httpError(409, 'Subtitles changed in another editor. Copy your edits before reloading.');
     }
     return { productionId, language, revision: nextRev, cues, style, timingSource, issues: validateCues(cues), updatedAt: now };
   }
