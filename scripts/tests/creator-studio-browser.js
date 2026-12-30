@@ -350,20 +350,21 @@ async function check() {
         await checkThumbnailDrag(page);
         await checkLayerHistory(page);
       }
-      if (tab === 'audio') {
-        await checkCueSplit(page);
-        await checkCueImport(page);
-        await checkCueOffsets(page);
-        await checkCuePlayback(page);
-        await checkCueTimingRefresh(page);
+      if (tab === 'audio') await checkCueSplit(page);
+    }
+    // Chromium can suppress the 11th rapid download in one tab. Isolate
+    // subtitle scenarios while still downloading and reading every export.
+    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkLiveSubtitleStyle]) {
+      const audioPage = await browser.newPage();
+      audioPage.on('pageerror', e => errors.push(e.message));
+      try {
+        await audioPage.goto(origin + '/#studio');
+        await audioPage.click('[data-studio-tab="audio"]');
+        await scenario(audioPage);
+      } finally {
+        await audioPage.close();
       }
     }
-    const stylePage = await browser.newPage();
-    stylePage.on('pageerror', e => errors.push(e.message));
-    await stylePage.goto(origin + '/#studio');
-    await stylePage.click('[data-studio-tab="audio"]');
-    await checkLiveSubtitleStyle(stylePage);
-    await stylePage.close();
     assert.deepEqual(errors, []);
     console.log('Creator Tools direct entry, Unicode revision reload and six tabs passed');
   } finally {
