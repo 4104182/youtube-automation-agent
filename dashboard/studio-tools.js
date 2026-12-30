@@ -517,9 +517,11 @@
       scheduleScriptAutosave();
     });
     $('#scr-insert-scene').addEventListener('click', () => {
-      const pos = textarea.selectionStart || textarea.value.length;
+      const pos = textarea.selectionStart ?? textarea.value.length;
       const marker = `\n\n[SCENE ${paragraphs.length + 1}]\n`;
       textarea.value = textarea.value.slice(0, pos) + marker + textarea.value.slice(pos);
+      textarea.focus();
+      textarea.setSelectionRange(pos + marker.length, pos + marker.length);
       state.script.body = textarea.value;
       updateCounts();
       scheduleScriptAutosave();
