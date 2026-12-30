@@ -19,8 +19,23 @@ function loadChannelConfig(file = PRIVATE_CONFIG) {
   } catch (error) {
     throw new Error(`${path.basename(file)} is not valid JSON: ${error.message}`);
   }
-  const competitors = (config.competitors || []).map(item => {
-    if (!/^[\w.-]{3,30}$/.test(item.handle || '') || !item.name || !item.category) throw new Error(`${path.basename(file)}: every competitor needs a handle, name and category.`);
+  const name = path.basename(file);
+  if (!config || typeof config !== 'object' || Array.isArray(config)) {
+    throw new Error(name + ': expected a configuration object.');
+  }
+  const entries = config.competitors === undefined ? [] : config.competitors;
+  if (!Array.isArray(entries)) throw new Error(name + ': competitors must be an array.');
+  const competitors = entries.map((item, index) => {
+    const field = name + ': competitors[' + index + ']';
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      throw new Error(field + ' must be an object.');
+    }
+    for (const key of ['handle', 'name', 'category']) {
+      if (typeof item[key] !== 'string' || !item[key].trim()) {
+        throw new Error(field + '.' + key + ' must be a nonblank string.');
+      }
+    }
+    if (!/^[\w.-]{3,30}$/.test(item.handle)) throw new Error(field + '.handle is invalid.');
     return { ...item, url: `https://www.youtube.com/@${item.handle}` };
   });
   return { ownChannelId: config.ownChannelId || null, competitors };
