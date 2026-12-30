@@ -4,12 +4,13 @@ const { TextDecoder } = require('node:util');
 const fs = require('node:fs');
 const { buildShotPlan } = require('../utils/narration-shot-planner');
 
-const HELP = `Usage: node scripts/subtitle-drafts.js <script.txt|-> [words-per-minute] [--vtt]
+const HELP = `Usage: node scripts/subtitle-drafts.js <script.txt|-> [words-per-minute] [--vtt] [--offset-ms N]
 
 Draft SRT subtitles from a plain text script (up to 128 KiB), timing the cues
 from the words. The draft goes to stdout; review it against the audio before use.
 
   -                 read UTF-8 text from stdin instead of a file
+  --offset-ms N     delay cues by N whole milliseconds (default 0)
   words-per-minute  narration pace, 40 to 400 (default 150)
   --vtt             write WebVTT instead of SRT
   -h, --help        show this text
@@ -19,8 +20,9 @@ Example:
   node scripts/subtitle-drafts.js examples/train.txt 130 --vtt
   node scripts/subtitle-drafts.js - --vtt < examples/train.txt`;
 
-function timestamp(seconds, separator = ',') {
-  const ms = Math.round(seconds * 1000);
+function timestamp(seconds, separator = ',', offsetMs = 0) {
+  const ms = Math.round(seconds * 1000) + offsetMs;
+  if (!Number.isSafeInteger(ms)) throw Error('Cue time exceeds the safe millisecond range.');
   const pad = n => String(n).padStart(2, '0');
   return pad(Math.floor(ms / 3600000)) + ':' + pad(Math.floor(ms / 60000) % 60) +
     ':' + pad(Math.floor(ms / 1000) % 60) + separator + String(ms % 1000).padStart(3, '0');
@@ -33,7 +35,8 @@ function validatePace(wordsPerMinute) {
   return wordsPerMinute;
 }
 
-function draft(text, wordsPerMinute = 150, webVtt = false) {
+function draft(text, wordsPerMinute = 150, webVtt = false, offsetMs = 0) {
+  if (!Number.isSafeInteger(offsetMs) || offsetMs < 0) throw Error('Expected a nonnegative integer for --offset-ms.');
   const separator = webVtt ? '.' : ',';
   const cue = value => webVtt
     ? value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
@@ -44,7 +47,7 @@ function draft(text, wordsPerMinute = 150, webVtt = false) {
   const plan = buildShotPlan([{ id: 'draft', scriptText: normalized }], { wordsPerMinute });
   return (webVtt ? 'WEBVTT\n\n' : '') + plan.shots.map((shot, index) => [
     index + 1,
-    timestamp(shot.narrationStart, separator) + ' --> ' + timestamp(shot.narrationEnd, separator),
+    timestamp(shot.narrationStart, separator, offsetMs) + ' --> ' + timestamp(shot.narrationEnd, separator, offsetMs),
     cue(shot.spokenText)
   ].join('\n')).join('\n\n') + '\n';
 }
@@ -72,6 +75,16 @@ async function main(args) {
     console.log(HELP);
     return;
   }
+  const index = args.indexOf('--offset-ms');
+  let offsetMs = 0;
+  if (index !== -1) {
+    const value = args[index + 1];
+    if (index !== args.lastIndexOf('--offset-ms') || !/^\d+$/.test(value || '')) {
+      throw Error('Supply --offset-ms once with a nonnegative whole number.');
+    }
+    offsetMs = Number(value);
+    args.splice(index, 2);
+  }
   const webVtt = args.includes('--vtt');
   if (webVtt) args.splice(args.indexOf('--vtt'), 1);
   const [file, pace, extra] = args;
@@ -79,7 +92,7 @@ async function main(args) {
   const wordsPerMinute = validatePace(pace === undefined ? 150 : Number(pace));
   const bytes = await readScript(file);
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  const output = draft(text, wordsPerMinute, webVtt);
+  const output = draft(text, wordsPerMinute, webVtt, offsetMs);
   console.error('Draft only. Timing is estimated from text. Review against audio before use.');
   process.stdout.write(output);
 }

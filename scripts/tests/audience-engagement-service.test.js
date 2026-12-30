@@ -119,3 +119,19 @@ test('fallback analysis recognizes ASCII, Urdu and full-width question marks', (
   }
   assert.deepEqual(perComment.get('plain'), { flags: [], sentiment: 'neutral' });
 });
+
+test('sync starts at publication and respects the four-hour refresh interval', () => {
+  const now = new Date('2026-03-10T12:00:00Z');
+  const tomorrow = '2026-03-11T12:00:00Z';
+  const stale = { lastSyncedAt: '2026-03-10T08:00:00Z' };
+  const due = (history, date) => AudienceEngagementService.prototype.isSyncDue(history, date, now);
+
+  assert.equal(due(null, tomorrow), false);
+  assert.equal(due(stale, tomorrow), false);
+  assert.equal(due(null, now), true);
+  assert.equal(due(null, null), true);
+  assert.equal(due(null, 'invalid'), true);
+  assert.equal(due(stale, 'invalid'), false);
+  assert.equal(due(stale, '2026-03-10T07:00:00Z'), true);
+  assert.equal(due({ lastSyncedAt: '2026-03-10T08:00:01Z' }, '2026-03-10T07:00:00Z'), false);
+});

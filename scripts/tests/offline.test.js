@@ -305,3 +305,40 @@ test('storyboard check reports counts without exposing input', t => {
   }
   for (const mode of ['--text', '--tsv']) assert.equal(run(sample, '--check', mode).status, 1);
 });
+
+test('subtitle offsets shift both ends and reject invalid input before output', () => {
+  const file = path.resolve(__dirname, '../../examples/train.txt');
+  const normal = run('subtitle-drafts.js', file);
+  assert.equal(run('subtitle-drafts.js', file, '--offset-ms', '0'), normal);
+  const shifted = run('subtitle-drafts.js', file, '150', '--offset-ms', '2500');
+  assert.match(shifted, /00:00:02,500 --> 00:00:04,900/);
+  const text = output => output.split('\n').filter(line => !line.includes(' --> '));
+  assert.deepEqual(text(shifted), text(normal));
+  assert.match(run('subtitle-drafts.js', file, '--offset-ms', '59900', '--vtt'), /00:00:59\.900 --> 00:01:02\.300/);
+  for (const values of [[], ['1', '--offset-ms', '2'], ['-1'], ['1.5'], ['9007199254740992'], ['9007199254740991']]) {
+    const result = spawnSync(process.execPath, [path.resolve(__dirname, '../subtitle-drafts.js'), file, '--offset-ms', ...values]);
+    assert.equal(result.status, 1);
+    assert.equal(result.stdout.length, 0);
+  }
+});
+
+test('report set checks every destination before writing', t => {
+  const { writeReports } = require('../growth/snapshot-github');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'report-set-'));
+  const previous = process.env.GROWTH_SNAPSHOT_REPLACE;
+  delete process.env.GROWTH_SNAPSHOT_REPLACE;
+  t.after(() => {
+    if (previous !== undefined) process.env.GROWTH_SNAPSHOT_REPLACE = previous;
+    fs.rmSync(dir, { recursive: true, force: true });
+  });
+  const reports = ['a', 'b', 'c', 'd'].map(name => [path.join(dir, name), name]);
+  fs.writeFileSync(reports[3][0], 'prior');
+  assert.throws(() => writeReports(reports), /already exists/);
+  assert.deepEqual(fs.readdirSync(dir), ['d']);
+  assert.equal(fs.readFileSync(reports[3][0], 'utf8'), 'prior');
+  fs.unlinkSync(reports[3][0]);
+  writeReports(reports);
+  for (const [file, value] of reports) assert.equal(fs.readFileSync(file, 'utf8'), value);
+  process.env.GROWTH_SNAPSHOT_REPLACE = '1';
+  writeReports(reports);
+});
