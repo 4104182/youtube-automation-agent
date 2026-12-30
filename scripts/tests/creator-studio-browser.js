@@ -26,6 +26,39 @@ async function checkCueSplit(page) {
     '1\n00:00:00,000 --> 00:00:01,500\nThe last\n\n2\n00:00:01,500 --> 00:00:03,000\ntrain left\n');
 }
 
+async function checkCueImport(page) {
+  const picker = page.locator('#sub-import-file');
+  const cue = page.locator('[data-cue-text]').first();
+  const upload = (name, text) => picker.setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+  const selection = () => cue.evaluate(el => [el.selectionStart, el.selectionEnd]);
+
+  const draft = '1\n00:00:00,000 --> 00:00:02,000\nFirst\n\n2\n00:00:02,000 --> 00:00:04,000\nSecond\n';
+  await upload('draft.srt', draft);
+  await page.locator('#toast').filter({ hasText: 'Imported 2 subtitle' }).waitFor();
+  await cue.fill('Unsaved line');
+  const before = draft.replace('First', 'Unsaved line');
+  await cue.focus();
+  await cue.evaluate(el => el.setSelectionRange(2, 6));
+  await upload('notes.txt', 'No timestamps here');
+  await page.locator('#toast').filter({ hasText: /no subtitle cues/i }).waitFor();
+  assert.equal(await page.locator('[data-cue-text]').count(), 2);
+  assert.equal(await cue.inputValue(), 'Unsaved line');
+  assert.deepEqual(await selection(), [2, 6]);
+  assert.equal(await exportSrt(page), before);
+
+  const srt = '1\n00:00:04,000 --> 00:00:06,000\nBack in sync\n';
+  await upload('valid.srt', srt);
+  await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
+  assert.equal(await exportSrt(page), srt);
+
+  await upload('empty.vtt', 'WEBVTT\n\nNOTE no cues\n');
+  await page.locator('#toast').filter({ hasText: /no subtitle cues/i }).waitFor();
+  assert.equal(await exportSrt(page), srt);
+  await upload('valid.vtt', 'WEBVTT\n\n00:00:07.125 --> 00:00:08.500\n日本語\n');
+  await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
+  assert.equal(await exportSrt(page), '1\n00:00:07,125 --> 00:00:08,500\n日本語\n');
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -45,7 +78,10 @@ async function check() {
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
       await page.waitForSelector('#studio-panel-' + tab + '.active > *:visible');
-      if (tab === 'audio') await checkCueSplit(page);
+      if (tab === 'audio') {
+        await checkCueSplit(page);
+        await checkCueImport(page);
+      }
     }
     assert.deepEqual(errors, []);
     console.log('Creator Tools direct entry, Unicode revision reload and six tabs passed');

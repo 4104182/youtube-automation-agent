@@ -1,3 +1,4 @@
+/* global structuredClone */
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const fsp = fs.promises;
@@ -13,6 +14,7 @@ const {
   countWords,
   estimateDurationSec,
   detectBinaryMime,
+  formatTimestamp,
   parseSubtitles,
   validateCues,
   formatSRT,
@@ -89,6 +91,34 @@ test('Phase 4 Script Studio preserves Unicode/multilingual text, prevents stale 
     const list = await ctx.service.getScripts('prod_u1');
     assert.equal(list.approvedRevision, 1);
     assert.equal(list.revisions.length, 3);
+  } finally {
+    await ctx.cleanup();
+  }
+});
+
+test('Asset search treats LIKE metacharacters literally in names, original names and tags', async () => {
+  const ctx = await makeIsolatedStudio('asset-search');
+  try {
+    const upload = fileName => ctx.service.uploadAsset(TINY_PNG, { kind: 'image', fileName });
+    const plain = await upload('take1.png');
+    const underscored = await upload('take_1.png');
+    const percent = await upload('50%.png');
+    // Upload sanitizes filenames, so use the editable name for the literal percent sign.
+    await ctx.service.updateAsset(percent.id, { name: '50%.png' });
+    await ctx.service.updateAsset(underscored.id, { name: 'alternate' });
+    await ctx.service.updateAsset(plain.id, { tags: ['Scene!_A'] });
+
+    async function matches(search, expected) {
+      const { total, items } = await ctx.service.listAssets({ search });
+      assert.equal(total, expected.length, search);
+      assert.deepEqual(items.map(item => item.id).sort(), expected.map(asset => asset.id).sort(), search);
+    }
+    await matches('take_', [underscored]);
+    await matches('%', [percent]);
+    await matches('!_', [plain]);
+    await matches('!', [plain]);
+    await matches('CEN', [plain]);
+    await matches('AkE', [plain, underscored]);
   } finally {
     await ctx.cleanup();
   }
@@ -266,4 +296,69 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
   } finally {
     await ctx.cleanup();
   }
+});
+
+test('shot list keeps Unicode separators inside the seven columns', () => {
+  const scenes = [{ id: 's1', label: 'One\u2028two', spokenText: 'آج\u2029بارش', prompt: 'A\r\nB\tC' }];
+  const original = structuredClone(scenes);
+  const rows = formatShotListTSV(scenes).trimEnd().split(/\r\n|[\r\n\u2028\u2029]/);
+  assert.equal(rows.length, 2);
+  assert.equal(rows[0].split('\t').length, 7);
+  assert.deepEqual(rows[1].split('\t'), ['1', 's1', 'One two', '0.00', 'آج بارش', 'A B C', 'pending']);
+  assert.deepEqual(scenes, original);
+});
+
+test('WebVTT omits invalid font sizes and empty style blocks', () => {
+  const cues = [{ start: 0, end: 1, text: 'Example' }];
+  for (const fontSize of ['large', Infinity, NaN, '', null, {}, true]) {
+    assert.equal(formatVTT(cues, { fontSize }), formatVTT(cues));
+  }
+  const color = formatVTT(cues, { fontSize: 'large', textColor: '#112233' });
+  assert.match(color, /color: #112233/);
+  assert.doesNotMatch(color, /font-size/);
+  assert.match(formatVTT(cues, { fontSize: 1 }), /font-size: 12px/);
+  assert.match(formatVTT(cues, { fontSize: '90' }), /font-size: 72px/);
+  assert.equal(formatSRT(cues), '1\n00:00:00,000 --> 00:00:01,000\nExample\n');
+});
+
+test('oversized subtitles leave the prior revision intact', async t => {
+  const ctx = await makeIsolatedStudio('cue-limit');
+  t.after(() => ctx.cleanup());
+  const cues = Array.from({ length: 5001 }, (_, i) => ({ id: String(i), start: i, end: i + 1, text: 'Hi' }));
+  const saved = await ctx.service.saveSubtitles('limit', { cues: cues.slice(0, 5000) });
+  assert.equal(saved.cues.length, 5000);
+  const rawText = cues.map((_, i) => `${i + 1}\n${formatTimestamp(i, ',')} --> ${formatTimestamp(i + 1, ',')}\nHi\n`).join('\n');
+  for (const input of [{ cues }, { rawText }]) {
+    await assert.rejects(() => ctx.service.saveSubtitles('limit', input), error => error.status === 413 && /5,000/.test(error.message));
+    const previous = await ctx.service.getSubtitles('limit');
+    assert.equal(previous.revision, saved.revision);
+    assert.deepEqual(previous.cues, saved.cues);
+  }
+});
+
+test('asset paging accepts only safe integers and caps page size', async t => {
+  const ctx = await makeIsolatedStudio('paging');
+  t.after(() => ctx.cleanup());
+  for (const [options, limit, offset] of [
+    [{}, 60, 0], [{ limit: '2.5', offset: '3.2' }, 60, 0],
+    [{ limit: -3, offset: -9 }, 60, 0], [{ limit: 900, offset: 0 }, 200, 0],
+    [{ limit: '5', offset: '2' }, 5, 2], [{ limit: Infinity, offset: NaN }, 60, 0]
+  ]) {
+    const result = await ctx.service.listAssets(options);
+    assert.deepEqual([result.limit, result.offset], [limit, offset]);
+  }
+});
+
+test('nested intervals overlap the longest earlier cue without mutating input', () => {
+  const cues = [[3, 4], [0, 10], [10, 11], [1, 2]].map(([start, end]) => ({ id: start, start, end, text: 'Hi' }));
+  const original = structuredClone(cues);
+  assert.deepEqual(validateCues(cues).filter(issue => issue.type === 'overlap').map(issue => issue.cueId), [1, 3]);
+  assert.deepEqual(cues, original);
+});
+
+test('subtitle reading speed counts graphemes without spaces', () => {
+  for (const text of ['😀'.repeat(12), 'é'.repeat(22), 'é'.repeat(22), 'a '.repeat(22), '👩‍💻'.repeat(22)]) {
+    assert.equal(validateCues([{ start: 0, end: 1, text }]).length, 0);
+  }
+  assert.equal(validateCues([{ start: 0, end: 1, text: 'a'.repeat(23) }])[0].type, 'high_cps');
 });

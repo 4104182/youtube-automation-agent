@@ -157,9 +157,12 @@ function parseSubtitles(rawText) {
   return cues;
 }
 
+const cueSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 function validateCues(cues = []) {
   const issues = [];
   const sorted = [...cues].sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
+  let furthestEnd = -Infinity;
   for (let i = 0; i < sorted.length; i += 1) {
     const cue = sorted[i];
     const start = Number(cue.start);
@@ -170,16 +173,14 @@ function validateCues(cues = []) {
       continue;
     }
     const dur = end - start;
-    const cps = text.replace(/\s+/g, '').length / dur;
+    const cps = Array.from(cueSegmenter.segment(text.replace(/\s+/g, ''))).length / dur;
     if (cps > 22) {
       issues.push({ index: i, cueId: cue.id, type: 'high_cps', message: `Cue ${i + 1} reading speed is ${cps.toFixed(1)} chars/s (> 22).` });
     }
-    if (i > 0) {
-      const prevEnd = Number(sorted[i - 1].end);
-      if (Number.isFinite(prevEnd) && start < prevEnd - 0.001) {
-        issues.push({ index: i, cueId: cue.id, type: 'overlap', message: `Cue ${i + 1} overlaps previous cue by ${(prevEnd - start).toFixed(2)}s.` });
-      }
+    if (start < furthestEnd - 0.001) {
+      issues.push({ index: i, cueId: cue.id, type: 'overlap', message: `Cue ${i + 1} overlaps an earlier cue by ${(furthestEnd - start).toFixed(2)}s.` });
     }
+    furthestEnd = Math.max(furthestEnd, end);
   }
   return issues;
 }
@@ -190,9 +191,17 @@ function formatSRT(cues = []) {
 
 function formatVTT(cues = [], style = {}) {
   const safeStyle = style && typeof style === 'object' ? style : {};
-  const styleBlock = safeStyle.fontSize || safeStyle.textColor || safeStyle.backgroundColor || safeStyle.outline
-    ? `STYLE\n::cue {\n${safeStyle.fontSize ? `  font-size: ${Math.max(12, Math.min(72, Number(safeStyle.fontSize)))}px;\n` : ''}${/^#[0-9a-fA-F]{6}$/.test(safeStyle.textColor || '') ? `  color: ${safeStyle.textColor};\n` : ''}${/^#[0-9a-fA-F]{6}$/.test(safeStyle.backgroundColor || '') ? `  background-color: ${safeStyle.backgroundColor};\n` : ''}}\n\n`
-    : '';
+  const declarations = [];
+  const size = safeStyle.fontSize;
+  const numeric = typeof size === 'number' || (typeof size === 'string' && size.trim() !== '');
+  if (numeric && Number.isFinite(Number(size))) {
+    declarations.push(`  font-size: ${Math.max(12, Math.min(72, Number(size)))}px;`);
+  }
+  if (/^#[0-9a-fA-F]{6}$/.test(safeStyle.textColor || '')) declarations.push(`  color: ${safeStyle.textColor};`);
+  if (/^#[0-9a-fA-F]{6}$/.test(safeStyle.backgroundColor || '')) {
+    declarations.push(`  background-color: ${safeStyle.backgroundColor};`);
+  }
+  const styleBlock = declarations.length ? `STYLE\n::cue {\n${declarations.join('\n')}\n}\n\n` : '';
   const align = ['start', 'center', 'end'].includes(safeStyle.align) ? ` align:${safeStyle.align}` : '';
   const line = safeStyle.position === 'top' ? ' line:8%' : safeStyle.position === 'middle' ? ' line:50%' : '';
   const settings = `${align}${line}`;
@@ -202,7 +211,7 @@ function formatVTT(cues = [], style = {}) {
 
 function formatShotListTSV(scenes = []) {
   const header = ['index', 'id', 'label', 'duration_sec', 'spoken_text', 'prompt', 'status'].join('\t');
-  const esc = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+  const esc = v => String(v ?? '').replace(/[\t\r\n\u2028\u2029]+/g, ' ').trim();
   const rows = scenes.map((scene, idx) => [
     idx + 1,
     esc(scene.id),
@@ -461,8 +470,10 @@ class CreatorStudioService {
 
   async listAssets(query = {}) {
     await this.ensureTables();
-    const limit = Math.max(1, Math.min(200, Number(query.limit) || 60));
-    const offset = Math.max(0, Number(query.offset) || 0);
+    const requestedLimit = Number(query.limit);
+    const requestedOffset = Number(query.offset);
+    const limit = Number.isSafeInteger(requestedLimit) && requestedLimit > 0 ? Math.min(200, requestedLimit) : 60;
+    const offset = Number.isSafeInteger(requestedOffset) && requestedOffset >= 0 ? requestedOffset : 0;
     const kind = query.kind && VALID_KINDS.has(query.kind) ? query.kind : null;
     const search = String(query.search || '').trim().toLowerCase();
     const favOnly = query.favorite === '1' || query.favorite === 'true';
@@ -472,8 +483,9 @@ class CreatorStudioService {
     if (kind) { where.push('kind = ?'); params.push(kind); }
     if (favOnly) { where.push('favorite = 1'); }
     if (search) {
-      where.push('(LOWER(name) LIKE ? OR LOWER(original_name) LIKE ? OR LOWER(tags_json) LIKE ?)');
-      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+      const pattern = `%${search.replace(/[!%_]/g, '!$&')}%`;
+      where.push("(LOWER(name) LIKE ? ESCAPE '!' OR LOWER(original_name) LIKE ? ESCAPE '!' OR LOWER(tags_json) LIKE ? ESCAPE '!')");
+      params.push(pattern, pattern, pattern);
     }
     const whereSQL = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const orderMap = {
@@ -723,7 +735,8 @@ class CreatorStudioService {
   async saveSubtitles(productionId, input = {}) {
     await this.ensureTables();
     const cuesInput = typeof input.rawText === 'string' ? parseSubtitles(input.rawText) : (Array.isArray(input.cues) ? input.cues : []);
-    const cues = cuesInput.slice(0, 5000).map(c => ({
+    if (cuesInput.length > 5000) throw httpError(413, 'Subtitles support at most 5,000 cues.');
+    const cues = cuesInput.map(c => ({
       id: c.id || makeId('cue'),
       start: Number(c.start) || 0,
       end: Number(c.end) || 0,
