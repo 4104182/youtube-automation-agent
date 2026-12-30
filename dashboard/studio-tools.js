@@ -565,9 +565,7 @@
       textarea.value = textarea.value.slice(0, pos) + marker + textarea.value.slice(pos);
       textarea.focus();
       textarea.setSelectionRange(pos + marker.length, pos + marker.length);
-      state.script.body = textarea.value;
-      updateCounts();
-      scheduleScriptAutosave();
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
     });
     $('#scr-copy').addEventListener('click', async () => {
       try { await navigator.clipboard.writeText(state.script.body); showToast('Script copied to clipboard.'); }
