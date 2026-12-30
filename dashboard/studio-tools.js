@@ -978,8 +978,11 @@
         state.thumb.id = found.id; state.thumb.title = found.title; state.thumb.preset = found.preset;
         state.thumb.width = found.width; state.thumb.height = found.height;
         state.thumb.bgColor = found.state?.bgColor || '#13141A';
-        state.thumb.layers = Array.isArray(found.state?.layers) ? found.state.layers : [];
+        state.thumb.layers = Array.isArray(found.state?.layers) ? structuredClone(found.state.layers) : [];
         state.thumb.selectedId = state.thumb.layers[0]?.id || null;
+        state.thumb.dragging = null;
+        state.thumb.undoStack = [];
+        pushThumbUndo();
         renderThumbPanel();
       });
     });
