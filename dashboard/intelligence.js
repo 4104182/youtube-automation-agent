@@ -46,13 +46,17 @@ window.renderIntelligence = function renderIntelligence(data) {
     $('#home-recommendations').innerHTML = '<p class="empty">Channel intelligence unavailable. Refresh to retry.</p>';
     return;
   }
-  $('#profile-revision').textContent = `Creator profile · revision ${data.profile.revision} · ${data.profile.language}. Preferences are separate from measured audience results.`;
-  $('#channel-editorial-label').textContent = `${data.profile.channel_name} · EDITORIAL INTELLIGENCE`;
-  $('#profile-identity-status').textContent = `${data.profile.editorialMetadata?.identityBinding?.status || 'Historical profile; identity binding unspecified'} · weekly cadence is a creator target. Historical public metadata keeps its original name and retrieval time. Learning compares matching pillar/format/era cohorts.`;
+  const profile = data.profile || ui.state?.profile || {};
+  const recommendations = Array.isArray(data.recommendations) ? data.recommendations : [];
+  const coverage = data.coverage || {};
+  const memory = Array.isArray(data.memory) ? data.memory : [];
+  $('#profile-revision').textContent = `Creator profile · revision ${profile.revision ?? '—'} · ${profile.language || 'Unknown'}. Preferences are separate from measured audience results.`;
+  $('#channel-editorial-label').textContent = `${profile.channel_name || 'Creator channel'} · EDITORIAL INTELLIGENCE`;
+  $('#profile-identity-status').textContent = `${profile.editorialMetadata?.identityBinding?.status || 'Historical profile; identity binding unspecified'} · weekly cadence is a creator target. Historical public metadata keeps its original name and retrieval time. Learning compares matching pillar/format/era cohorts.`;
   renderChannelEvidence(data.channel);
-  const snapshot = JSON.stringify(data.recommendations);
+  const snapshot = JSON.stringify(recommendations);
   if ($('#home-recommendations').dataset.snapshot !== snapshot) {
-  $('#home-recommendations').innerHTML = data.recommendations.length ? data.recommendations.map((item, index) => `
+  $('#home-recommendations').innerHTML = recommendations.length ? recommendations.map((item, index) => `
     <article class="recommendation-card" data-recommendation-card="${escapeHTML(item.id)}">
       <div class="recommendation-number">STORY 0${index + 1} <span>${intelText(item.topic)}</span></div>
       <p class="provisional-label">${intelText(item.label)}</p>
@@ -79,13 +83,12 @@ window.renderIntelligence = function renderIntelligence(data) {
     </article>`).join('') : '<p class="empty">No suitable story candidates for the current editorial direction and blocked topics. Update your creator profile to provide useful topic context.</p>';
   $('#home-recommendations').dataset.snapshot = snapshot;
   }
-  const coverage = data.coverage;
   $('#research-coverage').innerHTML = [
-    ['Active references', coverage.tracked], ['Metadata inspected', coverage.METADATA_INSPECTED],
-    ['Thumbnail inspected', coverage.THUMBNAIL_INSPECTED], ['Full video reviewed', coverage.FULL_VIDEO_REVIEWED], ['Lessons saved', data.memory.length]
+    ['Active references', coverage.tracked ?? 0], ['Metadata inspected', coverage.METADATA_INSPECTED ?? 0],
+    ['Thumbnail inspected', coverage.THUMBNAIL_INSPECTED ?? 0], ['Full video reviewed', coverage.FULL_VIDEO_REVIEWED ?? 0], ['Lessons saved', memory.length]
   ].map(([label, count]) => `<article class="coverage-stat"><strong>${count}</strong><span>${label}</span></article>`).join('');
   renderReferences(data.references);
-  $('#creative-memory').innerHTML = data.memory.length ? data.memory.map(item => `
+  $('#creative-memory').innerHTML = memory.length ? memory.map(item => `
     <article class="memory-entry"><span class="provisional-label">${item.evidence.observer === 'assistant' ? 'Assistant metadata observation · creator approval pending' : 'Creator observation'} · ${intelText(intelligenceLabels[item.evidence.basis])}</span><h3>${intelText(item.title)}</h3>
     <p><b>Original application:</b> ${intelText(item.rationale)}</p><p><b>Topic:</b> ${intelText(item.evidence.topic)}</p>${item.evidence.strategyVersion ? `<p class="freshness">Editorial era: ${intelText(item.evidence.strategyVersion)} · profile revision ${Number(item.evidence.profileRevision)} · ${(item.evidence.contentPillars || []).map(intelText).join(' + ')}</p>` : ''}
     <p><b>Uncertainty:</b> ${intelText(item.evidence.uncertainty)}</p><p class="freshness"><a href="${escapeHTML(item.evidence.sourceUrl)}" target="_blank" rel="noopener noreferrer">${intelText(item.evidence.sourceTitle)}</a> · reference revision ${Number(item.evidence.referenceRevision)} · observed ${intelDate(item.evidence.observedAt)}</p></article>`).join('') : '<div class="empty">No creative lessons yet. Add a reference, inspect it honestly, then save a specific observation and an original application.</div>';

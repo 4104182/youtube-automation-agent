@@ -48,7 +48,9 @@
     "backup:verify": "node scripts/backup/studio-backup.js verify",
     "backup:status": "node scripts/backup/studio-backup.js status",
     "backup:remote-prepare": "node scripts/backup/studio-backup.js prepare-remote",
-    "lint": "eslint ."
+    "lint": "eslint .",
+    "build": "node --check index.js && node --check database/db.js && node --check utils/creator-studio-api.js && node --check utils/creator-studio-service.js && node --check dashboard/studio-tools.js",
+    "test:studio": "node --test scripts/tests/phase4-creator-studio.test.js"
   },
   "dependencies": {
     "@google-cloud/local-auth": "^3.0.0",

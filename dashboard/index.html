@@ -1,122 +1,389 @@
 <!doctype html>
-<html lang="en" class="preboot">
+<html lang="en" class="preboot" data-theme="dark">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#06080c">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#0A0B0E">
   <title>Mind Decode US Studio</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23ff4d5e'/%3E%3Cpath d='M12 9.5v13l11-6.5z' fill='white'/%3E%3C/svg%3E">
+  <script>
+    (() => {
+      try {
+        const pref = localStorage.getItem('yaa_theme') || 'dark';
+        const resolved = pref === 'system'
+          ? (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark')
+          : pref;
+        document.documentElement.setAttribute('data-theme', resolved);
+        document.documentElement.setAttribute('data-theme-pref', pref);
+        const density = localStorage.getItem('yaa_density') || 'comfortable';
+        document.documentElement.setAttribute('data-density', density === 'compact' ? 'compact' : 'comfortable');
+        if (localStorage.getItem('yaa_sidebar_collapsed') === 'true') {
+          document.documentElement.classList.add('sidebar-collapsed');
+        }
+      } catch (_e) { /* keep defaults */ }
+    })();
+  </script>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23181920'/%3E%3Crect x='2' y='2' width='28' height='28' rx='6.5' fill='none' stroke='%236E56CF' stroke-width='2'/%3E%3Cpath d='M12.5 10.2v11.6L22 16z' fill='%23FAFAFA'/%3E%3Crect x='7' y='10.2' width='2.6' height='11.6' rx='1.3' fill='%236E56CF'/%3E%3C/svg%3E">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/intelligence.css">
 </head>
 <body>
   <button type="button" id="skip-navigation">Skip to workspace</button>
+  <div id="mobile-nav-backdrop" class="mobile-nav-backdrop hidden" aria-hidden="true"></div>
+
   <div class="app-shell">
-    <aside class="sidebar">
-      <a class="brand" href="#overview" aria-label="YouTube Automation Studio home">
-        <span class="brand-mark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg></span>
-        <span><strong id="brand-name">Automation Studio</strong><small>Operator console</small></span>
-      </a>
-      <p class="sidebar-label" aria-hidden="true">Workspace</p>
-      <nav aria-label="Main navigation">
-        <button class="nav-item active" data-view="overview"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="9.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.5"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.5"/><rect x="3" y="15.5" width="7.5" height="5.5" rx="1.5"/></svg> Overview</button>
-        <button class="nav-item" data-view="references" title="Competitor desk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="m15 15 6 6M7 10h6M10 7v6"/></svg> Competitor desk</button>
-        <button class="nav-item" data-view="operator"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M18.7 5.3l-2.1 2.1M7.4 16.6l-2.1 2.1"/></svg> Autonomous operator</button>
-        <button class="nav-item" data-view="pipeline"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="17.5" cy="6" r="2"/><circle cx="14.5" cy="18" r="2"/></svg> Pipeline <b id="review-badge" class="badge hidden">0</b></button>
-        <button class="nav-item" data-view="calendar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3v3h-3z"/></svg> Calendar & ideas</button>
-        <button class="nav-item" data-view="analytics"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5h17"/><path d="M6.5 20V11M11 20V4.5M15.5 20v-7M20 20V8.5"/></svg> Analytics</button>
-        <button class="nav-item" data-view="engagement"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 01-9.1 8.4 9 9 0 01-3.8-.9L3 20l1-4.9A8.4 8.4 0 1121 11.5z"/><path d="M8 10h8M8 13.5h5"/></svg> Engagement</button>
-        <button class="nav-item" data-view="readiness"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l7.5 3v6c0 4.8-3.2 8.2-7.5 9.4-4.3-1.2-7.5-4.6-7.5-9.4v-6z"/><path d="M8.8 12.2l2.3 2.3 4.4-4.6"/></svg> Production readiness</button>
-        <button class="nav-item" data-view="settings"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06A1.7 1.7 0 0015 19.4a1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09A1.7 1.7 0 009 19.4a1.7 1.7 0 00-1.87.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.55-1H3a2 2 0 110-4h.09A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.33-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-1.55V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.51 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.28.66.9 1.05 1.55 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51 1z"/></svg> Channel setup</button>
-        <button class="nav-item" data-view="visuals"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8" cy="8" r="2"/><path d="m3 17 6-5 4 3 4-6 4 8"/></svg> Visual studio</button>
+    <aside id="app-sidebar" class="sidebar" aria-label="Workspace sidebar">
+      <div class="sidebar-top">
+        <a class="brand" href="#overview" aria-label="YouTube Automation Agent home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 32 32" fill="none"><rect x="2" y="2" width="28" height="28" rx="7" fill="var(--brand-bg)" stroke="var(--accent)" stroke-width="2"/><rect x="7.5" y="9.5" width="2.8" height="13" rx="1.4" fill="var(--accent)"/><path d="M13.5 9.5v13L23.5 16z" fill="var(--brand-ink)"/></svg>
+          </span>
+          <span class="brand-text">
+            <strong id="brand-name">Automation Studio</strong>
+            <small>YouTube Automation Agent</small>
+          </span>
+        </a>
+        <button type="button" id="sidebar-collapse-button" class="sidebar-collapse-btn" aria-label="Collapse sidebar" title="Collapse sidebar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/><path d="m14.5 9.5-2.5 2.5 2.5 2.5"/></svg>
+        </button>
+      </div>
+
+      <nav class="sidebar-nav" aria-label="Main navigation">
+        <div class="nav-group">
+          <p class="sidebar-label" aria-hidden="true">Workspace</p>
+          <button class="nav-item active" data-view="overview" title="Overview">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7.5" height="9" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="5.5" rx="1.5"/><rect x="13.5" y="11.5" width="7.5" height="9.5" rx="1.5"/><rect x="3" y="15" width="7.5" height="6" rx="1.5"/></svg>
+            <span class="nav-label">Overview</span>
+          </button>
+          <button class="nav-item" data-view="operator" title="AI Operator">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/></svg>
+            <span class="nav-label">AI Operator</span>
+          </button>
+          <button class="nav-item" data-view="pipeline" title="Content pipeline">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h10M4 12h16M4 18h7"/><circle cx="17.5" cy="6" r="2"/><circle cx="14.5" cy="18" r="2"/></svg>
+            <span class="nav-label">Pipeline</span>
+            <b id="review-badge" class="badge hidden">0</b>
+          </button>
+          <button class="nav-item" data-view="calendar" title="Calendar & ideas">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M7.5 13.5h3v3h-3z"/></svg>
+            <span class="nav-label">Calendar</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-label" aria-hidden="true">Creative studio</p>
+          <button class="nav-item" data-view="visuals" title="Visual production studio">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.75"/><path d="m3 17 5.5-5 4 3.5 3.5-5 5 6.5"/></svg>
+            <span class="nav-label">Visual studio</span>
+          </button>
+          <button class="nav-item" data-view="studio" title="Creator tools">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <span class="nav-label">Creator tools</span>
+          </button>
+          <button class="nav-item" data-view="references" title="Competitor desk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.2 15.2 5.3 5.3"/></svg>
+            <span class="nav-label">Competitor desk</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-label" aria-hidden="true">Performance</p>
+          <button class="nav-item" data-view="analytics" title="Analytics">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 20.5h17"/><path d="M6.5 20v-7M11.5 20V5M16.5 20v-9.5"/></svg>
+            <span class="nav-label">Analytics</span>
+          </button>
+          <button class="nav-item" data-view="engagement" title="Engagement">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.4 8.4 0 01-9.1 8.4 9 9 0 01-3.8-.9L3 20l1-4.9A8.4 8.4 0 1121 11.5z"/><path d="M8 10h8M8 13.5h5"/></svg>
+            <span class="nav-label">Engagement</span>
+          </button>
+        </div>
+
+        <div class="nav-group">
+          <p class="sidebar-label" aria-hidden="true">System</p>
+          <button class="nav-item" data-view="readiness" title="System readiness">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2.8l7.5 3v6c0 4.8-3.2 8.2-7.5 9.4-4.3-1.2-7.5-4.6-7.5-9.4v-6z"/><path d="M8.8 12.2l2.3 2.3 4.4-4.6"/></svg>
+            <span class="nav-label">Readiness</span>
+          </button>
+          <button class="nav-item" data-view="settings" title="Settings & channel setup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.34 1.87l.06.06a2 2 0 11-2.83 2.83l-.06-.06A1.7 1.7 0 0015 19.4a1.7 1.7 0 00-1 1.55V21a2 2 0 11-4 0v-.09A1.7 1.7 0 009 19.4a1.7 1.7 0 00-1.87.33l-.06.06a2 2 0 11-2.83-2.83l.06-.06A1.7 1.7 0 004.6 15a1.7 1.7 0 00-1.55-1H3a2 2 0 110-4h.09A1.7 1.7 0 004.6 9a1.7 1.7 0 00-.33-1.87l-.06-.06a2 2 0 112.83-2.83l.06.06A1.7 1.7 0 009 4.6a1.7 1.7 0 001-1.55V3a2 2 0 114 0v.09a1.7 1.7 0 001 1.51 1.7 1.7 0 001.87-.34l.06-.06a2 2 0 112.83 2.83l-.06.06A1.7 1.7 0 0019.4 9c.28.66.9 1.05 1.55 1H21a2 2 0 110 4h-.09a1.7 1.7 0 00-1.51 1z"/></svg>
+            <span class="nav-label">Settings</span>
+          </button>
+        </div>
       </nav>
+
       <div class="sidebar-footer">
-        <div class="system-pill"><i id="system-dot"></i><span id="system-label">Connecting…</span></div>
+        <div class="system-pill" title="Backend connection status">
+          <i id="system-dot" aria-hidden="true"></i>
+          <span id="system-label">Connecting…</span>
+        </div>
         <button id="automation-toggle" class="button secondary full">Pause automation</button>
       </div>
     </aside>
 
     <main id="workspace" tabindex="-1">
       <header class="topbar">
-        <div>
-          <p class="eyebrow" id="view-eyebrow">MIND DECODE US</p>
-          <h1 id="view-title">Find the next story.</h1>
+        <div class="topbar-leading">
+          <button type="button" id="mobile-menu-button" class="icon-button mobile-menu-btn" aria-label="Open navigation menu" aria-expanded="false" aria-controls="app-sidebar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+          </button>
+          <div class="topbar-heading">
+            <p class="eyebrow" id="view-eyebrow">Mind Decode US</p>
+            <h1 id="view-title">Find the next story.</h1>
+          </div>
         </div>
         <div class="top-actions">
-          <button id="refresh-button" class="icon-button" title="Refresh dashboard" aria-label="Refresh dashboard"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36"/><path d="M21 3v6h-6"/></svg></button>
-          <button id="generate-button" class="button primary">＋ Create video</button>
+          <div class="notif-anchor">
+            <button id="notif-button" type="button" class="icon-button" aria-label="Notifications" aria-expanded="false" aria-controls="notif-drawer" title="Activity & notifications">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 10-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 01-3.46 0"/></svg>
+              <span id="notif-unread-badge" class="notif-dot hidden" aria-hidden="true"></span>
+            </button>
+            <div id="notif-drawer" class="notif-popover hidden" role="region" aria-label="Notification center">
+              <div class="notif-head">
+                <strong>Notifications</strong>
+                <button type="button" id="notif-mark-read" class="text-button">Mark all read</button>
+              </div>
+              <div id="notif-drawer-body" class="notif-body"></div>
+            </div>
+          </div>
+          <button id="shortcuts-button" type="button" class="icon-button" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M7 13h.01M17 13h.01M10 13h4"/></svg>
+          </button>
+          <button id="theme-toggle" type="button" class="icon-button" aria-label="Switch color theme" title="Theme: Dark (click to switch)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1111.2 3a7 7 0 009.8 9.8z"/></svg>
+          </button>
+          <button id="refresh-button" class="icon-button" title="Refresh dashboard" aria-label="Refresh dashboard">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 11-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+          </button>
+          <button id="generate-button" class="button primary">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+            <span>Create video</span>
+          </button>
         </div>
       </header>
 
-      <div id="loading" class="loading-bar"></div>
-      <div id="toast" class="toast hidden" role="status"></div>
+      <div id="loading" class="loading-bar" aria-hidden="true"></div>
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
       <section id="overview-view" class="view active">
-        <section class="intelligence-home" aria-labelledby="recommendation-heading">
-          <div class="section-intro"><div><p class="eyebrow" id="channel-editorial-label">MIND DECODE US · EDITORIAL INTELLIGENCE</p><h2 id="recommendation-heading">Three stories worth exploring.</h2><p>Original provisional candidates across human history, psychology and science. Review the evidence and story before production.</p></div><button class="button secondary" data-go="references">Research coverage →</button></div>
-          <div id="home-recommendations" class="recommendation-grid" aria-live="polite"><p class="empty">Loading channel recommendations…</p></div>
+        <div id="setup-banner" class="setup-banner hidden" role="status">
+          <div class="setup-banner-copy">
+            <strong>Setup Mode is active</strong>
+            <p>Explore your workspace freely. To enable live AI generation, checks, and YouTube publishing, configure credentials, set <code>STUDIO_SETUP_MODE=false</code> in <code>.env</code>, and restart.</p>
+          </div>
+          <code class="setup-banner-cmd">npm run walkthrough</code>
+        </div>
+
+        <section id="smart-home-strip" class="smart-home-strip" aria-label="Creator command bar">
+          <div class="smart-home-primary">
+            <span class="eyebrow">Next recommended step</span>
+            <strong id="smart-next-title">Explore your workspace or start a project</strong>
+            <p id="smart-next-detail">Local manual planning and storyboard preview work immediately without paid credentials.</p>
+          </div>
+          <div class="smart-home-actions">
+            <button type="button" id="smart-next-cta" class="button secondary small">Open onboarding guide</button>
+            <button type="button" id="smart-continue-cta" class="button ghost small hidden">Continue last project</button>
+          </div>
         </section>
-        <div id="setup-banner" class="setup-banner hidden"><div><strong>Finish setup to activate your agents</strong><p>You can explore the dashboard now. To enable connected services, configure credentials, set STUDIO_SETUP_MODE=false in .env and restart. Review your schedule before enabling automation.</p></div><code>npm run walkthrough</code></div>
-        <details class="panel" style="overflow-wrap:anywhere">
-          <summary>Import storyboard JSON</summary>
-          <p>Choose a live demo export (v2, up to 1 MiB). Preview stays in this tab. No media or approvals are imported.</p>
-          <label>Storyboard file <input id="storyboard-file" type="file" accept=".json,application/json"></label>
-          <p id="storyboard-status" role="status"></p>
-          <ol id="storyboard-scenes"></ol>
-          <button type="button" id="copy-narration" class="text-button" hidden>Copy narration</button>
-          <textarea hidden readonly id="storyboard-script" aria-label="Imported narration" rows="6"></textarea>
-        </details>
-        <div class="stats-grid">
-          <article class="stat"><span>Needs review</span><strong id="stat-review">—</strong><small>waiting for a decision</small></article>
-          <article class="stat"><span>Scheduled</span><strong id="stat-scheduled">—</strong><small>next 30 days</small></article>
-          <article class="stat"><span>Published by this Studio</span><strong id="stat-published">—</strong><small>local publishing ledger</small></article>
-          <article class="stat"><span>Average score</span><strong id="stat-score">—</strong><small>recent content performance</small></article>
+
+        <div id="onboarding-banner" class="onboarding-banner hidden" role="region" aria-label="Getting started">
+          <div class="onboarding-banner-copy">
+            <strong>New here? Complete the 5-step studio walkthrough</strong>
+            <span id="onboarding-banner-progress" class="meta-line">0 of 5 steps checked · Optional &amp; saved locally</span>
+          </div>
+          <div class="onboarding-banner-actions">
+            <button type="button" id="open-onboarding-btn" class="button primary small">Start guide</button>
+            <button type="button" id="dismiss-onboarding-btn" class="button ghost small">Skip</button>
+          </div>
+        </div>
+
+        <div class="stats-grid" aria-label="Workspace summary">
+          <article class="stat">
+            <span>Needs review</span>
+            <strong id="stat-review">—</strong>
+            <small>waiting for a decision</small>
+          </article>
+          <article class="stat">
+            <span>Scheduled</span>
+            <strong id="stat-scheduled">—</strong>
+            <small>next 30 days</small>
+          </article>
+          <article class="stat">
+            <span>Published locally</span>
+            <strong id="stat-published">—</strong>
+            <small>Studio publishing ledger</small>
+          </article>
+          <article class="stat">
+            <span>Average score</span>
+            <strong id="stat-score">—</strong>
+            <small>recent content performance</small>
+          </article>
         </div>
 
         <div class="overview-grid">
           <article class="panel review-panel">
-            <div class="panel-heading"><div><p class="eyebrow">DECISION QUEUE</p><h2>Ready for you</h2></div><button class="text-button" data-go="pipeline">View pipeline →</button></div>
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Decision queue</p>
+                <h2>Ready for your review</h2>
+              </div>
+              <button class="text-button" data-go="pipeline">View pipeline →</button>
+            </div>
             <div id="review-list" class="card-list"></div>
           </article>
           <article class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">ACTIVE WORK</p><h2>Generation jobs</h2></div></div>
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Active work</p>
+                <h2>Generation jobs</h2>
+              </div>
+              <button class="text-button" data-go="operator">AI Operator →</button>
+            </div>
             <div id="job-list" class="card-list compact"></div>
           </article>
         </div>
 
         <div class="overview-grid lower">
           <article class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">UP NEXT</p><h2>Publishing calendar</h2></div><button class="text-button" data-go="calendar">Open calendar →</button></div>
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Up next</p>
+                <h2>Publishing calendar</h2>
+              </div>
+              <button class="text-button" data-go="calendar">Open calendar →</button>
+            </div>
             <div id="next-schedule" class="timeline"></div>
           </article>
           <article class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">INBOX</p><h2>Recent activity</h2></div></div>
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Recent activity</p>
+                <h2>Workspace inbox</h2>
+              </div>
+            </div>
             <div id="notification-list" class="activity-list"></div>
           </article>
         </div>
+
+        <section class="intelligence-home" aria-labelledby="recommendation-heading">
+          <div class="section-intro">
+            <div>
+              <p class="eyebrow" id="channel-editorial-label">Mind Decode US · Editorial intelligence</p>
+              <h2 id="recommendation-heading">Three stories worth exploring</h2>
+              <p>Original provisional candidates grounded in your channel pillars. Review evidence and framing before production.</p>
+            </div>
+            <button class="button secondary" data-go="references">Research coverage →</button>
+          </div>
+          <div id="home-recommendations" class="recommendation-grid" aria-live="polite">
+            <div class="skeleton-grid">
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+              <div class="skeleton-card"></div>
+            </div>
+          </div>
+        </section>
+
+        <details class="panel storyboard-drawer">
+          <summary>Import storyboard JSON</summary>
+          <div class="storyboard-drawer-body">
+            <p class="muted-copy">Choose a live demo export (v2, up to 1 MiB). Preview stays in this tab. No media or approvals are imported.</p>
+            <label class="file-field">
+              <span>Storyboard file</span>
+              <input id="storyboard-file" type="file" accept=".json,application/json">
+            </label>
+            <p id="storyboard-status" role="status"></p>
+            <ol id="storyboard-scenes"></ol>
+            <div class="form-actions">
+              <button type="button" id="copy-narration" class="button secondary small" hidden>Copy narration</button>
+            </div>
+            <textarea hidden readonly id="storyboard-script" aria-label="Imported narration" rows="6"></textarea>
+          </div>
+        </details>
       </section>
 
       <section id="references-view" class="view">
-        <div class="section-intro"><div><p class="eyebrow">RESEARCH & CREATIVE MEMORY</p><h2>Competitor desk</h2><p>Track public references, record what you actually inspected, and turn observations into original storytelling choices.</p></div><button id="add-reference-button" class="button primary">＋ Add competitor / video</button></div>
-        <article class="panel channel-evidence-panel"><div class="panel-heading"><div><p class="eyebrow">FIRST-PARTY CHANNEL CONTEXT</p><h2>Our published channel</h2></div><button id="refresh-channel-evidence" class="button secondary">Refresh public metadata</button></div><div id="channel-evidence" aria-live="polite">Loading saved channel evidence…</div></article>
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Research &amp; creative memory</p>
+            <h2>Competitor desk</h2>
+            <p>Track public references, record what you actually inspected, and turn observations into original storytelling choices.</p>
+          </div>
+          <button id="add-reference-button" class="button primary">Add competitor / video</button>
+        </div>
+        <article class="panel channel-evidence-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">First-party context</p>
+              <h2>Our published channel</h2>
+            </div>
+            <button id="refresh-channel-evidence" class="button secondary small">Refresh public metadata</button>
+          </div>
+          <div id="channel-evidence" aria-live="polite">Loading saved channel evidence…</div>
+        </article>
         <div id="research-coverage" class="coverage-grid" aria-live="polite"></div>
         <article id="competitor-comparison" class="panel hidden" aria-live="polite"></article>
         <p class="callout">Metadata retrieval does not watch a video. Inspection states are recorded separately. Categories reflect your editorial judgment; private analytics and current demand are unavailable.</p>
-        <div class="panel-heading"><h2>Tracked references</h2><label>Show <select id="reference-filter"><option value="active">Active references</option><option value="archived">Archived references</option><option value="all">All references</option></select></label></div>
+        <div class="panel-heading list-toolbar">
+          <h2>Tracked references</h2>
+          <label class="inline-select">
+            <span>Show</span>
+            <select id="reference-filter">
+              <option value="active">Active references</option>
+              <option value="archived">Archived references</option>
+              <option value="all">All references</option>
+            </select>
+          </label>
+        </div>
         <div id="reference-list" class="reference-grid"><p class="empty">Loading references…</p></div>
-        <article class="panel memory-panel"><div class="panel-heading"><div><p class="eyebrow">SAVED FOR FUTURE PROJECTS</p><h2>Creative observations & lessons</h2></div></div><p>Creator-reviewed hypotheses stay separate from official audience results. Saving unchanged evidence does not create a new lesson.</p><div id="creative-memory"></div></article>
+        <article class="panel memory-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Creative memory</p>
+              <h2>Observations &amp; lessons</h2>
+            </div>
+          </div>
+          <p class="muted-copy">Creator-reviewed hypotheses stay separate from official audience results. Saving unchanged evidence does not create a new lesson.</p>
+          <div id="creative-memory"></div>
+        </article>
       </section>
 
-      <section id="visuals-view" class="view"><div class="section-intro"><div><p class="eyebrow">MIND DECODE US · MANUAL FLOW</p><h2>Character Masters & visual proof</h2><p>Approve original references, import distinct illustrations and assemble reviewed assets locally.</p></div></div><div id="visual-production-workspace">Loading visual production…</div></section>
+      <section id="visuals-view" class="view">
+        <div class="section-intro">
+          <div>
+            <p class="eyebrow">Manual Flow studio</p>
+            <h2>Character Masters &amp; visual proof</h2>
+            <p>Approve original references, align narration beats, import distinct illustrations, and assemble reviewed assets locally.</p>
+          </div>
+        </div>
+        <div id="visual-production-workspace">Loading visual production…</div>
+      </section>
+
       <section id="operator-view" class="view">
-        <div class="section-intro"><div><h2>Autonomous Channel Operator</h2><p>Set the destination once. YouTube Automation Agent researches, plans, produces, and manages the channel workflow around it.</p></div><span id="operator-strategy-status" class="status">Not configured</span></div>
+        <div class="section-intro">
+          <div>
+            <h2>Autonomous Channel Operator</h2>
+            <p>Define the mandate once. The operator plans, drafts, produces, and pauses at every human approval gate.</p>
+          </div>
+          <span id="operator-strategy-status" class="status">Not configured</span>
+        </div>
+        <div class="operator-stage-strip" aria-label="Production workflow stages">
+          <div class="stage-step"><span>01</span><strong>Strategy</strong></div>
+          <div class="stage-step"><span>02</span><strong>Script</strong></div>
+          <div class="stage-step"><span>03</span><strong>Thumbnail</strong></div>
+          <div class="stage-step"><span>04</span><strong>SEO</strong></div>
+          <div class="stage-step"><span>05</span><strong>Production</strong></div>
+          <div class="stage-step"><span>06</span><strong>Quality review</strong></div>
+        </div>
         <div class="operator-grid">
           <form id="strategy-form" class="panel settings-form">
-            <div class="panel-heading"><div><p class="eyebrow">CHANNEL MANDATE</p><h2>What should this channel achieve?</h2></div></div>
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Channel mandate</p>
+                <h2>What should this channel achieve?</h2>
+              </div>
+            </div>
             <div class="form-grid">
               <label class="full-row"><span>Objective</span><textarea name="objective" rows="3" maxlength="1000" placeholder="Become the most trusted practical channel for small businesses adopting AI." required></textarea></label>
               <label class="full-row"><span>Audience</span><textarea name="audience" rows="2" maxlength="500" placeholder="Owners and operators at 5–50 person service businesses" required></textarea></label>
@@ -134,15 +401,33 @@
               <label class="full-row"><span>Boundaries and constraints</span><textarea name="constraints" rows="3" maxlength="2000" placeholder="No hype, no unverified statistics, explain costs and tradeoffs."></textarea></label>
             </div>
             <p class="callout">The operator uses YouTube trend signals, configured competitors, and channel history. Publishing still obeys your quality, factual-review, rights, and approval gates.</p>
-            <div class="form-actions"><button type="submit" class="button secondary">Save strategy</button><button id="activate-operator-button" type="button" class="button primary">Activate & run now</button><button id="pause-operator-button" type="button" class="button danger hidden">Pause operator</button></div>
+            <div class="form-actions">
+              <button type="submit" class="button secondary">Save strategy</button>
+              <button id="activate-operator-button" type="button" class="button primary">Activate &amp; run now</button>
+              <button id="pause-operator-button" type="button" class="button danger hidden">Pause operator</button>
+            </div>
           </form>
           <div class="operator-side">
             <article class="panel">
-              <div class="panel-heading"><div><p class="eyebrow">CURRENT RUN</p><h2 id="operator-run-title">Waiting for a strategy</h2></div><div class="run-actions"><button id="resume-operator-run" class="text-button approve hidden">Resume run</button><button id="cancel-operator-run" class="text-button hidden">Stop run</button></div></div>
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Current run</p>
+                  <h2 id="operator-run-title">Waiting for a strategy</h2>
+                </div>
+                <div class="run-actions">
+                  <button id="resume-operator-run" class="text-button approve hidden">Resume run</button>
+                  <button id="cancel-operator-run" class="text-button hidden">Stop run</button>
+                </div>
+              </div>
               <div id="operator-run-summary"></div>
             </article>
             <article class="panel">
-              <div class="panel-heading"><div><p class="eyebrow">EDITORIAL PLAN</p><h2>What YouTube Automation Agent decided to make</h2></div></div>
+              <div class="panel-heading">
+                <div>
+                  <p class="eyebrow">Editorial plan</p>
+                  <h2>Planned productions</h2>
+                </div>
+              </div>
               <div id="operator-plan" class="plan-list"></div>
             </article>
           </div>
@@ -150,32 +435,119 @@
       </section>
 
       <section id="pipeline-view" class="view">
-        <div class="section-intro"><div><h2>Content pipeline</h2><p>Every generated video, its real state, and the next available action.</p></div><select id="pipeline-filter"><option value="all">All content</option><option value="needs_review">Needs review</option><option value="needs_attention">Needs attention</option><option value="approved">Approved</option><option value="published">Published</option></select></div>
+        <div class="section-intro">
+          <div>
+            <h2>Content pipeline</h2>
+            <p>Every generated video, its real backend state, and the next available action.</p>
+          </div>
+          <div class="pipeline-toolbar">
+            <input id="pipeline-search" class="toolbar-search" type="search" placeholder="Search productions…" aria-label="Search pipeline productions">
+            <select id="pipeline-filter" aria-label="Filter pipeline by status">
+              <option value="all">All content</option>
+              <option value="needs_review">Needs review</option>
+              <option value="needs_attention">Needs attention</option>
+              <option value="approved">Approved</option>
+              <option value="scheduled">Scheduled</option>
+              <option value="published">Published</option>
+            </select>
+            <select id="pipeline-sort" aria-label="Sort pipeline productions">
+              <option value="updated">Sort: Recent</option>
+              <option value="title">Sort: Title A–Z</option>
+              <option value="score">Sort: Quality score</option>
+              <option value="status">Sort: Status</option>
+            </select>
+            <button type="button" id="pipeline-clear" class="button ghost small hidden">Clear filters</button>
+            <div class="segmented" role="group" aria-label="Pipeline layout">
+              <button type="button" class="seg-btn active" data-pipeline-layout="list" aria-pressed="true" title="Table view">List</button>
+              <button type="button" class="seg-btn" data-pipeline-layout="grid" aria-pressed="false" title="Card grid view">Grid</button>
+              <button type="button" class="seg-btn" data-pipeline-layout="board" aria-pressed="false" title="Status board view">Board</button>
+            </div>
+          </div>
+        </div>
+        <div class="pipeline-meta-bar">
+          <span id="pipeline-count" class="meta-line" aria-live="polite">0 projects</span>
+        </div>
         <div id="pipeline-list" class="pipeline-list"></div>
       </section>
 
       <section id="calendar-view" class="view">
-        <div class="split-heading"><div><h2>Calendar & idea backlog</h2><p>Shape the queue before generation starts.</p></div><button id="add-idea-button" class="button secondary">＋ Add idea</button></div>
+        <div class="split-heading">
+          <div>
+            <h2>Calendar &amp; idea backlog</h2>
+            <p>Shape the editorial queue and inspect scheduled release dates before generation starts.</p>
+          </div>
+          <div class="calendar-toolbar">
+            <div class="segmented" role="group" aria-label="Calendar layout">
+              <button type="button" class="seg-btn active" data-calendar-layout="agenda" aria-pressed="true">Agenda</button>
+              <button type="button" class="seg-btn" data-calendar-layout="month" aria-pressed="false">Month</button>
+            </div>
+            <button id="add-idea-button" class="button primary">Add idea</button>
+          </div>
+        </div>
         <div class="calendar-grid">
-          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">SCHEDULED</p><h2>Upcoming releases</h2></div></div><div id="calendar-list" class="calendar-list"></div></article>
-          <article class="panel"><div class="panel-heading"><div><p class="eyebrow">BACKLOG</p><h2>Content ideas</h2></div></div><div id="idea-list" class="idea-list"></div></article>
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Scheduled</p>
+                <h2>Upcoming releases</h2>
+              </div>
+              <div id="calendar-month-nav" class="month-nav hidden">
+                <button type="button" class="icon-button small" data-month-step="-1" aria-label="Previous month">‹</button>
+                <span id="calendar-month-label" class="month-label"></span>
+                <button type="button" class="icon-button small" data-month-step="1" aria-label="Next month">›</button>
+              </div>
+            </div>
+            <div id="calendar-list" class="calendar-list"></div>
+            <div id="calendar-month-grid" class="calendar-month-grid hidden" aria-label="Monthly schedule"></div>
+          </article>
+          <article class="panel">
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Backlog</p>
+                <h2>Content ideas</h2>
+              </div>
+            </div>
+            <div id="idea-list" class="idea-list"></div>
+          </article>
         </div>
       </section>
 
       <section id="analytics-view" class="view">
-        <div class="section-intro"><div><h2>Performance signals</h2><p>Data translated into decisions, not vanity metrics.</p></div></div>
+        <div class="section-intro">
+          <div>
+            <h2>Performance signals</h2>
+            <p>Measured YouTube evidence translated into decisions. Missing values stay marked unavailable—never fabricated.</p>
+          </div>
+          <div class="metric-legend" aria-label="Data provenance key">
+            <span class="legend-chip measured">Measured (YouTube API)</span>
+            <span class="legend-chip estimate">Local estimate</span>
+            <span class="legend-chip unavailable">Unavailable (—)</span>
+          </div>
+        </div>
         <article class="panel channel-snapshot">
-          <div class="panel-heading"><div><p class="eyebrow">YOUR CHANNEL ON YOUTUBE</p><h2 id="channel-snapshot-title">Channel snapshot</h2></div><button id="channel-snapshot-refresh" class="button secondary small" type="button">Refresh</button></div>
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">YouTube channel totals</p>
+              <h2 id="channel-snapshot-title">Channel snapshot</h2>
+            </div>
+            <button id="channel-snapshot-refresh" class="button secondary small" type="button">Refresh</button>
+          </div>
           <div id="channel-snapshot" class="baseline-grid channel-snapshot-grid"></div>
           <p id="channel-snapshot-note" class="callout">Whole-channel totals from YouTube, including videos published outside YouTube Automation Agent.</p>
         </article>
         <div class="stats-grid analytics-stats">
-          <article class="stat"><span>Analyzed videos</span><strong id="analytics-total">—</strong><small>analyzed by YouTube Automation Agent, last 7 days</small></article>
+          <article class="stat"><span>Analyzed videos</span><strong id="analytics-total">—</strong><small>last 7 days</small></article>
           <article class="stat"><span>Performance score</span><strong id="analytics-score">—</strong><small>channel average</small></article>
           <article class="stat wide"><span>Recommended action</span><strong id="analytics-action" class="recommendation">Collecting enough data to recommend a move.</strong></article>
         </div>
         <article class="panel outcome-studio">
-          <div class="panel-heading"><div><p class="eyebrow">OUTCOME &amp; ROI STUDIO</p><h2>Is the channel achieving its mandate?</h2></div><span id="outcome-status" class="status">Not configured</span></div>
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Outcome &amp; ROI</p>
+              <h2>Is the channel achieving its mandate?</h2>
+            </div>
+            <span id="outcome-status" class="status">Not configured</span>
+          </div>
           <div id="outcome-summary" class="outcome-summary"></div>
           <div id="outcome-economics" class="outcome-economics"></div>
           <div id="outcome-breakdowns" class="outcome-breakdowns"></div>
@@ -183,18 +555,34 @@
         </article>
         <div class="learning-grid">
           <article class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">CHANNEL BASELINE</p><h2>What real results say</h2></div><span id="learning-snapshot-count" class="status">0 snapshots</span></div>
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Channel baseline</p>
+                <h2>Measured averages</h2>
+              </div>
+              <span id="learning-snapshot-count" class="status">0 snapshots</span>
+            </div>
             <div id="learning-baseline" class="baseline-grid"></div>
             <p class="callout">Only real YouTube analytics enter this evidence layer. Simulated fallback data is excluded.</p>
           </article>
           <article class="panel">
-            <div class="panel-heading"><div><p class="eyebrow">WHAT THE AGENT LEARNED</p><h2>Review recommendations</h2></div><span id="learning-approved-count" class="status">0 approved</span></div>
+            <div class="panel-heading">
+              <div>
+                <p class="eyebrow">Learning queue</p>
+                <h2>Review recommendations</h2>
+              </div>
+              <span id="learning-approved-count" class="status">0 approved</span>
+            </div>
             <div id="learning-recommendations" class="learning-list"></div>
           </article>
         </div>
         <article class="panel growth-experiment-studio">
           <div class="panel-heading experiment-heading">
-            <div><p class="eyebrow">CONTROLLED GROWTH EXPERIMENTS</p><h2>Prove the next move</h2><p>Run approved title and thumbnail arms against real YouTube evidence, then separately approve the winner.</p></div>
+            <div>
+              <p class="eyebrow">Controlled experiments</p>
+              <h2>Prove the next move</h2>
+              <p>Run approved title and thumbnail arms against real YouTube evidence, then separately approve the winner.</p>
+            </div>
             <span id="experiment-status" class="status">0 running</span>
           </div>
           <form id="experiment-create-form" class="experiment-create-form">
@@ -208,7 +596,11 @@
         </article>
         <article class="panel retention-studio">
           <div class="panel-heading retention-heading">
-            <div><p class="eyebrow">SCENE-AWARE RETENTION</p><h2>Where viewers stay—and leave</h2><p>Real YouTube retention points mapped onto the exact production timeline.</p></div>
+            <div>
+              <p class="eyebrow">Scene retention</p>
+              <h2>Where viewers stay and leave</h2>
+              <p>Real YouTube retention points mapped onto the exact production timeline.</p>
+            </div>
             <div class="retention-controls">
               <label><span class="sr-only">Retention snapshot</span><select id="retention-snapshot-select" aria-label="Choose a retention snapshot"></select></label>
               <button id="refresh-retention-button" class="button secondary small" disabled>Refresh curve</button>
@@ -219,45 +611,82 @@
           <div id="retention-scenes" class="retention-scene-list"></div>
           <p class="callout retention-policy">Scene findings remain evidence only. They influence future scripts and pacing only after their recommendation is approved above; published videos are never edited automatically.</p>
         </article>
-        <article class="panel"><div class="panel-heading"><div><p class="eyebrow">TOP PERFORMERS</p><h2>What is working</h2></div></div><div id="top-performers" class="card-list"></div></article>
-        <article class="panel activation-panel"><div class="panel-heading"><div><p class="eyebrow">LOCAL ACTIVATION</p><h2>First-run journey</h2></div></div><p class="callout">Calculated locally from your database and video files. Nothing is transmitted unless anonymous telemetry is explicitly enabled.</p><div id="activation-list" class="timeline"></div></article>
+        <article class="panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Top performers</p>
+              <h2>What is working</h2>
+            </div>
+          </div>
+          <div id="top-performers" class="card-list"></div>
+        </article>
+        <article class="panel activation-panel">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Local activation</p>
+              <h2>First-run journey</h2>
+            </div>
+          </div>
+          <p class="callout">Calculated locally from your database and video files. Nothing is transmitted unless anonymous telemetry is explicitly enabled.</p>
+          <div id="activation-list" class="timeline"></div>
+        </article>
       </section>
 
       <section id="engagement-view" class="view">
+        <div class="section-intro">
+          <div>
+            <h2>Audience engagement</h2>
+            <p>Review viewer comments, approve drafted replies, moderate spam flags, and promote audience requests to the backlog.</p>
+          </div>
+          <span class="status" id="engagement-posting-status">posting locked</span>
+        </div>
         <div class="engagement-grid">
           <article class="panel">
             <div class="panel-heading">
-              <div><p class="eyebrow">AUDIENCE VOICE</p><h2>What commenters are saying</h2></div>
-              <span class="status" id="engagement-posting-status">posting locked</span>
+              <div>
+                <p class="eyebrow">Audience voice</p>
+                <h2>Synced comments &amp; themes</h2>
+              </div>
+              <button id="engagement-sync-button" class="button secondary small">Sync now</button>
             </div>
             <p id="engagement-policy" class="engagement-policy"></p>
-            <div class="panel-heading">
+            <div class="engagement-toolbar">
               <select id="engagement-video-select" aria-label="Choose a synced video"></select>
-              <button id="engagement-sync-button" class="button secondary small">Sync now</button>
             </div>
             <div id="engagement-meta" class="engagement-meta"></div>
             <div id="engagement-themes"></div>
           </article>
           <article class="panel">
             <div class="panel-heading">
-              <div><p class="eyebrow">REPLY QUEUE</p><h2>Approve before anything posts</h2></div>
+              <div>
+                <p class="eyebrow">Reply queue</p>
+                <h2>Approve before posting</h2>
+              </div>
               <span class="status" id="engagement-drafts-count">0 drafts</span>
             </div>
-            <div class="panel-heading"><button id="engagement-draft-button" class="button secondary small">Draft replies</button></div>
+            <div class="panel-actions-bar">
+              <button id="engagement-draft-button" class="button secondary small">Draft replies</button>
+            </div>
             <div id="engagement-drafts"></div>
           </article>
         </div>
         <div class="engagement-grid">
           <article class="panel">
             <div class="panel-heading">
-              <div><p class="eyebrow">NEEDS ATTENTION</p><h2>Likely spam and scams</h2></div>
+              <div>
+                <p class="eyebrow">Needs attention</p>
+                <h2>Likely spam &amp; scams</h2>
+              </div>
               <span class="status warning" id="engagement-attention-count">0 flagged</span>
             </div>
             <div id="engagement-attention"></div>
           </article>
           <article class="panel">
             <div class="panel-heading">
-              <div><p class="eyebrow">AUDIENCE-REQUESTED IDEAS</p><h2>Approve to feed the operator</h2></div>
+              <div>
+                <p class="eyebrow">Audience ideas</p>
+                <h2>Approve to feed backlog</h2>
+              </div>
               <span class="status" id="engagement-ideas-count">0 pending</span>
             </div>
             <div id="engagement-ideas"></div>
@@ -267,12 +696,15 @@
 
       <section id="readiness-view" class="view">
         <div class="section-intro readiness-intro">
-          <div><h2>Production readiness</h2><p>Verify the real path from providers to a publishable YouTube upload before autonomy spends time or credits.</p></div>
+          <div>
+            <h2>System readiness</h2>
+            <p>Verify the real path from providers to a publishable YouTube upload before autonomy spends time or credits.</p>
+          </div>
           <span id="readiness-status" class="status unverified">Unverified</span>
         </div>
         <article class="panel readiness-hero">
           <div>
-            <p class="eyebrow">VERIFIED DRY RUN</p>
+            <p class="eyebrow">Verified dry run</p>
             <h2 id="readiness-title">Prove the pipeline, without uploading.</h2>
             <p id="readiness-summary">The check makes small live text and narration requests, verifies channel access, builds a local audio/video MP4, and validates queued metadata. It never creates or uploads a YouTube video.</p>
             <div id="readiness-meta" class="meta-line">No readiness run recorded.</div>
@@ -288,58 +720,197 @@
         <p class="callout readiness-policy">A recorded blocking failure stops autonomous generation and publishing until a later run passes. An unverified or stale result remains visible but does not interrupt manual work.</p>
       </section>
 
+      <section id="studio-view" class="view">
+        <div class="section-intro studio-hub-intro">
+          <div>
+            <h2>Creator tools</h2>
+            <p>Local-first script editor, canvas thumbnail studio, asset library, audio &amp; subtitles, and verified exports.</p>
+          </div>
+          <div class="studio-hub-meta">
+            <label class="studio-project-picker" for="studio-project-select">
+              <span class="sr-only">Active project</span>
+              <select id="studio-project-select" aria-label="Active project"></select>
+            </label>
+            <span id="studio-save-status" class="status unverified" role="status">Ready</span>
+          </div>
+        </div>
+        <div class="studio-subnav" role="tablist" aria-label="Creator tools sections">
+          <button type="button" class="studio-tab active" role="tab" aria-selected="true" data-studio-tab="script">Script Editor</button>
+          <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="thumbnails">Thumbnail Studio</button>
+          <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="assets">Asset Library</button>
+          <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="audio">Audio &amp; Subtitles</button>
+          <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="exports">Export Center</button>
+          <button type="button" class="studio-tab" role="tab" aria-selected="false" data-studio-tab="free">Free &amp; Local</button>
+        </div>
+        <div id="studio-panel-script" class="studio-tabpanel active" role="tabpanel"></div>
+        <div id="studio-panel-thumbnails" class="studio-tabpanel" role="tabpanel"></div>
+        <div id="studio-panel-assets" class="studio-tabpanel" role="tabpanel"></div>
+        <div id="studio-panel-audio" class="studio-tabpanel" role="tabpanel"></div>
+        <div id="studio-panel-exports" class="studio-tabpanel" role="tabpanel"></div>
+        <div id="studio-panel-free" class="studio-tabpanel" role="tabpanel"></div>
+      </section>
+
       <section id="settings-view" class="view">
-        <div class="section-intro"><div><h2>Channel setup</h2><p>These guardrails guide every agent in the pipeline.</p></div></div>
+        <div class="section-intro">
+          <div>
+            <h2>Channel setup &amp; preferences</h2>
+            <p>Configure your editorial guardrails, local appearance, video provider routing, and dashboard access key.</p>
+          </div>
+          <span id="unsaved-indicator" class="unsaved-indicator hidden" role="status">Unsaved changes</span>
+        </div>
+
+        <div class="settings-controls-bar">
+          <input id="settings-search" class="toolbar-search" type="search" placeholder="Search settings…" aria-label="Search settings">
+          <nav class="settings-jump-nav" aria-label="Settings sections">
+            <button type="button" class="seg-btn" data-settings-jump="#settings-appearance">Appearance</button>
+            <button type="button" class="seg-btn" data-settings-jump="#settings-identity">Identity</button>
+            <button type="button" class="seg-btn" data-settings-jump="#settings-guardrails">Guardrails</button>
+            <button type="button" class="seg-btn" data-settings-jump="#settings-automation">Automation</button>
+            <button type="button" class="seg-btn" data-settings-jump="#settings-video">Video routing</button>
+          </nav>
+        </div>
+
+        <article id="settings-appearance" class="panel appearance-panel" data-settings-card="appearance theme light dark system density compact comfortable onboarding reset">
+          <div class="panel-heading">
+            <div>
+              <p class="eyebrow">Appearance &amp; layout</p>
+              <h2>Theme &amp; density preference</h2>
+            </div>
+            <div class="appearance-controls">
+              <div class="segmented" role="group" aria-label="Color theme">
+                <button type="button" class="seg-btn" data-theme-choice="dark" aria-pressed="true">Dark</button>
+                <button type="button" class="seg-btn" data-theme-choice="light" aria-pressed="false">Light</button>
+                <button type="button" class="seg-btn" data-theme-choice="system" aria-pressed="false">System</button>
+              </div>
+              <div class="segmented" role="group" aria-label="Interface density">
+                <button type="button" class="seg-btn active" data-density-choice="comfortable" aria-pressed="true">Comfortable</button>
+                <button type="button" class="seg-btn" data-density-choice="compact" aria-pressed="false">Compact</button>
+              </div>
+            </div>
+          </div>
+          <div class="appearance-foot">
+            <p class="muted-copy">Stored locally in this browser. System follows your operating system preference automatically.</p>
+            <div class="appearance-actions">
+              <button type="button" id="restart-onboarding-btn" class="button ghost small">Restart onboarding</button>
+              <button type="button" id="reset-appearance-btn" class="button ghost small">Reset appearance</button>
+            </div>
+          </div>
+        </article>
+
         <p id="profile-revision" class="callout">Creator preferences are versioned separately from measured audience results.</p>
         <p id="profile-identity-status" class="callout"></p>
+
         <form id="profile-form" class="panel settings-form">
-          <div class="form-grid">
-            <label><span>Channel name</span><input name="channelName" maxlength="120" required></label>
-            <label><span>Primary language</span><input name="language" maxlength="80" required></label>
-            <label class="full-row"><span>Canonical channel description · local preference</span><textarea name="channelDescription" maxlength="5000" rows="9"></textarea><small>Saving this does not change public YouTube metadata.</small></label>
-            <fieldset class="full-row pillar-options"><legend>Content pillars · interdisciplinary topics may use several</legend>
-              <label><input type="checkbox" name="contentPillars" value="human_history_evolution"> Human History & Evolution</label>
-              <label><input type="checkbox" name="contentPillars" value="psychology_behavior"> Psychology & Human Behavior</label>
-              <label><input type="checkbox" name="contentPillars" value="science_human_nature"> Science Behind Human Nature</label>
-            </fieldset>
-            <label><span>Weekly publication target</span><input name="cadenceTargetPerWeek" type="number" min="1" max="7"><small>Creator target, not measured publishing cadence.</small></label>
-            <label class="full-row"><span>Editorial direction</span><textarea name="editorialDirection" maxlength="4000" rows="3"></textarea></label>
-            <label class="full-row"><span>Creative preferences</span><textarea name="creativePreferences" maxlength="4000" rows="3"></textarea><small>Creator preferences guide planning; they are not measured audience findings.</small></label>
-            <label><span>Default format</span><select name="defaultStyle"><option value="explainer">Explainer</option><option value="tutorial">Tutorial</option><option value="list">List</option><option value="review">Review</option><option value="story">Story</option></select></label>
-            <label class="full-row"><span>Channel goal</span><textarea name="goal" rows="2"></textarea></label>
-            <label class="full-row"><span>Target audience</span><textarea name="targetAudience" rows="2"></textarea></label>
-            <label><span>Brand voice</span><input name="brandVoice" placeholder="Clear, credible, engaging"></label>
-            <label><span>Timezone</span><input name="timezone" placeholder="America/Chicago"></label>
-            <label class="full-row"><span>Default call to action</span><input name="callToAction"></label>
-            <label class="full-row"><span>Visual direction</span><input name="visualStyle"></label>
-            <label class="full-row"><span>Blocked topics or terms</span><input name="bannedTopics" placeholder="term one, term two"><small>Quality review blocks content containing these terms.</small></label>
+          <div id="settings-identity" class="settings-section" data-settings-card="channel identity name language description pillars cadence format editorial creative">
+            <div class="settings-section-head">
+              <h3>Channel identity</h3>
+              <p>Local preferences that guide strategy, scripts, and reviews.</p>
+            </div>
+            <div class="form-grid">
+              <label><span>Channel name</span><input name="channelName" maxlength="120" required></label>
+              <label><span>Primary language</span><input name="language" maxlength="80" required></label>
+              <label class="full-row"><span>Canonical channel description · local preference</span><textarea name="channelDescription" maxlength="5000" rows="7"></textarea><small>Saving this does not change public YouTube metadata.</small></label>
+              <fieldset class="full-row pillar-options"><legend>Content pillars · interdisciplinary topics may use several</legend>
+                <label><input type="checkbox" name="contentPillars" value="human_history_evolution"> Human History &amp; Evolution</label>
+                <label><input type="checkbox" name="contentPillars" value="psychology_behavior"> Psychology &amp; Human Behavior</label>
+                <label><input type="checkbox" name="contentPillars" value="science_human_nature"> Science Behind Human Nature</label>
+              </fieldset>
+              <label><span>Weekly publication target</span><input name="cadenceTargetPerWeek" type="number" min="1" max="7"><small>Creator target, not measured publishing cadence.</small></label>
+              <label><span>Default format</span><select name="defaultStyle"><option value="explainer">Explainer</option><option value="tutorial">Tutorial</option><option value="list">List</option><option value="review">Review</option><option value="story">Story</option></select></label>
+              <label class="full-row"><span>Editorial direction</span><textarea name="editorialDirection" maxlength="4000" rows="3"></textarea></label>
+              <label class="full-row"><span>Creative preferences</span><textarea name="creativePreferences" maxlength="4000" rows="3"></textarea><small>Creator preferences guide planning; they are not measured audience findings.</small></label>
+            </div>
           </div>
-          <div class="settings-row">
-            <label class="toggle"><input id="approval-required" type="checkbox"><span></span> Require approval before scheduling</label>
-            <label class="toggle"><input id="notifications-enabled" type="checkbox"><span></span> Save operator notifications</label>
+
+          <div id="settings-guardrails" class="settings-section" data-settings-card="audience brand guardrails goal voice timezone cta visual blocked terms">
+            <div class="settings-section-head">
+              <h3>Audience &amp; brand guardrails</h3>
+              <p>Tone, voice, timezone, and blocked topics enforced during review.</p>
+            </div>
+            <div class="form-grid">
+              <label class="full-row"><span>Channel goal</span><textarea name="goal" rows="2"></textarea></label>
+              <label class="full-row"><span>Target audience</span><textarea name="targetAudience" rows="2"></textarea></label>
+              <label><span>Brand voice</span><input name="brandVoice" placeholder="Clear, credible, engaging"></label>
+              <label><span>Timezone</span><input name="timezone" placeholder="America/Chicago"></label>
+              <label class="full-row"><span>Default call to action</span><input name="callToAction"></label>
+              <label class="full-row"><span>Visual direction</span><input name="visualStyle"></label>
+              <label class="full-row"><span>Blocked topics or terms</span><input name="bannedTopics" placeholder="term one, term two"><small>Quality review blocks content containing these terms.</small></label>
+            </div>
           </div>
-          <div class="form-grid video-provider-settings">
-            <label><span>Video provider</span><select name="videoProvider"><option value="slideshow">Local slideshow · no provider cost</option><option value="auto">Automatic capability routing</option><option value="seedance">ByteDance Seedance 2.5</option><option value="minimax_h3">MiniMax H3</option><option value="google_omni">Google Gemini Omni Flash</option><option value="kling">Kuaishou Kling 3.0 Omni</option><option value="wan">Alibaba Wan 2.7</option></select><small id="video-provider-status">Provider credentials are checked at runtime.</small></label>
-            <label><span>Generation mode</span><select name="videoGenerationMode"><option value="hybrid">Hybrid · generated clips + local assembly</option><option value="slideshow">Local slideshow only</option></select></label>
-            <label><span>Clip duration</span><input name="videoClipDuration" type="number" min="3" max="30" step="1"></label>
-            <label><span>Paid seconds cap</span><input name="videoMaxGeneratedSeconds" type="number" min="0" max="600" step="1"><small>Maximum provider-generated seconds per production.</small></label>
+
+          <div id="settings-automation" class="settings-section" data-settings-card="automation approvals notifications">
+            <div class="settings-section-head">
+              <h3>Automation &amp; approvals</h3>
+              <p>Control human review requirements and local notifications.</p>
+            </div>
+            <div class="settings-row">
+              <label class="toggle"><input id="approval-required" type="checkbox"><span></span> Require approval before scheduling</label>
+              <label class="toggle"><input id="notifications-enabled" type="checkbox"><span></span> Save operator notifications</label>
+            </div>
           </div>
-          <div class="form-actions"><button type="submit" class="button primary">Save channel setup</button><button id="api-key-button" type="button" class="button secondary">Set dashboard API key</button></div>
+
+          <div id="settings-video" class="settings-section" data-settings-card="video production routing provider slideshow seedance minimax kling wan gemini clip duration cap">
+            <div class="settings-section-head">
+              <h3>Video production routing</h3>
+              <p>Select local rendering or configured external video providers.</p>
+            </div>
+            <div class="form-grid video-provider-settings">
+              <label><span>Video provider</span><select name="videoProvider"><option value="slideshow">Local slideshow · no provider cost</option><option value="auto">Automatic capability routing</option><option value="seedance">ByteDance Seedance 2.5</option><option value="minimax_h3">MiniMax H3</option><option value="google_omni">Google Gemini Omni Flash</option><option value="kling">Kuaishou Kling 3.0 Omni</option><option value="wan">Alibaba Wan 2.7</option></select><small id="video-provider-status">Provider credentials are checked at runtime.</small></label>
+              <label><span>Generation mode</span><select name="videoGenerationMode"><option value="hybrid">Hybrid · generated clips + local assembly</option><option value="slideshow">Local slideshow only</option></select></label>
+              <label><span>Clip duration</span><input name="videoClipDuration" type="number" min="3" max="30" step="1"></label>
+              <label><span>Paid seconds cap</span><input name="videoMaxGeneratedSeconds" type="number" min="0" max="600" step="1"><small>Maximum provider-generated seconds per production.</small></label>
+            </div>
+          </div>
+
+          <div class="form-actions sticky-save-bar">
+            <button type="submit" class="button primary">Save channel setup</button>
+            <button id="discard-settings-button" type="button" class="button ghost hidden">Discard changes</button>
+            <button id="api-key-button" type="button" class="button secondary">Set dashboard API key</button>
+          </div>
         </form>
       </section>
     </main>
   </div>
 
-  <dialog id="generate-dialog" class="dialog">
+  <dialog id="generate-dialog" class="dialog wizard-dialog">
     <form id="generate-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow">NEW GENERATION JOB</p><h2>Create a video</h2></div><button type="button" class="close-button" data-close>×</button></div>
-      <label><span>Topic <small>optional—leave blank for agent selection</small></span><input name="topic" maxlength="200" placeholder="How small teams can automate repetitive work"></label>
-      <div class="form-grid two">
-        <label><span>Format</span><select name="style"><option value="explainer">Explainer</option><option value="tutorial">Tutorial</option><option value="list">List</option><option value="review">Review</option><option value="story">Story</option></select></label>
-        <label><span>Length</span><select name="length"><option value="short">Short · 2–4 min</option><option value="medium" selected>Medium · 8–12 min</option><option value="long">Long · 15–20 min</option></select></label>
+      <div class="dialog-heading"><div><p class="eyebrow">Guided 8-stage workflow</p><h2>Create a video</h2></div><button type="button" class="close-button" data-close aria-label="Close">×</button></div>
+      <ol class="guided-stepper" aria-label="Production workflow stages">
+        <li class="guided-step active"><span>1</span>Topic</li>
+        <li class="guided-step"><span>2</span>Research</li>
+        <li class="guided-step"><span>3</span>Script</li>
+        <li class="guided-step"><span>4</span>Narration</li>
+        <li class="guided-step"><span>5</span>Visuals</li>
+        <li class="guided-step"><span>6</span>Assembly</li>
+        <li class="guided-step"><span>7</span>Packaging</li>
+        <li class="guided-step"><span>8</span>Review</li>
+      </ol>
+      <div class="wizard-paths" role="tablist" aria-label="Creation path">
+        <button type="button" class="seg-btn active" data-wizard-path="topic">From topic</button>
+        <button type="button" class="seg-btn" data-wizard-path="script">Existing script</button>
+        <button type="button" class="seg-btn" data-wizard-path="storyboard">Import storyboard</button>
+        <button type="button" class="seg-btn" data-wizard-path="continue">Continue project</button>
+        <button type="button" class="seg-btn" data-wizard-path="manual">Manual assets</button>
       </div>
-      <p class="callout">Generation runs in the background. You can follow each stage and cancel between stages.</p>
-      <div class="form-actions"><button type="submit" class="button primary">Start generation</button><button type="button" class="button ghost" data-close>Cancel</button></div>
+      <input type="hidden" name="creationPath" value="topic">
+      <div class="form-grid two">
+        <label class="full-row"><span>Working title / topic <small>optional—leave blank for agent selection</small></span><input name="topic" maxlength="200" placeholder="How small teams can automate repetitive work"></label>
+        <label><span>Format</span><select name="style"><option value="explainer">Explainer</option><option value="tutorial">Tutorial</option><option value="list">List</option><option value="review">Review</option><option value="story">Story</option></select></label>
+        <label><span>Target duration</span><select name="length"><option value="short">Short · 2–4 min</option><option value="medium" selected>Medium · 8–12 min</option><option value="long">Long · 15–20 min</option></select></label>
+        <label><span>Language</span><select name="language"><option value="en">English</option><option value="ur">Urdu (اردو)</option><option value="ar">Arabic (العربية)</option><option value="ja">Japanese (日本語)</option><option value="es">Spanish</option><option value="fr">French</option></select></label>
+        <label><span>Aspect ratio</span><select name="aspectRatio"><option value="16:9">Landscape 16:9</option><option value="9:16">Vertical Shorts 9:16</option><option value="1:1">Square 1:1</option></select></label>
+        <label><span>Category</span><select name="category"><option value="education">Education &amp; Explainer</option><option value="history">History &amp; Evolution</option><option value="psychology">Psychology &amp; Behavior</option><option value="science">Science &amp; Tech</option><option value="story">Illustrated Story</option></select></label>
+        <label><span>Workflow mode</span><select name="workflowMode"><option value="manual_local">Manual / Local (No paid APIs)</option><option value="assisted">Assisted (Requires configured keys)</option></select></label>
+        <label><span>Narration</span><select name="narrationPref"><option value="upload">Upload own recording</option><option value="local_speech">Local System.Speech (Windows)</option><option value="silent">Silent with captions</option></select></label>
+        <label><span>Output quality</span><select name="quality"><option value="1080p">Full HD 1080p</option><option value="720p">Standard HD 720p</option></select></label>
+      </div>
+      <div id="wizard-summary" class="wizard-summary" aria-live="polite"></div>
+      <div class="form-actions">
+        <button type="submit" class="button primary">Start generation</button>
+        <button type="button" id="wizard-save-draft" class="button secondary">Save incomplete draft</button>
+        <button type="button" id="wizard-open-studio" class="button ghost">Open in Creator tools</button>
+        <button type="button" class="button ghost" data-close>Cancel</button>
+      </div>
     </form>
   </dialog>
 
@@ -349,7 +920,7 @@
 
   <dialog id="idea-dialog" class="dialog">
     <form id="idea-form" method="dialog">
-      <div class="dialog-heading"><div><p class="eyebrow">BACKLOG</p><h2>Add a content idea</h2></div><button type="button" class="close-button" data-close>×</button></div>
+      <div class="dialog-heading"><div><p class="eyebrow">Backlog</p><h2>Add a content idea</h2></div><button type="button" class="close-button" data-close aria-label="Close">×</button></div>
       <label><span>Topic</span><input name="topic" maxlength="200" required></label>
       <label><span>Angle</span><textarea name="angle" rows="3" placeholder="What makes this take distinctive?"></textarea></label>
       <label><span>Why it is worth making</span><textarea name="rationale" rows="2"></textarea></label>
@@ -359,12 +930,38 @@
   </dialog>
 
   <dialog id="reference-dialog" class="dialog content-dialog"><div id="reference-detail"></div></dialog>
+
+  <dialog id="shortcuts-dialog" class="dialog">
+    <div class="dialog-heading"><div><p class="eyebrow">Productivity</p><h2>Keyboard shortcuts</h2></div><button type="button" class="close-button" data-close aria-label="Close">×</button></div>
+    <div class="shortcuts-grid">
+      <div class="shortcut-row"><span>Open command palette</span><span><kbd>Ctrl K</kbd> / <kbd>/</kbd></span></div>
+      <div class="shortcut-row"><span>Keyboard shortcuts help</span><span><kbd>?</kbd></span></div>
+      <div class="shortcut-row"><span>New video dialog</span><span><kbd>N</kbd></span></div>
+      <div class="shortcut-row"><span>Go to Overview / Pipeline / Calendar</span><span><kbd>G O</kbd> · <kbd>G P</kbd> · <kbd>G C</kbd></span></div>
+      <div class="shortcut-row"><span>Go to Visuals / Analytics / Settings</span><span><kbd>G V</kbd> · <kbd>G A</kbd> · <kbd>G S</kbd></span></div>
+      <div class="shortcut-row"><span>Previous / next manual shot</span><span><kbd>[</kbd> / <kbd>]</kbd></span></div>
+      <div class="shortcut-row"><span>Close dialog or exit focus mode</span><span><kbd>Esc</kbd></span></div>
+    </div>
+    <p class="muted-copy shortcuts-note">Single-key shortcuts stay disabled while typing in any input, textarea, or select control.</p>
+  </dialog>
+
+  <dialog id="onboarding-dialog" class="dialog">
+    <div class="dialog-heading"><div><p class="eyebrow">Welcome</p><h2>Studio onboarding checklist</h2></div><button type="button" class="close-button" data-close aria-label="Close">×</button></div>
+    <p class="muted-copy">No paid credentials are required to explore the workspace, import storyboards, review manual shots, or test local checks. Progress is saved in this browser.</p>
+    <div id="onboarding-checklist" class="onboarding-steps"></div>
+    <div class="form-actions">
+      <button type="button" id="onboarding-go-settings" class="button secondary">Open Settings</button>
+      <button type="button" id="onboarding-finish-btn" class="button primary" data-close>Done for now</button>
+    </div>
+  </dialog>
+
   <script src="/competitor-research.js" defer></script>
   <script src="/intelligence.js" defer></script>
   <script src="/visual-production.js" defer></script>
   <script src="/flowpilot.js" defer></script>
   <script src="/manual-shots.js" defer></script>
   <script src="/storyboard-import.js" defer></script>
+  <script src="/studio-tools.js" defer></script>
   <script src="/app.js" defer></script>
   <script src="/enhance.js" defer></script>
 </body>

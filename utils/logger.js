@@ -5,12 +5,13 @@ const chalk = require('chalk');
 function redactText(value) {
   return String(value)
     .replace(/\b(Bearer|Basic)\s+[^\s,;"]+/gi, '$1 [REDACTED]')
-    .replace(/(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|client[_-]?secret|password|key|signature|x-goog-signature|x-amz-signature)\s*=\s*)[^&\s"']+/gi, '$1[REDACTED]')
-    .replace(/\b(?:sk-[\w-]{12,}|AIza[\w-]{20,})/g, '[REDACTED]');
+    .replace(/(\b(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|webhook[_-]?secret|password|key|signature|x-goog-signature|x-amz-signature)\s*=\s*)[^&\s"']+/gi, '$1[REDACTED]')
+    .replace(/("(?:api[_-]?key|access[_-]?token|refresh[_-]?token|id[_-]?token|client[_-]?secret|webhook[_-]?secret|password|token|authorization)"\s*:\s*")[^"]+"/gi, '$1[REDACTED]"')
+    .replace(/\b(?:sk-[\w-]{12,}|AIza[\w-]{20,}|ghp_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[bpars]-[A-Za-z0-9-]{16,})/g, '[REDACTED]');
 }
 
 function logValue(key, value) {
-  if (/^(?:authorization|proxy-authorization|cookie|set-cookie|password|api[_-]?key|x-api-key|(?:access|refresh|id)[_-]?token|token|client[_-]?secret|private[_-]?key)$/i.test(key)) return '[REDACTED]';
+  if (/^(?:authorization|proxy-authorization|cookie|set-cookie|password|api[_-]?key|x-api-key|x-goog-api-key|(?:access|refresh|id)[_-]?token|token|client[_-]?secret|webhook[_-]?secret|private[_-]?key|session(?:id)?|secret)$/i.test(key)) return '[REDACTED]';
   if (typeof value === 'bigint') return value.toString();
   return typeof value === 'string' ? redactText(value) : value;
 }

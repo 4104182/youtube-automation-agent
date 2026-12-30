@@ -1,0 +1,1569 @@
+/* ============================================================
+   Phase 4 Creator Tools Workspace
+   - Professional Script Editor (versions, diff, Unicode/RTL, autosave)
+   - Canvas Thumbnail Studio (layers, drag/resize/rotate, presets, previews, export)
+   - Centralized Media Asset Library (grid/list, filters, dedupe, reuse, protection)
+   - Audio & Voiceover Workspace (decoded waveform, seek, speed, volume, scene markers)
+   - Advanced Subtitle Editor (SRT/VTT, split/merge/offset, overlap/CPS, styling)
+   - Export Center & Free/Local Capability Matrix
+   - Enhanced 8-Stage Creation Wizard Summary & Draft Save
+   ============================================================ */
+/* global ui, api, escapeHTML, showToast, Blob, FileReader, Image, AudioContext, URLSearchParams, navigator */
+(() => {
+  'use strict';
+
+  const $ = s => document.querySelector(s);
+  const $$ = s => Array.from(document.querySelectorAll(s));
+  const DEFAULT_PROJECT_ID = 'local_workspace';
+
+  const state = {
+    initialized: false,
+    activeTab: 'script',
+    projectId: DEFAULT_PROJECT_ID,
+    projects: [],
+    capabilities: null,
+    // Script Studio
+    script: {
+      title: '',
+      body: '',
+      language: 'en',
+      direction: 'auto',
+      paceWpm: 150,
+      revisions: [],
+      baseRevision: 0,
+      approvedRevision: null,
+      undoStack: [],
+      redoStack: [],
+      dirty: false,
+      saveTimer: null,
+      compareRev: null,
+      recoveryDraft: null
+    },
+    // Thumbnail Studio
+    thumb: {
+      id: null,
+      title: 'Episode Thumbnail',
+      preset: 'youtube_16_9',
+      width: 1280,
+      height: 720,
+      bgColor: '#13141A',
+      safeGuides: true,
+      compareMode: false,
+      selectedId: null,
+      layers: [],
+      imagesCache: new Map(),
+      undoStack: [],
+      redoStack: [],
+      dragging: null,
+      savedList: [],
+      exportHistory: []
+    },
+    // Asset Library
+    assets: {
+      items: [],
+      total: 0,
+      layout: 'grid',
+      search: '',
+      kind: '',
+      sort: 'newest',
+      favOnly: false
+    },
+    // Audio & Subtitles
+    audio: {
+      assetId: '',
+      url: '',
+      duration: 0,
+      peaks: [],
+      peakSource: 'none',
+      currentTime: 0,
+      rate: 1,
+      volume: 1,
+      timingSource: 'estimated'
+    },
+    subs: {
+      revision: 0,
+      language: 'en',
+      cues: [],
+      style: { fontSize: 28, textColor: '#FFFFFF', backgroundColor: '#000000', outline: true, position: 'bottom', align: 'center' },
+      search: ''
+    },
+    exports: []
+  };
+
+  const PRESETS = {
+    youtube_16_9: { width: 1280, height: 720, label: 'YouTube 16:9 (1280×720)' },
+    vertical_9_16: { width: 1080, height: 1920, label: 'Shorts 9:16 (1080×1920)' },
+    square_1_1: { width: 1080, height: 1080, label: 'Square 1:1 (1080×1080)' }
+  };
+
+  function setSaveStatus(label, kind = 'unverified') {
+    const el = $('#studio-save-status');
+    if (!el) return;
+    el.textContent = label;
+    el.className = `status ${kind}`;
+  }
+
+  function safeStorageGet(key) {
+    try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch { return null; }
+  }
+  function safeStorageSet(key, value) {
+    try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* ignore quota */ }
+  }
+  function safeStorageRemove(key) {
+    try { localStorage.removeItem(key); } catch { /* ignore */ }
+  }
+
+  function countWords(text) {
+    const cleaned = String(text || '').trim();
+    if (!cleaned) return 0;
+    const cjk = (cleaned.match(/[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/g) || []).length;
+    const nonCjk = cleaned.replace(/[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/g, ' ').trim();
+    return (nonCjk ? nonCjk.split(/\s+/).filter(Boolean).length : 0) + Math.round(cjk / 2);
+  }
+
+  function fmtDur(sec) {
+    const s = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(s / 60);
+    const r = Math.floor(s % 60);
+    return `${m}:${String(r).padStart(2, '0')}`;
+  }
+
+  function fmtTs(sec, sep = '.') {
+    const totalMs = Math.round(Math.max(0, Number(sec) || 0) * 1000);
+    const h = Math.floor(totalMs / 3600000);
+    const m = Math.floor((totalMs % 3600000) / 60000);
+    const s = Math.floor((totalMs % 60000) / 1000);
+    const ms = totalMs % 1000;
+    return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}${sep}${String(ms).padStart(3, '0')}`;
+  }
+
+  function parseTs(str) {
+    const m = String(str || '').trim().replace(',', '.').match(/^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$/);
+    if (!m) return null;
+    const hrs = Number(m[1] || 0);
+    const mins = Number(m[2]);
+    const secs = Number(m[3]);
+    const ms = Number(String(m[4] || '0').padEnd(3, '0').slice(0, 3));
+    if (mins >= 60 || secs >= 60) return null;
+    return hrs * 3600 + mins * 60 + secs + ms / 1000;
+  }
+
+  function parseSubsText(raw) {
+    const text = String(raw || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^WEBVTT[^\n]*\n+/i, '').trim();
+    if (!text) return [];
+    const out = [];
+    for (const block of text.split(/\n{2,}/)) {
+      const lines = block.split('\n').map(l => l.trimEnd());
+      if (!lines.length || /^NOTE\b/i.test(lines[0])) continue;
+      const ti = lines[0].includes('-->') ? 0 : (lines[1]?.includes('-->') ? 1 : -1);
+      if (ti < 0) continue;
+      const m = lines[ti].match(/^([0-9:,.]+)\s*-->\s*([0-9:,.]+)/);
+      if (!m) continue;
+      const start = parseTs(m[1]);
+      const end = parseTs(m[2]);
+      const body = lines.slice(ti + 1).join('\n').trim();
+      if (start !== null && end !== null && body) {
+        out.push({ id: `cue_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, start, end, text: body });
+      }
+    }
+    return out;
+  }
+
+  function formatSRT(cues) {
+    return cues.map((c, i) => `${i + 1}\n${fmtTs(c.start, ',')} --> ${fmtTs(c.end, ',')}\n${String(c.text || '').trim()}\n`).join('\n');
+  }
+
+  function formatVTT(cues, style = {}) {
+    const hasStyle = style && (style.fontSize || style.textColor || style.backgroundColor);
+    const styleBlock = hasStyle
+      ? `STYLE\n::cue {\n  font-size: ${Math.max(12, Math.min(72, Number(style.fontSize) || 28))}px;\n  color: ${/^#[0-9a-fA-F]{6}$/.test(style.textColor || '') ? style.textColor : '#FFFFFF'};\n  background-color: ${/^#[0-9a-fA-F]{6}$/.test(style.backgroundColor || '') ? style.backgroundColor : '#000000'};\n}\n\n`
+      : '';
+    const align = ['start', 'center', 'end'].includes(style.align) ? ` align:${style.align}` : '';
+    const line = style.position === 'top' ? ' line:8%' : style.position === 'middle' ? ' line:50%' : '';
+    return `WEBVTT\n\n${styleBlock}${cues.map((c, i) => `${i + 1}\n${fmtTs(c.start, '.')} --> ${fmtTs(c.end, '.')}${align}${line}\n${String(c.text || '').trim()}\n`).join('\n')}`;
+  }
+
+  function fmtBytes(bytes) {
+    const b = Number(bytes) || 0;
+    if (b < 1024) return `${b} B`;
+    if (b < 1024 * 1024) return `${(b / 1024).toFixed(1)} KB`;
+    return `${(b / (1024 * 1024)).toFixed(2)} MB`;
+  }
+
+  function downloadText(fileName, content, mime = 'text/plain;charset=utf-8') {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function localApiKey() {
+    try { return localStorage.getItem('yaa_api_key') || ''; } catch { return ''; }
+  }
+
+  async function apiRaw(url, method, body, headers = {}) {
+    const key = localApiKey();
+    const res = await fetch(url, {
+      method,
+      body,
+      headers: { ...(key ? { 'x-api-key': key } : {}), ...headers }
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
+    return data;
+  }
+
+  function diffLinesSimple(oldText, newText) {
+    const a = String(oldText || '').split('\n');
+    const b = String(newText || '').split('\n');
+    const max = Math.max(a.length, b.length);
+    const rows = [];
+    for (let i = 0; i < Math.min(max, 250); i += 1) {
+      if (a[i] === b[i]) rows.push({ type: 'same', line: i + 1, text: a[i] ?? '' });
+      else {
+        if (a[i] !== undefined) rows.push({ type: 'rem', line: i + 1, text: a[i] });
+        if (b[i] !== undefined) rows.push({ type: 'add', line: i + 1, text: b[i] });
+      }
+    }
+    return rows;
+  }
+
+  // ---------- Initialization & Tabs ----------
+  async function initStudioTools() {
+    if (state.initialized) return;
+    state.initialized = true;
+
+    $$('[data-studio-tab]').forEach(btn => {
+      btn.addEventListener('click', () => switchStudioTab(btn.dataset.studioTab));
+    });
+
+    const select = $('#studio-project-select');
+    if (select) {
+      select.addEventListener('change', async () => {
+        if (state.script.dirty && !confirm('You have unsaved script changes. Switch project anyway?')) {
+          select.value = state.projectId;
+          return;
+        }
+        state.projectId = select.value || DEFAULT_PROJECT_ID;
+        await loadProjectData();
+      });
+    }
+
+    window.addEventListener('beforeunload', event => {
+      if (state.script.dirty) {
+        event.preventDefault();
+        event.returnValue = '';
+      }
+    });
+
+    // Wizard is initialized at startup, independently of this view.
+  }
+
+  async function loadProjectList() {
+    try {
+      const res = await api('/api/studio/projects');
+      state.projects = Array.isArray(res.result) ? res.result : [];
+    } catch {
+      state.projects = [];
+    }
+    const select = $('#studio-project-select');
+    if (!select) return;
+    const opts = [{ id: DEFAULT_PROJECT_ID, title: 'Local Workspace (Standalone)' }, ...state.projects];
+    if (!opts.some(p => p.id === state.projectId)) state.projectId = DEFAULT_PROJECT_ID;
+    select.innerHTML = opts.map(p => `<option value="${escapeHTML(p.id)}" ${p.id === state.projectId ? 'selected' : ''}>${escapeHTML(p.title)}</option>`).join('');
+  }
+
+  async function loadProjectData() {
+    await Promise.allSettled([
+      loadScriptData(),
+      loadSubtitlesData(),
+      loadAssetsData(),
+      loadThumbnailsData(),
+      loadExportsData(),
+      loadCapabilitiesData()
+    ]);
+    renderActiveTab();
+  }
+
+  window.renderStudioTools = async function renderStudioTools() {
+    await initStudioTools();
+    await loadProjectList();
+    await loadProjectData();
+  };
+
+  function switchStudioTab(tab) {
+    state.activeTab = tab;
+    $$('[data-studio-tab]').forEach(btn => {
+      const active = btn.dataset.studioTab === tab;
+      btn.classList.toggle('active', active);
+      btn.setAttribute('aria-selected', active ? 'true' : 'false');
+    });
+    $$('.studio-tabpanel').forEach(p => p.classList.toggle('active', p.id === `studio-panel-${tab}`));
+    renderActiveTab();
+  }
+
+  function renderActiveTab() {
+    if (state.activeTab === 'script') renderScriptPanel();
+    else if (state.activeTab === 'thumbnails') renderThumbPanel();
+    else if (state.activeTab === 'assets') renderAssetsPanel();
+    else if (state.activeTab === 'audio') renderAudioSubsPanel();
+    else if (state.activeTab === 'exports') renderExportsPanel();
+    else if (state.activeTab === 'free') renderFreeGuidePanel();
+  }
+
+  // ---------- 1. Script Studio ----------
+  async function loadScriptData() {
+    try {
+      const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`);
+      const data = res.result || {};
+      state.script.revisions = data.revisions || [];
+      state.script.baseRevision = data.latestRevision || 0;
+      state.script.approvedRevision = data.approvedRevision || null;
+      const latest = state.script.revisions[0] || data.legacySeed;
+      state.script.title = latest?.title || '';
+      state.script.body = latest?.body || '';
+      state.script.language = latest?.language || 'en';
+      state.script.direction = latest?.direction || 'auto';
+      state.script.paceWpm = latest?.paceWpm || 150;
+      state.script.dirty = false;
+      state.script.compareRev = null;
+      state.script.undoStack = [state.script.body];
+      state.script.redoStack = [];
+    } catch {
+      state.script.revisions = [];
+    }
+    // Check local crash-recovery draft
+    const localDraft = safeStorageGet(`yaa_script_draft_${state.projectId}`);
+    if (localDraft && localDraft.body !== state.script.body && localDraft.body) {
+      state.script.recoveryDraft = localDraft;
+    } else {
+      state.script.recoveryDraft = null;
+    }
+  }
+
+  function scheduleScriptAutosave() {
+    state.script.dirty = true;
+    setSaveStatus('Unsaved changes', 'warning');
+    clearTimeout(state.script.saveTimer);
+    state.script.saveTimer = setTimeout(async () => {
+      safeStorageSet(`yaa_script_draft_${state.projectId}`, {
+        title: state.script.title,
+        body: state.script.body,
+        language: state.script.language,
+        direction: state.script.direction,
+        paceWpm: state.script.paceWpm,
+        baseRevision: state.script.baseRevision,
+        updatedAt: new Date().toISOString()
+      });
+      setSaveStatus('Saving draft…', 'unverified');
+      try {
+        await api(`/api/studio/drafts/${encodeURIComponent(`script_${state.projectId}`)}`, {
+          method: 'PUT',
+          body: JSON.stringify({
+            productionId: state.projectId,
+            baseRevision: state.script.baseRevision,
+            payload: { title: state.script.title, body: state.script.body, language: state.script.language, direction: state.script.direction, paceWpm: state.script.paceWpm }
+          })
+        });
+        setSaveStatus(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
+      } catch {
+        setSaveStatus('Saved locally in browser', 'warning');
+      }
+    }, 900);
+  }
+
+  function renderScriptPanel() {
+    const panel = $('#studio-panel-script');
+    if (!panel) return;
+    const words = countWords(state.script.body);
+    const chars = [...state.script.body].length;
+    const estSec = words > 0 ? (words / state.script.paceWpm) * 60 : 0;
+    const paragraphs = state.script.body.split(/\n{2,}/).filter(p => p.trim());
+    const approvedNote = state.script.approvedRevision
+      ? `<span class="status approved">Approved rev ${state.script.approvedRevision} protected — edits save as new draft</span>`
+      : '';
+
+    const recoveryHTML = state.script.recoveryDraft
+      ? `<div class="callout studio-recovery-banner">
+          <span>Recovered unsaved draft from ${escapeHTML(new Date(state.script.recoveryDraft.updatedAt).toLocaleString())}.</span>
+          <div class="inline-actions">
+            <button type="button" class="button secondary small" id="scr-recover-yes">Restore draft</button>
+            <button type="button" class="button ghost small" id="scr-recover-no">Discard</button>
+          </div>
+        </div>`
+      : '';
+
+    const compareTarget = state.script.compareRev !== null
+      ? state.script.revisions.find(r => r.revision === Number(state.script.compareRev))
+      : null;
+
+    const diffHTML = compareTarget
+      ? `<div class="panel studio-diff-panel">
+          <div class="panel-heading"><h3>Compare rev ${compareTarget.revision} → Current editor</h3><button type="button" class="button ghost small" id="scr-close-diff">Close</button></div>
+          <div class="studio-diff-lines">${diffLinesSimple(compareTarget.body, state.script.body).map(r => `<div class="diff-line diff-${r.type}"><span>${r.line}</span><code>${escapeHTML(r.text)}</code></div>`).join('')}</div>
+        </div>`
+      : '';
+
+    panel.innerHTML = `
+      ${recoveryHTML}
+      <div class="studio-grid-script">
+        <div class="panel studio-script-main">
+          <div class="studio-toolbar">
+            <input id="scr-title" type="text" maxlength="300" placeholder="Script working title…" value="${escapeHTML(state.script.title)}" aria-label="Script title">
+            <select id="scr-lang" aria-label="Script language">
+              ${[['en', 'English'], ['ur', 'Urdu (اردو)'], ['ar', 'Arabic (العربية)'], ['ja', 'Japanese (日本語)'], ['es', 'Spanish'], ['fr', 'French'], ['other', 'Other']].map(([v, l]) => `<option value="${v}" ${state.script.language === v ? 'selected' : ''}>${l}</option>`).join('')}
+            </select>
+            <select id="scr-dir" aria-label="Text direction">
+              <option value="auto" ${state.script.direction === 'auto' ? 'selected' : ''}>Auto dir</option>
+              <option value="ltr" ${state.script.direction === 'ltr' ? 'selected' : ''}>LTR</option>
+              <option value="rtl" ${state.script.direction === 'rtl' ? 'selected' : ''}>RTL</option>
+            </select>
+            <select id="scr-pace" aria-label="Reading pace">
+              ${[110, 130, 150, 170, 190].map(w => `<option value="${w}" ${state.script.paceWpm === w ? 'selected' : ''}>${w} WPM</option>`).join('')}
+            </select>
+            <button type="button" class="button ghost small" id="scr-fullscreen-btn" title="Fullscreen editor">Fullscreen</button>
+          </div>
+          <div class="studio-toolbar compact">
+            <button type="button" class="button ghost small" id="scr-undo">Undo</button>
+            <button type="button" class="button ghost small" id="scr-redo">Redo</button>
+            <button type="button" class="button ghost small" id="scr-insert-scene">+ Scene break</button>
+            <button type="button" class="button ghost small" id="scr-copy">Copy</button>
+            <label class="button ghost small studio-file-btn">Import TXT<input type="file" id="scr-import-file" accept=".txt,.md,text/plain" hidden></label>
+            <button type="button" class="button ghost small" id="scr-download">Download TXT</button>
+            <span class="studio-spacer"></span>
+            <input id="scr-find" type="search" placeholder="Find…" aria-label="Find text">
+            <input id="scr-replace" type="text" placeholder="Replace…" aria-label="Replace text">
+            <button type="button" class="button secondary small" id="scr-replace-btn">Replace all</button>
+          </div>
+          <textarea id="scr-body" class="studio-script-textarea" dir="${escapeHTML(state.script.direction)}" placeholder="Write or paste your script here… Supports English, Urdu (اردو), Arabic (العربية), Japanese (日本語), and full Unicode formatting.">${escapeHTML(state.script.body)}</textarea>
+          <div class="studio-metrics-bar">
+            <span><strong id="scr-words">${words.toLocaleString()}</strong> words</span>
+            <span><strong id="scr-chars">${chars.toLocaleString()}</strong> chars</span>
+            <span>Est. narration: <strong id="scr-est">${fmtDur(estSec)}</strong> <small>(estimated @ ${state.script.paceWpm} WPM — not recorded audio)</small></span>
+            ${approvedNote}
+            <span class="studio-spacer"></span>
+            <input id="scr-note" type="text" maxlength="200" placeholder="Revision note (optional)" aria-label="Revision note">
+            <button type="button" class="button primary small" id="scr-save-rev">Save revision</button>
+          </div>
+          ${diffHTML}
+        </div>
+        <aside class="studio-script-side">
+          <div class="panel">
+            <h3>Paragraphs (${paragraphs.length})</h3>
+            <div class="studio-para-list">
+              ${paragraphs.length ? paragraphs.slice(0, 60).map((p, i) => `<button type="button" class="studio-para-item" data-para-idx="${i}"><span>${i + 1}</span>${escapeHTML(p.replace(/\s+/g, ' ').slice(0, 56))}</button>`).join('') : '<p class="muted-copy">Paragraphs appear as you write.</p>'}
+            </div>
+          </div>
+          <div class="panel">
+            <h3>Version history (${state.script.revisions.length})</h3>
+            <div class="studio-rev-list">
+              ${state.script.revisions.length ? state.script.revisions.map(r => `
+                <article class="studio-rev-item">
+                  <div class="studio-rev-head"><strong>Rev ${r.revision}</strong> ${r.isApproved ? '<span class="status approved">Approved</span>' : '<span class="status unverified">Draft</span>'}</div>
+                  <small>${escapeHTML(new Date(r.createdAt).toLocaleString())} · ${r.wordCount} words</small>
+                  ${r.authorNote ? `<p class="muted-copy">${escapeHTML(r.authorNote)}</p>` : ''}
+                  <div class="inline-actions">
+                    <button type="button" class="button ghost small" data-scr-compare="${r.revision}">Compare</button>
+                    <button type="button" class="button secondary small" data-scr-restore="${r.revision}">Restore</button>
+                  </div>
+                </article>`).join('') : '<p class="muted-copy">Save a revision to create reversible version history.</p>'}
+            </div>
+          </div>
+        </aside>
+      </div>`;
+
+    const textarea = $('#scr-body');
+    const updateCounts = () => {
+      const w = countWords(state.script.body);
+      $('#scr-words').textContent = w.toLocaleString();
+      $('#scr-chars').textContent = [...state.script.body].length.toLocaleString();
+      $('#scr-est').textContent = fmtDur((w / state.script.paceWpm) * 60);
+    };
+    textarea.addEventListener('input', () => {
+      const val = textarea.value;
+      if (state.script.undoStack[state.script.undoStack.length - 1] !== val) {
+        state.script.undoStack.push(val);
+        if (state.script.undoStack.length > 60) state.script.undoStack.shift();
+        state.script.redoStack = [];
+      }
+      state.script.body = val;
+      updateCounts();
+      scheduleScriptAutosave();
+    });
+    $('#scr-title').addEventListener('input', e => { state.script.title = e.target.value; scheduleScriptAutosave(); });
+    $('#scr-lang').addEventListener('change', e => { state.script.language = e.target.value; scheduleScriptAutosave(); });
+    $('#scr-dir').addEventListener('change', e => { state.script.direction = e.target.value; textarea.dir = e.target.value; scheduleScriptAutosave(); });
+    $('#scr-pace').addEventListener('change', e => { state.script.paceWpm = Number(e.target.value); updateCounts(); scheduleScriptAutosave(); });
+    $('#scr-undo').addEventListener('click', () => {
+      if (state.script.undoStack.length <= 1) return;
+      state.script.redoStack.push(state.script.undoStack.pop());
+      state.script.body = state.script.undoStack[state.script.undoStack.length - 1];
+      textarea.value = state.script.body;
+      updateCounts();
+      scheduleScriptAutosave();
+    });
+    $('#scr-redo').addEventListener('click', () => {
+      if (!state.script.redoStack.length) return;
+      const next = state.script.redoStack.pop();
+      state.script.undoStack.push(next);
+      state.script.body = next;
+      textarea.value = next;
+      updateCounts();
+      scheduleScriptAutosave();
+    });
+    $('#scr-insert-scene').addEventListener('click', () => {
+      const pos = textarea.selectionStart || textarea.value.length;
+      const marker = `\n\n[SCENE ${paragraphs.length + 1}]\n`;
+      textarea.value = textarea.value.slice(0, pos) + marker + textarea.value.slice(pos);
+      state.script.body = textarea.value;
+      updateCounts();
+      scheduleScriptAutosave();
+    });
+    $('#scr-copy').addEventListener('click', async () => {
+      try { await navigator.clipboard.writeText(state.script.body); showToast('Script copied to clipboard.'); }
+      catch { showToast('Clipboard permission denied.', 'error'); }
+    });
+    $('#scr-download').addEventListener('click', () => {
+      downloadText(`${state.projectId}_script.txt`, state.script.body);
+      showToast('Script TXT downloaded.');
+    });
+    $('#scr-import-file').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) return showToast('TXT file exceeds 2 MB limit.', 'error');
+      const text = await file.text();
+      state.script.body = text.normalize('NFC');
+      textarea.value = state.script.body;
+      updateCounts();
+      scheduleScriptAutosave();
+      showToast(`Imported ${file.name}.`);
+    });
+    $('#scr-replace-btn').addEventListener('click', () => {
+      const find = $('#scr-find').value;
+      const repl = $('#scr-replace').value;
+      if (!find) return;
+      const parts = state.script.body.split(find);
+      if (parts.length <= 1) return showToast('Text not found.', 'warning');
+      state.script.body = parts.join(repl);
+      textarea.value = state.script.body;
+      updateCounts();
+      scheduleScriptAutosave();
+      showToast(`Replaced ${parts.length - 1} occurrence(s).`);
+    });
+    $('#scr-fullscreen-btn').addEventListener('click', () => {
+      const main = panel.querySelector('.studio-script-main');
+      main.classList.toggle('is-fullscreen');
+      $('#scr-fullscreen-btn').textContent = main.classList.contains('is-fullscreen') ? 'Exit fullscreen' : 'Fullscreen';
+    });
+    $('#scr-save-rev').addEventListener('click', async () => {
+      try {
+        setSaveStatus('Saving revision…', 'unverified');
+        const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`, {
+          method: 'POST',
+          body: JSON.stringify({
+            title: state.script.title,
+            body: state.script.body,
+            language: state.script.language,
+            direction: state.script.direction,
+            paceWpm: state.script.paceWpm,
+            baseRevision: state.script.baseRevision,
+            authorNote: $('#scr-note').value,
+            isDraft: true
+          })
+        });
+        safeStorageRemove(`yaa_script_draft_${state.projectId}`);
+        state.script.recoveryDraft = null;
+        await loadScriptData();
+        setSaveStatus(`Saved rev ${res.result?.revision ?? state.script.baseRevision}`, 'passed');
+        showToast(`Saved script revision ${res.result?.revision}.`);
+        renderScriptPanel();
+      } catch (err) {
+        setSaveStatus('Save conflict / error', 'failed');
+        showToast(err.message, 'error');
+      }
+    });
+    panel.querySelectorAll('[data-para-idx]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.paraIdx);
+        const chunks = textarea.value.split(/(\n{2,})/);
+        let offset = 0, seen = 0;
+        for (const chunk of chunks) {
+          if (chunk.trim()) {
+            if (seen === idx) break;
+            seen += 1;
+          }
+          offset += chunk.length;
+        }
+        textarea.focus();
+        textarea.setSelectionRange(offset, offset);
+      });
+    });
+    panel.querySelectorAll('[data-scr-compare]').forEach(btn => {
+      btn.addEventListener('click', () => { state.script.compareRev = Number(btn.dataset.scrCompare); renderScriptPanel(); });
+    });
+    panel.querySelectorAll('[data-scr-restore]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const rev = Number(btn.dataset.scrRestore);
+        if (!confirm(`Restore revision ${rev} as a new draft revision?`)) return;
+        try {
+          await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts/restore`, {
+            method: 'POST',
+            body: JSON.stringify({ revision: rev })
+          });
+          await loadScriptData();
+          showToast(`Restored revision ${rev} as new draft.`);
+          renderScriptPanel();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    });
+    $('#scr-close-diff')?.addEventListener('click', () => { state.script.compareRev = null; renderScriptPanel(); });
+    $('#scr-recover-yes')?.addEventListener('click', () => {
+      const d = state.script.recoveryDraft;
+      if (!d) return;
+      state.script.title = d.title || '';
+      state.script.body = d.body || '';
+      state.script.recoveryDraft = null;
+      state.script.dirty = true;
+      renderScriptPanel();
+      showToast('Recovered unsaved draft.');
+    });
+    $('#scr-recover-no')?.addEventListener('click', () => {
+      safeStorageRemove(`yaa_script_draft_${state.projectId}`);
+      state.script.recoveryDraft = null;
+      renderScriptPanel();
+    });
+  }
+
+  // ---------- 2. Thumbnail Studio (Native Canvas) ----------
+  function pushThumbUndo() {
+    state.thumb.undoStack.push(JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers }));
+    if (state.thumb.undoStack.length > 40) state.thumb.undoStack.shift();
+    state.thumb.redoStack = [];
+  }
+
+  async function loadThumbnailsData() {
+    try {
+      const res = await api('/api/studio/thumbnails');
+      state.thumb.savedList = Array.isArray(res.result) ? res.result : [];
+    } catch {
+      state.thumb.savedList = [];
+    }
+    if (!state.thumb.layers.length) {
+      state.thumb.layers = [
+        { id: 'lyr_shape_1', type: 'rect', x: 70, y: 120, w: 540, h: 480, color: '#6E56CF', opacity: 0.22, rotation: 0 },
+        { id: 'lyr_text_1', type: 'text', x: 110, y: 260, text: 'MAIN HOOK TITLE', fontSize: 82, fontWeight: '700', color: '#FAFAFA', outlineColor: '#0A0B0E', outlineWidth: 6, shadow: true, align: 'left', rotation: 0 }
+      ];
+      state.thumb.selectedId = 'lyr_text_1';
+      state.thumb.undoStack = [JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers })];
+    }
+  }
+
+  function drawThumbCanvas(canvas, showGuides = false) {
+    if (!canvas) return;
+    canvas.width = state.thumb.width;
+    canvas.height = state.thumb.height;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = state.thumb.bgColor || '#13141A';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    for (const lyr of state.thumb.layers) {
+      ctx.save();
+      ctx.globalAlpha = lyr.opacity ?? 1;
+      const cx = (lyr.x || 0) + (lyr.w || 0) / 2;
+      const cy = (lyr.y || 0) + (lyr.h || 0) / 2;
+      if (lyr.type === 'image') {
+        const img = state.thumb.imagesCache.get(lyr.src);
+        if (img && img.complete) {
+          ctx.translate(cx, cy);
+          ctx.rotate(((lyr.rotation || 0) * Math.PI) / 180);
+          const zoom = lyr.zoom || 1;
+          ctx.drawImage(img, -(lyr.w * zoom) / 2, -(lyr.h * zoom) / 2, lyr.w * zoom, lyr.h * zoom);
+        }
+      } else if (lyr.type === 'rect') {
+        ctx.translate(cx, cy);
+        ctx.rotate(((lyr.rotation || 0) * Math.PI) / 180);
+        ctx.fillStyle = lyr.color || '#6E56CF';
+        ctx.fillRect(-lyr.w / 2, -lyr.h / 2, lyr.w, lyr.h);
+      } else if (lyr.type === 'circle') {
+        ctx.translate(cx, cy);
+        ctx.fillStyle = lyr.color || '#6E56CF';
+        ctx.beginPath();
+        ctx.arc(0, 0, Math.min(lyr.w, lyr.h) / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else if (lyr.type === 'text') {
+        ctx.translate(lyr.x || 0, lyr.y || 0);
+        ctx.rotate(((lyr.rotation || 0) * Math.PI) / 180);
+        ctx.font = `${lyr.fontWeight || '700'} ${lyr.fontSize || 72}px Inter, system-ui, sans-serif`;
+        ctx.textAlign = lyr.align || 'left';
+        ctx.textBaseline = 'top';
+        if (lyr.shadow) {
+          ctx.shadowColor = 'rgba(0,0,0,0.65)';
+          ctx.shadowBlur = 14;
+          ctx.shadowOffsetY = 6;
+        }
+        const lines = String(lyr.text || '').split('\n');
+        lines.forEach((line, idx) => {
+          const ly = idx * ((lyr.fontSize || 72) * 1.15);
+          if ((lyr.outlineWidth || 0) > 0) {
+            ctx.strokeStyle = lyr.outlineColor || '#000000';
+            ctx.lineWidth = lyr.outlineWidth;
+            ctx.strokeText(line, 0, ly);
+          }
+          ctx.fillStyle = lyr.color || '#FFFFFF';
+          ctx.fillText(line, 0, ly);
+        });
+      }
+      ctx.restore();
+    }
+    if (showGuides && state.thumb.safeGuides) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(110, 86, 207, 0.7)';
+      ctx.setLineDash([12, 10]);
+      ctx.lineWidth = 3;
+      const m = Math.round(canvas.width * 0.05);
+      ctx.strokeRect(m, m, canvas.width - m * 2, canvas.height - m * 2);
+      ctx.restore();
+    }
+  }
+
+  function refreshThumbPreviews() {
+    const main = $('#thumb-canvas');
+    drawThumbCanvas(main, true);
+    ['#thumb-prev-desktop', '#thumb-prev-mobile', '#thumb-prev-small'].forEach(sel => {
+      const target = $(sel);
+      if (!target || !main) return;
+      target.width = main.width;
+      target.height = main.height;
+      drawThumbCanvas(target, false);
+    });
+  }
+
+  function renderThumbPanel() {
+    const panel = $('#studio-panel-thumbnails');
+    if (!panel) return;
+    const sel = state.thumb.layers.find(l => l.id === state.thumb.selectedId);
+    panel.innerHTML = `
+      <div class="studio-thumb-grid">
+        <div class="panel">
+          <div class="studio-toolbar">
+            <input id="thm-title" type="text" value="${escapeHTML(state.thumb.title)}" placeholder="Thumbnail title" aria-label="Thumbnail title">
+            <select id="thm-preset" aria-label="Canvas preset">
+              ${Object.entries(PRESETS).map(([k, p]) => `<option value="${k}" ${state.thumb.preset === k ? 'selected' : ''}>${p.label}</option>`).join('')}
+            </select>
+            <label class="button secondary small studio-file-btn">Upload image<input id="thm-img-upload" type="file" accept="image/png,image/jpeg,image/webp" hidden></label>
+            <button type="button" class="button ghost small" id="thm-add-text">+ Text</button>
+            <button type="button" class="button ghost small" id="thm-add-rect">+ Rect</button>
+            <button type="button" class="button ghost small" id="thm-add-circle">+ Circle</button>
+          </div>
+          <div class="studio-toolbar compact">
+            <label class="inline-check">BG <input id="thm-bg" type="color" value="${escapeHTML(state.thumb.bgColor)}"></label>
+            <label class="inline-check"><input id="thm-guides" type="checkbox" ${state.thumb.safeGuides ? 'checked' : ''}> Safe guides</label>
+            <button type="button" class="button ghost small" id="thm-undo">Undo</button>
+            <button type="button" class="button ghost small" id="thm-redo">Redo</button>
+            <button type="button" class="button ghost small" id="thm-reset">Reset</button>
+            <span class="studio-spacer"></span>
+            <button type="button" class="button secondary small" id="thm-save-project">Save project</button>
+            <button type="button" class="button primary small" id="thm-export-png">Export PNG</button>
+            <button type="button" class="button secondary small" id="thm-export-jpg">Export JPEG</button>
+          </div>
+          <div class="studio-canvas-wrap">
+            <canvas id="thumb-canvas" aria-label="Thumbnail editor canvas"></canvas>
+          </div>
+          <p class="muted-copy">Drag directly on canvas to reposition the selected layer. Editable projects are stored separately from exported PNG/JPEG files. No synthetic CTR predictions are shown.</p>
+          <div class="studio-thumb-previews">
+            <div><small>Desktop YouTube preview</small><canvas id="thumb-prev-desktop"></canvas></div>
+            <div><small>Mobile YouTube preview</small><canvas id="thumb-prev-mobile"></canvas></div>
+            <div><small>Small readability check</small><canvas id="thumb-prev-small" class="is-small"></canvas></div>
+          </div>
+        </div>
+        <aside class="studio-thumb-side">
+          <div class="panel">
+            <h3>Layers (${state.thumb.layers.length})</h3>
+            <div class="studio-layer-list">
+              ${state.thumb.layers.slice().reverse().map(l => `
+                <button type="button" class="studio-layer-item ${l.id === state.thumb.selectedId ? 'active' : ''}" data-layer-select="${escapeHTML(l.id)}">
+                  <span>${escapeHTML(l.type.toUpperCase())}</span> ${escapeHTML(l.type === 'text' ? (l.text || 'Text').slice(0, 20) : l.id)}
+                </button>`).join('')}
+            </div>
+            ${sel ? `
+            <div class="studio-layer-props">
+              <div class="inline-actions">
+                <button type="button" class="button ghost small" id="lyr-up">↑ Up</button>
+                <button type="button" class="button ghost small" id="lyr-down">↓ Down</button>
+                <button type="button" class="button ghost small" id="lyr-dup">Duplicate</button>
+                <button type="button" class="button ghost small danger-text" id="lyr-del">Delete</button>
+              </div>
+              ${sel.type === 'text' ? `
+                <label><span>Text</span><textarea id="lyr-text" rows="2">${escapeHTML(sel.text || '')}</textarea></label>
+                <div class="form-grid two">
+                  <label><span>Size</span><input id="lyr-size" type="number" min="14" max="260" value="${sel.fontSize || 72}"></label>
+                  <label><span>Weight</span><select id="lyr-weight"><option value="500" ${sel.fontWeight === '500' ? 'selected' : ''}>Medium</option><option value="700" ${sel.fontWeight === '700' ? 'selected' : ''}>Bold</option><option value="800" ${sel.fontWeight === '800' ? 'selected' : ''}>Extra Bold</option></select></label>
+                  <label><span>Color</span><input id="lyr-color" type="color" value="${escapeHTML(sel.color || '#FFFFFF')}"></label>
+                  <label><span>Outline</span><input id="lyr-outline" type="number" min="0" max="24" value="${sel.outlineWidth || 0}"></label>
+                </div>
+                <label class="inline-check"><input id="lyr-shadow" type="checkbox" ${sel.shadow ? 'checked' : ''}> Text shadow</label>
+              ` : `
+                <div class="form-grid two">
+                  <label><span>Color</span><input id="lyr-color" type="color" value="${escapeHTML(sel.color || '#6E56CF')}"></label>
+                  <label><span>Opacity</span><input id="lyr-opacity" type="range" min="0.1" max="1" step="0.05" value="${sel.opacity ?? 1}"></label>
+                  <label><span>Width</span><input id="lyr-w" type="number" min="20" max="2400" value="${Math.round(sel.w || 200)}"></label>
+                  <label><span>Height</span><input id="lyr-h" type="number" min="20" max="2400" value="${Math.round(sel.h || 200)}"></label>
+                </div>
+              `}
+              <div class="form-grid two">
+                <label><span>Rotate°</span><input id="lyr-rot" type="number" min="-180" max="180" value="${sel.rotation || 0}"></label>
+                ${sel.type === 'image' ? `<label><span>Zoom</span><input id="lyr-zoom" type="range" min="0.4" max="3" step="0.05" value="${sel.zoom || 1}"></label>` : ''}
+              </div>
+            </div>` : ''}
+          </div>
+          <div class="panel">
+            <h3>Saved versions (${state.thumb.savedList.length})</h3>
+            <div class="studio-rev-list">
+              ${state.thumb.savedList.length ? state.thumb.savedList.map(t => `<button type="button" class="studio-para-item" data-thm-load="${escapeHTML(t.id)}"><span>v${t.revision}</span>${escapeHTML(t.title)} (${escapeHTML(t.preset)})</button>`).join('') : '<p class="muted-copy">No saved thumbnail projects yet.</p>'}
+            </div>
+          </div>
+        </aside>
+      </div>`;
+
+    const canvas = $('#thumb-canvas');
+    refreshThumbPreviews();
+
+    // Pointer drag to reposition
+    canvas.addEventListener('pointerdown', e => {
+      if (!sel) return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = canvas.width / rect.width;
+      const sy = canvas.height / rect.height;
+      state.thumb.dragging = { sx: (e.clientX - rect.left) * sx - (sel.x || 0), sy: (e.clientY - rect.top) * sy - (sel.y || 0) };
+      canvas.setPointerCapture?.(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (!state.thumb.dragging || !sel) return;
+      const rect = canvas.getBoundingClientRect();
+      const sx = canvas.width / rect.width;
+      const sy = canvas.height / rect.height;
+      sel.x = Math.round((e.clientX - rect.left) * sx - state.thumb.dragging.sx);
+      sel.y = Math.round((e.clientY - rect.top) * sy - state.thumb.dragging.sy);
+      refreshThumbPreviews();
+    });
+    canvas.addEventListener('pointerup', () => {
+      if (state.thumb.dragging) { state.thumb.dragging = null; pushThumbUndo(); }
+    });
+
+    $('#thm-title').addEventListener('input', e => { state.thumb.title = e.target.value; });
+    $('#thm-preset').addEventListener('change', e => {
+      state.thumb.preset = e.target.value;
+      const p = PRESETS[state.thumb.preset] || PRESETS.youtube_16_9;
+      state.thumb.width = p.width;
+      state.thumb.height = p.height;
+      refreshThumbPreviews();
+    });
+    $('#thm-bg').addEventListener('input', e => { state.thumb.bgColor = e.target.value; refreshThumbPreviews(); });
+    $('#thm-guides').addEventListener('change', e => { state.thumb.safeGuides = e.target.checked; refreshThumbPreviews(); });
+    $('#thm-add-text').addEventListener('click', () => {
+      pushThumbUndo();
+      const id = `lyr_t_${Date.now().toString(36)}`;
+      state.thumb.layers.push({ id, type: 'text', x: 100, y: 120, text: 'NEW TEXT', fontSize: 64, fontWeight: '800', color: '#FFFFFF', outlineColor: '#000000', outlineWidth: 5, shadow: true, align: 'left', rotation: 0 });
+      state.thumb.selectedId = id;
+      renderThumbPanel();
+    });
+    $('#thm-add-rect').addEventListener('click', () => {
+      pushThumbUndo();
+      const id = `lyr_r_${Date.now().toString(36)}`;
+      state.thumb.layers.push({ id, type: 'rect', x: 140, y: 140, w: 320, h: 180, color: '#6E56CF', opacity: 0.75, rotation: 0 });
+      state.thumb.selectedId = id;
+      renderThumbPanel();
+    });
+    $('#thm-add-circle').addEventListener('click', () => {
+      pushThumbUndo();
+      const id = `lyr_c_${Date.now().toString(36)}`;
+      state.thumb.layers.push({ id, type: 'circle', x: 300, y: 160, w: 220, h: 220, color: '#F59E0B', opacity: 0.85, rotation: 0 });
+      state.thumb.selectedId = id;
+      renderThumbPanel();
+    });
+    $('#thm-img-upload').addEventListener('change', e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          const src = reader.result;
+          state.thumb.imagesCache.set(src, img);
+          pushThumbUndo();
+          const scale = Math.min(state.thumb.width / img.width, state.thumb.height / img.height, 1);
+          const id = `lyr_i_${Date.now().toString(36)}`;
+          state.thumb.layers.push({ id, type: 'image', src, x: 0, y: 0, w: Math.round(img.width * scale), h: Math.round(img.height * scale), zoom: 1, opacity: 1, rotation: 0 });
+          state.thumb.selectedId = id;
+          renderThumbPanel();
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+    $('#thm-undo').addEventListener('click', () => {
+      if (state.thumb.undoStack.length <= 1) return;
+      state.thumb.redoStack.push(state.thumb.undoStack.pop());
+      const snap = JSON.parse(state.thumb.undoStack[state.thumb.undoStack.length - 1]);
+      state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      renderThumbPanel();
+    });
+    $('#thm-redo').addEventListener('click', () => {
+      if (!state.thumb.redoStack.length) return;
+      const raw = state.thumb.redoStack.pop();
+      state.thumb.undoStack.push(raw);
+      const snap = JSON.parse(raw);
+      state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      renderThumbPanel();
+    });
+    $('#thm-reset').addEventListener('click', () => {
+      if (!confirm('Reset canvas to blank background?')) return;
+      pushThumbUndo();
+      state.thumb.layers = [];
+      state.thumb.selectedId = null;
+      renderThumbPanel();
+    });
+    $('#thm-save-project').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/studio/thumbnails', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: state.thumb.id,
+            productionId: state.projectId === DEFAULT_PROJECT_ID ? null : state.projectId,
+            title: state.thumb.title,
+            preset: state.thumb.preset,
+            state: { bgColor: state.thumb.bgColor, layers: state.thumb.layers.map(l => ({ ...l, src: l.type === 'image' ? undefined : undefined })) }
+          })
+        });
+        state.thumb.id = res.result.id;
+        await loadThumbnailsData();
+        showToast(`Saved thumbnail project v${res.result.revision}.`);
+        renderThumbPanel();
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+    const doExport = async fmt => {
+      drawThumbCanvas(canvas, false);
+      const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+      canvas.toBlob(async blob => {
+        if (!blob) return showToast('Export failed.', 'error');
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${state.thumb.title.replace(/[^\w-]+/g, '_')}.${fmt === 'jpeg' ? 'jpg' : 'png'}`;
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        try {
+          if (state.thumb.id) {
+            await apiRaw(`/api/studio/thumbnails/${encodeURIComponent(state.thumb.id)}/export`, 'POST', blob, { 'Content-Type': mime, 'x-export-format': fmt });
+          }
+          showToast(`Exported thumbnail ${fmt.toUpperCase()}.`);
+        } catch { showToast(`Downloaded ${fmt.toUpperCase()} locally.`); }
+        drawThumbCanvas(canvas, true);
+      }, mime, 0.92);
+    };
+    $('#thm-export-png').addEventListener('click', () => doExport('png'));
+    $('#thm-export-jpg').addEventListener('click', () => doExport('jpeg'));
+
+    panel.querySelectorAll('[data-layer-select]').forEach(btn => {
+      btn.addEventListener('click', () => { state.thumb.selectedId = btn.dataset.layerSelect; renderThumbPanel(); });
+    });
+    panel.querySelectorAll('[data-thm-load]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const found = state.thumb.savedList.find(t => t.id === btn.dataset.thmLoad);
+        if (!found) return;
+        state.thumb.id = found.id; state.thumb.title = found.title; state.thumb.preset = found.preset;
+        state.thumb.width = found.width; state.thumb.height = found.height;
+        state.thumb.bgColor = found.state?.bgColor || '#13141A';
+        state.thumb.layers = Array.isArray(found.state?.layers) ? found.state.layers : [];
+        state.thumb.selectedId = state.thumb.layers[0]?.id || null;
+        renderThumbPanel();
+      });
+    });
+    if (sel) {
+      $('#lyr-up')?.addEventListener('click', () => {
+        const i = state.thumb.layers.findIndex(l => l.id === sel.id);
+        if (i < state.thumb.layers.length - 1) { [state.thumb.layers[i], state.thumb.layers[i + 1]] = [state.thumb.layers[i + 1], state.thumb.layers[i]]; renderThumbPanel(); }
+      });
+      $('#lyr-down')?.addEventListener('click', () => {
+        const i = state.thumb.layers.findIndex(l => l.id === sel.id);
+        if (i > 0) { [state.thumb.layers[i], state.thumb.layers[i - 1]] = [state.thumb.layers[i - 1], state.thumb.layers[i]]; renderThumbPanel(); }
+      });
+      $('#lyr-dup')?.addEventListener('click', () => {
+        pushThumbUndo();
+        const copy = { ...sel, id: `lyr_dup_${Date.now().toString(36)}`, x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 };
+        state.thumb.layers.push(copy); state.thumb.selectedId = copy.id; renderThumbPanel();
+      });
+      $('#lyr-del')?.addEventListener('click', () => {
+        pushThumbUndo();
+        state.thumb.layers = state.thumb.layers.filter(l => l.id !== sel.id);
+        state.thumb.selectedId = state.thumb.layers[0]?.id || null;
+        renderThumbPanel();
+      });
+      $('#lyr-text')?.addEventListener('input', e => { sel.text = e.target.value; refreshThumbPreviews(); });
+      $('#lyr-size')?.addEventListener('input', e => { sel.fontSize = Number(e.target.value); refreshThumbPreviews(); });
+      $('#lyr-weight')?.addEventListener('change', e => { sel.fontWeight = e.target.value; refreshThumbPreviews(); });
+      $('#lyr-color')?.addEventListener('input', e => { sel.color = e.target.value; refreshThumbPreviews(); });
+      $('#lyr-outline')?.addEventListener('input', e => { sel.outlineWidth = Number(e.target.value); refreshThumbPreviews(); });
+      $('#lyr-shadow')?.addEventListener('change', e => { sel.shadow = e.target.checked; refreshThumbPreviews(); });
+      $('#lyr-opacity')?.addEventListener('input', e => { sel.opacity = Number(e.target.value); refreshThumbPreviews(); });
+      $('#lyr-w')?.addEventListener('input', e => { sel.w = Number(e.target.value); refreshThumbPreviews(); });
+      $('#lyr-h')?.addEventListener('input', e => { sel.h = Number(e.target.value); refreshThumbPreviews(); });
+      $('#lyr-rot')?.addEventListener('input', e => { sel.rotation = Number(e.target.value); refreshThumbPreviews(); });
+      $('#lyr-zoom')?.addEventListener('input', e => { sel.zoom = Number(e.target.value); refreshThumbPreviews(); });
+    }
+  }
+
+  // ---------- 3. Centralized Media Asset Library ----------
+  async function loadAssetsData() {
+    try {
+      const qs = new URLSearchParams({
+        limit: '100',
+        sort: state.assets.sort,
+        ...(state.assets.kind ? { kind: state.assets.kind } : {}),
+        ...(state.assets.search ? { search: state.assets.search } : {}),
+        ...(state.assets.favOnly ? { favorite: '1' } : {})
+      });
+      const res = await api(`/api/studio/assets?${qs}`);
+      state.assets.items = res.result?.items || [];
+      state.assets.total = res.result?.total || 0;
+    } catch {
+      state.assets.items = [];
+      state.assets.total = 0;
+    }
+  }
+
+  function renderAssetsPanel() {
+    const panel = $('#studio-panel-assets');
+    if (!panel) return;
+    panel.innerHTML = `
+      <div class="panel">
+        <div class="studio-toolbar">
+          <input id="ast-search" type="search" placeholder="Search assets or tags…" value="${escapeHTML(state.assets.search)}" aria-label="Search assets">
+          <select id="ast-kind" aria-label="Filter asset type">
+            <option value="">All types</option>
+            ${['image', 'video', 'audio', 'voiceover', 'subtitle', 'thumbnail', 'character_reference', 'storyboard'].map(k => `<option value="${k}" ${state.assets.kind === k ? 'selected' : ''}>${k.replaceAll('_', ' ')}</option>`).join('')}
+          </select>
+          <select id="ast-sort" aria-label="Sort assets">
+            <option value="newest" ${state.assets.sort === 'newest' ? 'selected' : ''}>Newest</option>
+            <option value="name" ${state.assets.sort === 'name' ? 'selected' : ''}>Name</option>
+            <option value="size" ${state.assets.sort === 'size' ? 'selected' : ''}>Largest</option>
+          </select>
+          <label class="inline-check"><input id="ast-fav" type="checkbox" ${state.assets.favOnly ? 'checked' : ''}> Favorites</label>
+          <button type="button" class="button ghost small" id="ast-layout-btn">${state.assets.layout === 'grid' ? 'List view' : 'Grid view'}</button>
+          <select id="ast-upload-kind" aria-label="Upload type">
+            ${['image', 'audio', 'voiceover', 'video', 'thumbnail', 'subtitle', 'character_reference', 'storyboard'].map(k => `<option value="${k}">${k.replaceAll('_', ' ')}</option>`).join('')}
+          </select>
+          <label class="button primary small studio-file-btn">Upload asset<input id="ast-upload-input" type="file" hidden></label>
+        </div>
+        <p class="muted-copy">${state.assets.total} asset(s) tracked locally. SHA-256 duplicate detection and active-project delete protection are enabled.</p>
+        <div class="studio-assets-${state.assets.layout}">
+          ${state.assets.items.length ? state.assets.items.map(a => `
+            <article class="studio-asset-card">
+              <div class="studio-asset-preview">
+                ${a.mimeType.startsWith('image/') && !a.missing
+                  ? `<img src="${escapeHTML(a.url)}" alt="${escapeHTML(a.name)}" loading="lazy">`
+                  : `<span class="studio-asset-type">${escapeHTML(a.kind.replaceAll('_', ' '))}</span>`}
+              </div>
+              <div class="studio-asset-meta">
+                <strong>${escapeHTML(a.name)}</strong>
+                <small>${fmtBytes(a.sizeBytes)}${a.width ? ` · ${a.width}×${a.height}` : ''}${a.durationSec ? ` · ${fmtDur(a.durationSec)}` : ''}</small>
+                <div class="studio-badges">
+                  ${a.duplicate ? '<span class="status warning">Duplicate hash</span>' : ''}
+                  ${a.missing ? '<span class="status failed">Missing file</span>' : ''}
+                  ${a.linkedProductions.length ? `<span class="status approved">Used in ${a.linkedProductions.length}</span>` : ''}
+                </div>
+                <div class="inline-actions">
+                  <button type="button" class="button ghost small" data-ast-fav="${escapeHTML(a.id)}">${a.favorite ? '★ Saved' : '☆ Favorite'}</button>
+                  <button type="button" class="button secondary small" data-ast-reuse="${escapeHTML(a.id)}">Use in project</button>
+                  <button type="button" class="button ghost small danger-text" data-ast-del="${escapeHTML(a.id)}">Delete</button>
+                </div>
+              </div>
+            </article>`).join('') : '<p class="empty">No assets uploaded yet. Upload local images, audio, voiceovers, thumbnails, or subtitles above.</p>'}
+        </div>
+      </div>`;
+
+    $('#ast-search').addEventListener('change', async e => { state.assets.search = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-kind').addEventListener('change', async e => { state.assets.kind = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-sort').addEventListener('change', async e => { state.assets.sort = e.target.value; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-fav').addEventListener('change', async e => { state.assets.favOnly = e.target.checked; await loadAssetsData(); renderAssetsPanel(); });
+    $('#ast-layout-btn').addEventListener('click', () => { state.assets.layout = state.assets.layout === 'grid' ? 'list' : 'grid'; renderAssetsPanel(); });
+    $('#ast-upload-input').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const res = await apiRaw('/api/studio/assets/upload', 'POST', file, {
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-asset-kind': $('#ast-upload-kind').value,
+          'x-file-name': encodeURIComponent(file.name),
+          'x-asset-name': encodeURIComponent(file.name),
+          ...(state.projectId !== DEFAULT_PROJECT_ID ? { 'x-production-id': state.projectId } : {})
+        });
+        await loadAssetsData();
+        showToast(res.result?.duplicateOf ? `Uploaded (duplicate of ${res.result.duplicateOf.name}).` : `Uploaded ${file.name}.`);
+        renderAssetsPanel();
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+    panel.querySelectorAll('[data-ast-fav]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const item = state.assets.items.find(x => x.id === btn.dataset.astFav);
+        if (!item) return;
+        await api(`/api/studio/assets/${encodeURIComponent(item.id)}`, { method: 'PATCH', body: JSON.stringify({ favorite: !item.favorite }) });
+        await loadAssetsData(); renderAssetsPanel();
+      });
+    });
+    panel.querySelectorAll('[data-ast-reuse]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api(`/api/studio/assets/${encodeURIComponent(btn.dataset.astReuse)}/reuse`, { method: 'POST', body: JSON.stringify({ productionId: state.projectId }) });
+          await loadAssetsData(); showToast(`Linked asset to ${state.projectId}.`); renderAssetsPanel();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    });
+    panel.querySelectorAll('[data-ast-del]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        try {
+          await api(`/api/studio/assets/${encodeURIComponent(btn.dataset.astDel)}`, { method: 'DELETE' });
+          await loadAssetsData(); showToast('Asset deleted.'); renderAssetsPanel();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    });
+  }
+
+  // ---------- 4. Audio & Subtitles Workspace ----------
+  async function loadSubtitlesData() {
+    try {
+      const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`);
+      const d = res.result || {};
+      state.subs.revision = d.revision || 0;
+      state.subs.language = d.language || 'en';
+      state.subs.cues = Array.isArray(d.cues) ? d.cues : [];
+      state.subs.style = d.style || state.subs.style;
+      state.audio.timingSource = d.timingSource || 'estimated';
+    } catch {
+      state.subs.cues = [];
+    }
+  }
+
+  function validateLocalCues(cues) {
+    const issues = [];
+    const sorted = [...cues].sort((a, b) => a.start - b.start);
+    sorted.forEach((c, i) => {
+      if (!Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start) {
+        issues.push({ cueId: c.id, type: 'invalid', msg: `Cue ${i + 1}: invalid timestamps` });
+      } else {
+        const cps = String(c.text || '').replace(/\s+/g, '').length / (c.end - c.start);
+        if (cps > 22) issues.push({ cueId: c.id, type: 'cps', msg: `Cue ${i + 1}: ${cps.toFixed(1)} cps` });
+        if (i > 0 && c.start < sorted[i - 1].end - 0.001) issues.push({ cueId: c.id, type: 'overlap', msg: `Cue ${i + 1}: overlaps previous` });
+      }
+    });
+    return issues;
+  }
+
+  function drawWaveform(canvas, peaks, progress = 0) {
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width = canvas.clientWidth || 720;
+    const h = canvas.height = 92;
+    ctx.clearRect(0, 0, w, h);
+    if (!peaks || !peaks.length) {
+      ctx.fillStyle = 'rgba(161,161,170,0.45)';
+      ctx.font = '12px Inter, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Import or select an audio file to decode real waveform peaks', w / 2, h / 2 + 4);
+      return;
+    }
+    const barW = Math.max(2, w / peaks.length);
+    peaks.forEach((p, i) => {
+      const x = i * barW;
+      const bh = Math.max(3, p * (h - 14));
+      const played = i / peaks.length <= progress;
+      ctx.fillStyle = played ? '#6E56CF' : 'rgba(161,161,170,0.42)';
+      ctx.fillRect(x, (h - bh) / 2, Math.max(1, barW - 1), bh);
+    });
+    // Narration cue markers
+    if (state.audio.duration > 0) {
+      ctx.fillStyle = '#F59E0B';
+      state.subs.cues.forEach(c => {
+        const mx = (c.start / state.audio.duration) * w;
+        ctx.fillRect(mx, 0, 1.5, h);
+      });
+    }
+  }
+
+  function renderAudioSubsPanel() {
+    const panel = $('#studio-panel-audio');
+    if (!panel) return;
+    const audioAssets = state.assets.items.filter(a => a.kind === 'audio' || a.kind === 'voiceover' || a.mimeType.startsWith('audio/'));
+    const issues = validateLocalCues(state.subs.cues);
+    const activeCue = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime <= c.end);
+    panel.innerHTML = `
+      <div class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Voiceover &amp; narration</p><h3>Audio Preview &amp; Decoded Waveform</h3></div>
+          <span class="status ${state.audio.timingSource === 'measured' ? 'approved' : 'warning'}">${state.audio.timingSource === 'measured' ? 'Measured alignment' : 'Estimated timing'}</span>
+        </div>
+        <div class="studio-toolbar">
+          <select id="aud-select" aria-label="Select audio asset">
+            <option value="">Select uploaded audio…</option>
+            ${audioAssets.map(a => `<option value="${escapeHTML(a.id)}" ${state.audio.assetId === a.id ? 'selected' : ''}>${escapeHTML(a.name)}</option>`).join('')}
+          </select>
+          <label class="button secondary small studio-file-btn">Import local audio<input id="aud-local-file" type="file" accept="audio/*" hidden></label>
+          <select id="aud-rate" aria-label="Playback speed">
+            ${[0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}" ${state.audio.rate === r ? 'selected' : ''}>${r}×</option>`).join('')}
+          </select>
+          <label class="inline-check">Vol <input id="aud-vol" type="range" min="0" max="1" step="0.05" value="${state.audio.volume}"></label>
+        </div>
+        <audio id="studio-audio-el" controls ${state.audio.url ? `src="${escapeHTML(state.audio.url)}"` : ''} class="studio-audio-player"></audio>
+        <div class="studio-waveform-wrap">
+          <canvas id="studio-waveform" aria-label="Audio waveform"></canvas>
+          <div id="studio-sub-live" class="studio-sub-live" style="font-size:${Math.min(28, Number(state.subs.style.fontSize) || 18)}px;color:${escapeHTML(state.subs.style.textColor || '#FFFFFF')};background:${escapeHTML(state.subs.style.backgroundColor || '#000000')}CC;">${escapeHTML(activeCue?.text || 'Live subtitle preview synced to playback')}</div>
+        </div>
+        <small class="muted-copy">Waveform source: ${escapeHTML(state.audio.peakSource)}. Amber lines mark subtitle cue boundaries. Windows System.Speech alignment stays preserved on Windows.</small>
+      </div>
+      <div class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">SRT &amp; WebVTT</p><h3>Subtitle Editor (${state.subs.cues.length} cues)</h3></div>
+          <span class="status ${issues.length ? 'warning' : 'approved'}">${issues.length ? `${issues.length} timing issue(s)` : 'Valid timing'}</span>
+        </div>
+        <div class="studio-toolbar">
+          <button type="button" class="button secondary small" id="sub-add">+ Add cue</button>
+          <button type="button" class="button ghost small" id="sub-offset-btn">Offset +0.5s</button>
+          <button type="button" class="button ghost small" id="sub-offset-neg">Offset −0.5s</button>
+          <label class="button ghost small studio-file-btn">Import SRT/VTT<input id="sub-import-file" type="file" accept=".srt,.vtt,.txt" hidden></label>
+          <button type="button" class="button ghost small" id="sub-export-srt">Export SRT</button>
+          <button type="button" class="button ghost small" id="sub-export-vtt">Export VTT</button>
+          <span class="studio-spacer"></span>
+          <button type="button" class="button primary small" id="sub-save-btn">Save subtitles</button>
+        </div>
+        <div class="studio-toolbar compact">
+          <label class="inline-check">VTT Size <input id="sub-style-size" type="number" min="12" max="72" value="${state.subs.style.fontSize || 28}"></label>
+          <label class="inline-check">Text <input id="sub-style-color" type="color" value="${escapeHTML(state.subs.style.textColor || '#FFFFFF')}"></label>
+          <label class="inline-check">BG <input id="sub-style-bg" type="color" value="${escapeHTML(state.subs.style.backgroundColor || '#000000')}"></label>
+          <small class="muted-copy">Appearance applies to WebVTT/local preview only (plain SRT omits styling).</small>
+        </div>
+        ${issues.length ? `<div class="callout">${issues.slice(0, 4).map(i => escapeHTML(i.msg)).join(' · ')}</div>` : ''}
+        <div class="studio-cue-list">
+          ${state.subs.cues.length ? state.subs.cues.map((c, idx) => `
+            <div class="studio-cue-row ${activeCue?.id === c.id ? 'is-active' : ''}">
+              <span class="cue-num">${idx + 1}</span>
+              <input type="text" value="${fmtTs(c.start)}" data-cue-start="${escapeHTML(c.id)}" aria-label="Cue start">
+              <input type="text" value="${fmtTs(c.end)}" data-cue-end="${escapeHTML(c.id)}" aria-label="Cue end">
+              <textarea rows="1" dir="auto" data-cue-text="${escapeHTML(c.id)}" aria-label="Cue text">${escapeHTML(c.text)}</textarea>
+              <button type="button" class="button ghost small" data-cue-split="${escapeHTML(c.id)}" title="Split cue">Split</button>
+              <button type="button" class="button ghost small" data-cue-merge="${idx}" title="Merge with next">Merge</button>
+              <button type="button" class="button ghost small danger-text" data-cue-del="${escapeHTML(c.id)}" title="Delete cue">×</button>
+            </div>`).join('') : '<p class="empty">No subtitle cues yet. Add a cue or import an SRT/WebVTT file.</p>'}
+        </div>
+      </div>`;
+
+    const audioEl = $('#studio-audio-el');
+    const wfCanvas = $('#studio-waveform');
+    drawWaveform(wfCanvas, state.audio.peaks, state.audio.duration ? state.audio.currentTime / state.audio.duration : 0);
+
+    audioEl.playbackRate = state.audio.rate;
+    audioEl.volume = state.audio.volume;
+    audioEl.addEventListener('timeupdate', () => {
+      state.audio.currentTime = audioEl.currentTime || 0;
+      if (audioEl.duration) state.audio.duration = audioEl.duration;
+      drawWaveform(wfCanvas, state.audio.peaks, state.audio.duration ? state.audio.currentTime / state.audio.duration : 0);
+      const live = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime <= c.end);
+      const liveEl = $('#studio-sub-live');
+      if (liveEl) liveEl.textContent = live?.text || 'Live subtitle preview synced to playback';
+    });
+    wfCanvas.addEventListener('click', e => {
+      if (!audioEl.duration) return;
+      const rect = wfCanvas.getBoundingClientRect();
+      audioEl.currentTime = ((e.clientX - rect.left) / rect.width) * audioEl.duration;
+    });
+    $('#aud-rate').addEventListener('change', e => { state.audio.rate = Number(e.target.value); audioEl.playbackRate = state.audio.rate; });
+    $('#aud-vol').addEventListener('input', e => { state.audio.volume = Number(e.target.value); audioEl.volume = state.audio.volume; });
+    $('#aud-select').addEventListener('change', async e => {
+      const id = e.target.value;
+      state.audio.assetId = id;
+      if (!id) { state.audio.url = ''; state.audio.peaks = []; state.audio.peakSource = 'none'; renderAudioSubsPanel(); return; }
+      state.audio.url = `/api/studio/assets/${encodeURIComponent(id)}/file`;
+      try {
+        const res = await api(`/api/studio/assets/${encodeURIComponent(id)}/waveform?bins=160`);
+        state.audio.peaks = res.result?.peaks || [];
+        state.audio.duration = res.result?.durationSec || 0;
+        state.audio.peakSource = res.result?.source || 'unavailable';
+      } catch { state.audio.peaks = []; state.audio.peakSource = 'unavailable'; }
+      renderAudioSubsPanel();
+    });
+    $('#aud-local-file').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      if (state.audio.url.startsWith('blob:')) URL.revokeObjectURL(state.audio.url);
+      state.audio.url = URL.createObjectURL(file);
+      state.audio.peakSource = 'decoding…';
+      try {
+        const buf = await file.arrayBuffer();
+        const actx = new AudioContext();
+        const decoded = await actx.decodeAudioData(buf);
+        const chan = decoded.getChannelData(0);
+        const bins = 160;
+        const step = Math.max(1, Math.floor(chan.length / bins));
+        const peaks = [];
+        for (let i = 0; i < bins; i += 1) {
+          let max = 0;
+          for (let j = i * step; j < Math.min(chan.length, (i + 1) * step); j += 1) max = Math.max(max, Math.abs(chan[j]));
+          peaks.push(Math.round(max * 1000) / 1000);
+        }
+        state.audio.peaks = peaks;
+        state.audio.duration = decoded.duration;
+        state.audio.peakSource = 'decoded_webaudio_local';
+        actx.close?.();
+      } catch { state.audio.peaks = []; state.audio.peakSource = 'decode_unavailable'; }
+      renderAudioSubsPanel();
+    });
+
+    $('#sub-add').addEventListener('click', () => {
+      const last = state.subs.cues[state.subs.cues.length - 1];
+      const start = last ? last.end + 0.1 : 0;
+      state.subs.cues.push({ id: `cue_${Date.now().toString(36)}`, start, end: start + 3, text: 'New subtitle line' });
+      renderAudioSubsPanel();
+    });
+    const shiftAll = delta => {
+      state.subs.cues = state.subs.cues.map(c => ({ ...c, start: Math.max(0, c.start + delta), end: Math.max(0.2, c.end + delta) }));
+      renderAudioSubsPanel();
+    };
+    $('#sub-offset-btn').addEventListener('click', () => shiftAll(0.5));
+    $('#sub-offset-neg').addEventListener('click', () => shiftAll(-0.5));
+    $('#sub-import-file').addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      state.subs.cues = parseSubsText(await file.text());
+      showToast(`Imported ${state.subs.cues.length} subtitle cues.`);
+      renderAudioSubsPanel();
+    });
+    $('#sub-export-srt').addEventListener('click', () => downloadText(`${state.projectId}.srt`, formatSRT(state.subs.cues)));
+    $('#sub-export-vtt').addEventListener('click', () => downloadText(`${state.projectId}.vtt`, formatVTT(state.subs.cues, state.subs.style), 'text/vtt;charset=utf-8'));
+    $('#sub-style-size').addEventListener('change', e => { state.subs.style.fontSize = Number(e.target.value); });
+    $('#sub-style-color').addEventListener('input', e => { state.subs.style.textColor = e.target.value; });
+    $('#sub-style-bg').addEventListener('input', e => { state.subs.style.backgroundColor = e.target.value; });
+    $('#sub-save-btn').addEventListener('click', async () => {
+      try {
+        await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
+          method: 'PUT',
+          body: JSON.stringify({ language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
+        });
+        showToast('Subtitles saved.');
+      } catch (err) { showToast(err.message, 'error'); }
+    });
+    panel.querySelectorAll('[data-cue-start]').forEach(inp => inp.addEventListener('change', () => {
+      const c = state.subs.cues.find(x => x.id === inp.dataset.cueStart);
+      const val = parseTs(inp.value); if (c && val !== null) c.start = val;
+    }));
+    panel.querySelectorAll('[data-cue-end]').forEach(inp => inp.addEventListener('change', () => {
+      const c = state.subs.cues.find(x => x.id === inp.dataset.cueEnd);
+      const val = parseTs(inp.value); if (c && val !== null) c.end = val;
+    }));
+    panel.querySelectorAll('[data-cue-text]').forEach(inp => inp.addEventListener('input', () => {
+      const c = state.subs.cues.find(x => x.id === inp.dataset.cueText);
+      if (c) c.text = inp.value;
+    }));
+    panel.querySelectorAll('[data-cue-del]').forEach(btn => btn.addEventListener('click', () => {
+      state.subs.cues = state.subs.cues.filter(x => x.id !== btn.dataset.cueDel); renderAudioSubsPanel();
+    }));
+    panel.querySelectorAll('[data-cue-split]').forEach(btn => btn.addEventListener('click', () => {
+      const idx = state.subs.cues.findIndex(x => x.id === btn.dataset.cueSplit);
+      if (idx < 0) return;
+      const c = state.subs.cues[idx];
+      const mid = (c.start + c.end) / 2;
+      const words = c.text.split(/\s+/);
+      const half = Math.ceil(words.length / 2);
+      state.subs.cues.splice(idx, 1,
+        { id: `${c.id}_a`, start: c.start, end: mid, text: words.slice(0, half).join(' ') },
+        { id: `${c.id}_b`, start: mid, end: c.end, text: words.slice(half).join(' ') || words[0] }
+      );
+      renderAudioSubsPanel();
+    }));
+    panel.querySelectorAll('[data-cue-merge]').forEach(btn => btn.addEventListener('click', () => {
+      const idx = Number(btn.dataset.cueMerge);
+      if (idx >= state.subs.cues.length - 1) return;
+      const a = state.subs.cues[idx], b = state.subs.cues[idx + 1];
+      state.subs.cues.splice(idx, 2, { id: a.id, start: a.start, end: b.end, text: `${a.text} ${b.text}`.trim() });
+      renderAudioSubsPanel();
+    }));
+  }
+
+  // ---------- 5. Export Center ----------
+  async function loadExportsData() {
+    try {
+      const res = await api('/api/studio/exports?limit=50');
+      state.exports = Array.isArray(res.result) ? res.result : [];
+    } catch {
+      state.exports = [];
+    }
+  }
+
+  function renderExportsPanel() {
+    const panel = $('#studio-panel-exports');
+    if (!panel) return;
+    const formats = [
+      ['script_txt', 'Script TXT', 'Unicode plain text export'],
+      ['subtitles_srt', 'SRT Subtitles', 'Plain SRT (styling omitted)'],
+      ['subtitles_vtt', 'WebVTT Subtitles', 'Styled VTT captions'],
+      ['storyboard_json', 'Storyboard JSON', 'Full scene list & metadata'],
+      ['shotlist_tsv', 'Shot List TSV', 'Spreadsheet-safe tabular export'],
+      ['metadata_json', 'Project Metadata', 'Provenance & production info']
+    ];
+    panel.innerHTML = `
+      <div class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Verified local packages</p><h3>Export Center</h3></div>
+          <select id="exp-preset" aria-label="Export preset">
+            <option value="youtube_landscape_1080p">YouTube Landscape · Full HD 1080p</option>
+            <option value="youtube_landscape_720p">YouTube Landscape · Standard HD 720p</option>
+            <option value="youtube_shorts_1080x1920">YouTube Shorts · 9:16 Vertical</option>
+          </select>
+        </div>
+        <div class="studio-export-grid">
+          ${formats.map(([kind, title, desc]) => `
+            <article class="studio-export-card">
+              <strong>${escapeHTML(title)}</strong>
+              <p class="muted-copy">${escapeHTML(desc)}</p>
+              <button type="button" class="button secondary small" data-exp-run="${kind}">Generate &amp; verify</button>
+            </article>`).join('')}
+        </div>
+        <p class="callout">Final MP4 video assembly continues to enforce all existing Manual Flow visual QC, narration timing, and creator approval gates before export.</p>
+      </div>
+      <div class="panel">
+        <h3>Export history (${state.exports.length})</h3>
+        <div class="channel-inventory">
+          <table>
+            <thead><tr><th>File</th><th>Format</th><th>Size</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody>
+              ${state.exports.length ? state.exports.map(e => `
+                <tr>
+                  <td>${escapeHTML(e.fileName)}</td>
+                  <td>${escapeHTML(e.exportKind)}</td>
+                  <td>${fmtBytes(e.sizeBytes)}</td>
+                  <td><span class="status ${e.status === 'completed' ? 'approved' : 'failed'}">${escapeHTML(e.status)}</span></td>
+                  <td>${e.downloadUrl ? `<a class="button ghost small" href="${escapeHTML(e.downloadUrl)}" download>Download</a>` : 'Unavailable'}</td>
+                </tr>`).join('') : '<tr><td colspan="5" class="muted-copy">No exports recorded yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+    panel.querySelectorAll('[data-exp-run]').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const exportKind = btn.dataset.expRun;
+        try {
+          const payload = {
+            exportKind,
+            productionId: state.projectId,
+            preset: $('#exp-preset').value,
+            body: state.script.body,
+            cues: state.subs.cues,
+            style: state.subs.style
+          };
+          const res = await api('/api/studio/exports', { method: 'POST', body: JSON.stringify(payload) });
+          await loadExportsData();
+          showToast(`Verified export: ${res.result.fileName}`);
+          renderExportsPanel();
+        } catch (err) { showToast(err.message, 'error'); }
+      });
+    });
+  }
+
+  // ---------- 6. Free & Local Capability Guide ----------
+  async function loadCapabilitiesData() {
+    try {
+      const res = await api('/api/studio/capabilities');
+      state.capabilities = res.result || null;
+    } catch {
+      state.capabilities = null;
+    }
+  }
+
+  function renderFreeGuidePanel() {
+    const panel = $('#studio-panel-free');
+    if (!panel) return;
+    const matrix = state.capabilities?.matrix || [];
+    panel.innerHTML = `
+      <div class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">No mandatory paid APIs</p><h3>Free &amp; Local Workflow Guide</h3></div>
+          <span class="status ${state.capabilities?.localEngine?.ffmpeg ? 'approved' : 'warning'}">FFmpeg: ${state.capabilities?.localEngine?.ffmpeg ? 'Available' : 'Missing'}</span>
+        </div>
+        <p class="muted-copy">External tools and provider APIs are listed honestly below with internet, account, credential, cost, and manual-action requirements.</p>
+        <div class="channel-inventory">
+          <table>
+            <thead><tr><th>Capability</th><th>Mode</th><th>Internet</th><th>Account</th><th>API Key</th><th>Cost</th><th>Manual</th></tr></thead>
+            <tbody>
+              ${matrix.map(r => `
+                <tr>
+                  <td><strong>${escapeHTML(r.feature)}</strong></td>
+                  <td><span class="status ${r.cost === 'None' ? 'approved' : 'warning'}">${escapeHTML(r.mode)}</span></td>
+                  <td>${r.internet ? 'Yes' : 'No'}</td>
+                  <td>${r.account ? 'Yes' : 'No'}</td>
+                  <td>${r.credentials ? 'Yes' : 'No'}</td>
+                  <td>${escapeHTML(r.cost)}</td>
+                  <td>${r.manual ? 'Yes' : 'No'}</td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>
+      </div>`;
+  }
+
+  // ---------- 7. Upgraded 8-Stage Creation Wizard ----------
+  function initWizardEnhancements() {
+    const form = $('#generate-form');
+    if (!form) return;
+    const summary = $('#wizard-summary');
+    const pathInput = form.querySelector('input[name="creationPath"]');
+
+    const updateSummary = () => {
+      if (!summary) return;
+      const fd = new FormData(form);
+      const path = fd.get('creationPath') || 'topic';
+      const workflow = fd.get('workflowMode') || 'manual_local';
+      const lang = fd.get('language') || 'en';
+      const ratio = fd.get('aspectRatio') || '16:9';
+      const setup = ui.state?.system?.setupRequired !== false;
+      const reqAssets = path === 'manual' ? 'Manual images + audio + script' : path === 'storyboard' ? 'Storyboard JSON + shot images' : 'Script + Manual Flow shot artwork + narration';
+      const costNote = workflow === 'manual_local' ? 'No paid API calls triggered by local tools.' : 'Assisted mode uses configured providers only after explicit start.';
+      summary.innerHTML = `
+        <strong>Production summary</strong>
+        <ul>
+          <li><b>Path:</b> ${escapeHTML(path)} · <b>Language:</b> ${escapeHTML(lang)} · <b>Aspect:</b> ${escapeHTML(ratio)}</li>
+          <li><b>Required assets:</b> ${escapeHTML(reqAssets)}</li>
+          <li><b>Missing / blocked:</b> ${setup ? 'Setup Mode active — cloud generation & YouTube publishing disabled.' : 'Check Readiness before autonomous runs.'}</li>
+          <li><b>Manual gates:</b> Visual QC &amp; final creator approval required before rendering or publishing.</li>
+          <li><b>Cost notice:</b> ${escapeHTML(costNote)}</li>
+        </ul>`;
+    };
+
+    $$('[data-wizard-path]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        $$('[data-wizard-path]').forEach(b => b.classList.toggle('active', b === btn));
+        if (pathInput) pathInput.value = btn.dataset.wizardPath;
+        updateSummary();
+      });
+    });
+    form.addEventListener('change', updateSummary);
+    form.addEventListener('input', updateSummary);
+    updateSummary();
+
+    $('#wizard-save-draft')?.addEventListener('click', async () => {
+      const data = Object.fromEntries(new FormData(form).entries());
+      safeStorageSet('yaa_wizard_incomplete_draft', { ...data, savedAt: new Date().toISOString() });
+      try {
+        await api('/api/studio/drafts/wizard_latest', { method: 'PUT', body: JSON.stringify({ payload: data }) });
+        showToast('Incomplete video draft saved.');
+      } catch { showToast('Saved draft locally in browser.'); }
+    });
+
+    $('#wizard-open-studio')?.addEventListener('click', () => {
+      $('#generate-dialog')?.close?.();
+      if (typeof window.switchView === 'function') window.switchView('studio');
+    });
+  }
+  document.addEventListener('DOMContentLoaded', initWizardEnhancements, { once: true });
+})();

@@ -46,7 +46,7 @@ async function verify() {
       child.once('exit', done(code => reject(Error('Studio exited during startup: ' + code))));
     });
     if (!Number.isInteger(port)) throw Error('Missing local port');
-    for (const script of ['dashboard-navigation.js', 'storyboard-browser.js']) {
+    for (const script of ['creator-studio-browser.js', 'dashboard-navigation.js', 'storyboard-browser.js']) {
       const result = await promisify(execFile)(process.execPath, [path.join(__dirname, script)], {
         env: { ...process.env, STUDIO_ACCEPTANCE_URL: 'http://127.0.0.1:' + port },
         timeout: 120000

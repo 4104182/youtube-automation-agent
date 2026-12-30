@@ -7,7 +7,11 @@ const ui = {
   toastTimer: null,
   retentionSnapshotId: null,
   engagementVideoId: null,
-  engagementDetail: null
+  engagementDetail: null,
+  pipelineLayout: (() => { try { return localStorage.getItem('yaa_pipeline_layout') || 'list'; } catch (_error) { return 'list'; } })(),
+  pipelineSearch: '',
+  calendarLayout: (() => { try { return localStorage.getItem('yaa_calendar_layout') || 'agenda'; } catch (_error) { return 'agenda'; } })(),
+  calendarMonth: new Date()
 };
 
 const $ = selector => document.querySelector(selector);
@@ -127,7 +131,7 @@ function renderDashboard() {
 
   $('#brand-name').textContent = state.profile?.channel_name || 'Automation Studio';
   updateViewTitle();
-  if (ui.currentView === 'overview') $('#view-eyebrow').textContent = (state.profile?.channel_name || 'CHANNEL HOME').toUpperCase();
+  if (ui.currentView === 'overview') $('#view-eyebrow').textContent = state.profile?.channel_name || 'Channel home';
   $('#setup-banner').classList.toggle('hidden', !state.system.setupRequired);
   $('#system-label').textContent = state.system.setupRequired
     ? 'Setup required'
@@ -280,26 +284,74 @@ function currentPipelineFilter() {
   return $('#pipeline-filter').value || 'all';
 }
 
+function pipelineItemState(item) {
+  return String(item.schedule_status || item.review_status || item.status || 'draft').toLowerCase();
+}
+
+function renderPipelineCard(item) {
+  const state = pipelineItemState(item);
+  const next = nextAction(item);
+  const score = qualityScore(item.qualityChecks);
+  return `<article class="pipeline-item" data-open-content="${escapeHTML(item.id)}">
+    <div class="pipeline-title"><strong>${escapeHTML(item.title)}</strong><span>${escapeHTML(item.topic || 'No topic recorded')} · ${formatDate(item.updated_at || item.created_at)}</span></div>
+    <div class="pipeline-col"><span>State</span><strong>${statusChip(state)}</strong></div>
+    <div class="pipeline-col"><span>Quality</span><strong>${score} / 100</strong><div class="pipeline-progress" aria-hidden="true"><i style="width:${score}%"></i></div></div>
+    <button type="button" class="button secondary small">${escapeHTML(next)} →</button>
+  </article>`;
+}
+
 function renderPipeline(items) {
   const filter = currentPipelineFilter();
-  const filtered = filter === 'all' ? items : items.filter(item =>
-    item.review_status === filter || item.schedule_status === filter || item.status === filter
-  );
+  const query = (ui.pipelineSearch || '').trim().toLowerCase();
+  const sort = $('#pipeline-sort')?.value || ui.pipelineSort || 'updated';
+  const layout = ['list', 'grid', 'board'].includes(ui.pipelineLayout) ? ui.pipelineLayout : 'list';
+  $$('[data-pipeline-layout]').forEach(btn => {
+    const active = btn.dataset.pipelineLayout === layout;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const filtered = items.filter(item => {
+    const matchesFilter = filter === 'all' ||
+      item.review_status === filter || item.schedule_status === filter || item.status === filter;
+    if (!matchesFilter) return false;
+    if (!query) return true;
+    const hay = `${item.title || ''} ${item.topic || ''} ${item.review_status || ''} ${item.schedule_status || ''} ${item.status || ''}`.toLowerCase();
+    return hay.includes(query);
+  });
+  filtered.sort((a, b) => {
+    if (sort === 'title') return String(a.title || '').localeCompare(String(b.title || ''));
+    if (sort === 'score') return qualityScore(b.qualityChecks) - qualityScore(a.qualityChecks);
+    if (sort === 'status') return pipelineItemState(a).localeCompare(pipelineItemState(b));
+    return new Date(b.updated_at || b.created_at || 0).getTime() - new Date(a.updated_at || a.created_at || 0).getTime();
+  });
+  const countEl = $('#pipeline-count');
+  if (countEl) countEl.textContent = `${filtered.length} of ${items.length} project${items.length === 1 ? '' : 's'}`;
+  const clearBtn = $('#pipeline-clear');
+  if (clearBtn) clearBtn.classList.toggle('hidden', filter === 'all' && !query && sort === 'updated');
   const container = $('#pipeline-list');
+  container.className = `pipeline-list layout-${layout}`;
   if (!filtered.length) {
-    container.innerHTML = empty('No content matches this view.');
+    container.innerHTML = empty(query ? `No content matches "${query}".` : 'No content matches this view.');
     return;
   }
-  container.innerHTML = filtered.map(item => {
-    const state = item.schedule_status || item.review_status || item.status;
-    const next = nextAction(item);
-    return `<article class="pipeline-item" data-open-content="${escapeHTML(item.id)}">
-      <div class="pipeline-title"><strong>${escapeHTML(item.title)}</strong><span>${escapeHTML(item.topic || 'No topic recorded')} · ${formatDate(item.created_at)}</span></div>
-      <div class="pipeline-col"><span>State</span><strong>${statusChip(state)}</strong></div>
-      <div class="pipeline-col"><span>Quality</span><strong>${qualityScore(item.qualityChecks)} / 100</strong></div>
-      <button class="button secondary small">${escapeHTML(next)} →</button>
-    </article>`;
-  }).join('');
+  if (layout === 'board') {
+    const isReview = item => ['needs_review', 'needs_attention'].includes(item.review_status) && item.schedule_status !== 'published';
+    const isScheduled = item => ['approved', 'scheduled'].includes(item.schedule_status || item.review_status) && item.schedule_status !== 'published' && !isReview(item);
+    const isPublished = item => item.schedule_status === 'published';
+    const columns = [
+      ['Needs review', filtered.filter(isReview)],
+      ['Scheduled', filtered.filter(isScheduled)],
+      ['Published', filtered.filter(isPublished)],
+      ['Other', filtered.filter(item => !isReview(item) && !isScheduled(item) && !isPublished(item))]
+    ];
+    container.innerHTML = columns.map(([heading, rows]) => `
+      <section class="kanban-column" aria-label="${escapeHTML(heading)}">
+        <header class="kanban-column-head"><strong>${escapeHTML(heading)}</strong><span>${rows.length}</span></header>
+        ${rows.length ? rows.map(item => renderPipelineCard(item)).join('') : '<p class="empty-inline">None</p>'}
+      </section>`).join('');
+    return;
+  }
+  container.innerHTML = filtered.map(item => renderPipelineCard(item)).join('');
 }
 
 function qualityScore(checks) {
@@ -315,8 +367,70 @@ function nextAction(item) {
   return 'Inspect';
 }
 
+function calendarDateKey(date, timeZone) {
+  const safeZone = timeZone || undefined;
+  try {
+    const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', ...(safeZone ? { timeZone: safeZone } : {}) }).formatToParts(date);
+    const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    return `${map.year}-${map.month}-${map.day}`;
+  } catch (_error) {
+    const parts = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit', timeZone: 'UTC' }).formatToParts(date);
+    const map = Object.fromEntries(parts.map(p => [p.type, p.value]));
+    return `${map.year}-${map.month}-${map.day}`;
+  }
+}
+
 function renderCalendar(schedule) {
   renderSchedule(schedule, '#calendar-list');
+  const layout = ui.calendarLayout === 'month' ? 'month' : 'agenda';
+  $$('[data-calendar-layout]').forEach(btn => {
+    const active = btn.dataset.calendarLayout === layout;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', String(active));
+  });
+  const agendaEl = $('#calendar-list');
+  const gridEl = $('#calendar-month-grid');
+  const navEl = $('#calendar-month-nav');
+  if (agendaEl) agendaEl.classList.toggle('hidden', layout !== 'agenda');
+  if (gridEl) gridEl.classList.toggle('hidden', layout !== 'month');
+  if (navEl) navEl.classList.toggle('hidden', layout !== 'month');
+  if (!gridEl || layout !== 'month') return;
+
+  const anchor = ui.calendarMonth instanceof Date && !Number.isNaN(ui.calendarMonth.getTime()) ? ui.calendarMonth : new Date();
+  const year = anchor.getFullYear();
+  const month = anchor.getMonth();
+  const labelEl = $('#calendar-month-label');
+  if (labelEl) labelEl.textContent = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' }).format(new Date(year, month, 1));
+
+  const timeZone = ui.state?.profile?.timezone;
+  const byDay = new Map();
+  for (const item of schedule) {
+    const dt = new Date(item.publish_time);
+    if (Number.isNaN(dt.getTime())) continue;
+    const key = calendarDateKey(dt, timeZone);
+    if (!byDay.has(key)) byDay.set(key, []);
+    byDay.get(key).push(item);
+  }
+  const todayKey = calendarDateKey(new Date(), timeZone);
+  const firstDay = new Date(year, month, 1);
+  const startOffset = firstDay.getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const totalCells = Math.ceil((startOffset + daysInMonth) / 7) * 7;
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const header = weekdays.map(d => `<div class="cal-weekday">${d}</div>`).join('');
+  const cells = [];
+  for (let i = 0; i < totalCells; i += 1) {
+    const cellDate = new Date(year, month, 1 + i - startOffset);
+    const inMonth = cellDate.getMonth() === month;
+    const key = `${cellDate.getFullYear()}-${String(cellDate.getMonth() + 1).padStart(2, '0')}-${String(cellDate.getDate()).padStart(2, '0')}`;
+    const items = byDay.get(key) || [];
+    cells.push(`<div class="cal-day${inMonth ? '' : ' other-month'}${key === todayKey ? ' today' : ''}">
+      <span class="cal-day-num">${cellDate.getDate()}</span>
+      ${items.slice(0, 3).map(item => `<button type="button" class="cal-event" data-open-content="${escapeHTML(item.production_id)}" title="${escapeHTML(item.title)}">${escapeHTML(item.title)}</button>`).join('')}
+      ${items.length > 3 ? `<span class="meta-line">+${items.length - 3} more</span>` : ''}
+    </div>`);
+  }
+  gridEl.innerHTML = header + cells.join('');
 }
 
 function renderIdeas(ideas) {
@@ -823,7 +937,8 @@ function renderOperator(strategy, runs, system) {
 
 function populateSettings(profile = {}, settings = {}, providers = []) {
   if ($('#profile-form').dataset.dirty === 'true') return;
-  $('#profile-form').dataset.revision = profile.revision;
+  $('#unsaved-indicator')?.classList.add('hidden');
+  $('#profile-form').dataset.revision = profile?.revision ?? '';
   const form = $('#profile-form');
   const mapping = {
     channelName: profile.channel_name,
@@ -879,24 +994,26 @@ function switchView(view, updateHash = true) {
   });
   $$('.view').forEach(item => item.classList.toggle('active', item.id === `${view}-view`));
   const titles = {
-    overview: [(ui.state?.profile?.channel_name || 'Mind Decode US').toUpperCase(), 'Find the next story.'],
-    references: ['CHANNEL INTELLIGENCE', 'Learn from the pattern.'],
-    visuals: ['VISUAL PRODUCTION', 'Make the story visible.'],
-    operator: ['AUTONOMOUS OPERATOR', 'Give YouTube Automation Agent the strategy.'],
-    pipeline: ['CONTENT OPERATIONS', 'From idea to published.'],
-    calendar: ['EDITORIAL PLANNING', 'Plan before you generate.'],
-    analytics: ['PERFORMANCE', 'Turn results into the next move.'],
-    engagement: ['AUDIENCE ENGAGEMENT', 'Talk with the people watching.'],
-    readiness: ['PRODUCTION READINESS', 'Verify before autonomy runs.'],
-    settings: ['CHANNEL GUARDRAILS', 'Make every agent sound like you.']
+    overview: [ui.state?.profile?.channel_name || 'Mind Decode US', 'Find the next story.'],
+    references: ['Channel intelligence', 'Learn from the pattern.'],
+    visuals: ['Visual production', 'Make the story visible.'],
+    studio: ['Creator tools', 'Write, design, caption, and export locally.'],
+    operator: ['AI operator', 'Give YouTube Automation Agent the strategy.'],
+    pipeline: ['Content operations', 'From idea to published.'],
+    calendar: ['Editorial planning', 'Plan before you generate.'],
+    analytics: ['Performance', 'Turn results into the next move.'],
+    engagement: ['Audience engagement', 'Talk with the people watching.'],
+    readiness: ['System readiness', 'Verify before autonomy runs.'],
+    settings: ['Channel settings', 'Make every agent sound like you.']
   };
-  $('#view-eyebrow').textContent = titles[view][0];
-  $('#view-title').textContent = titles[view][1];
+  $('#view-eyebrow').textContent = titles[view]?.[0] || 'Creator studio';
+  $('#view-title').textContent = titles[view]?.[1] || 'Workspace';
   updateViewTitle();
   if (updateHash && location.hash !== '#' + view) location.hash = view;
   // Loaded on demand rather than in the 8-second dashboard poll to spare API quota.
   if (view === 'analytics') loadChannelSnapshot();
   if (view === 'visuals') renderVisualStudio();
+  if (view === 'studio' && typeof window.renderStudioTools === 'function') window.renderStudioTools();
 }
 
 function selectOptions(options, selected) {
@@ -1158,6 +1275,7 @@ function renderShortsStudio(item) {
 }
 
 async function openContent(productionId) {
+  try { localStorage.setItem('yaa_last_project', String(productionId)); } catch (_error) { /* ignore */ }
   $('#loading').classList.add('active');
   try {
     const item = await api(`/api/content/${encodeURIComponent(productionId)}`);
@@ -1841,7 +1959,53 @@ $('#generate-button').addEventListener('click', () => $('#generate-dialog').show
 $('#add-idea-button').addEventListener('click', () => $('#idea-dialog').showModal());
 $('#refresh-button').addEventListener('click', () => refreshDashboard());
 $('#channel-snapshot-refresh').addEventListener('click', () => loadChannelSnapshot(true));
-$('#pipeline-filter').addEventListener('change', () => renderPipeline(ui.state?.pipeline || []));
+$('#pipeline-filter').addEventListener('change', () => {
+  try { localStorage.setItem('yaa_pipeline_filter', $('#pipeline-filter').value); } catch (_error) { /* ignore */ }
+  renderPipeline(ui.state?.pipeline || []);
+});
+$('#pipeline-sort')?.addEventListener('change', event => {
+  ui.pipelineSort = event.currentTarget.value || 'updated';
+  try { localStorage.setItem('yaa_pipeline_sort', ui.pipelineSort); } catch (_error) { /* ignore */ }
+  renderPipeline(ui.state?.pipeline || []);
+});
+$('#pipeline-clear')?.addEventListener('click', () => {
+  $('#pipeline-filter').value = 'all';
+  if ($('#pipeline-sort')) $('#pipeline-sort').value = 'updated';
+  if ($('#pipeline-search')) $('#pipeline-search').value = '';
+  ui.pipelineSearch = '';
+  ui.pipelineSort = 'updated';
+  try {
+    localStorage.removeItem('yaa_pipeline_filter');
+    localStorage.removeItem('yaa_pipeline_sort');
+  } catch (_error) { /* ignore */ }
+  renderPipeline(ui.state?.pipeline || []);
+});
+$('#pipeline-search')?.addEventListener('input', event => {
+  ui.pipelineSearch = event.currentTarget.value || '';
+  renderPipeline(ui.state?.pipeline || []);
+});
+$$('[data-pipeline-layout]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    ui.pipelineLayout = btn.dataset.pipelineLayout;
+    try { localStorage.setItem('yaa_pipeline_layout', ui.pipelineLayout); } catch (_error) { /* ignore */ }
+    renderPipeline(ui.state?.pipeline || []);
+  });
+});
+$$('[data-calendar-layout]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    ui.calendarLayout = btn.dataset.calendarLayout;
+    try { localStorage.setItem('yaa_calendar_layout', ui.calendarLayout); } catch (_error) { /* ignore */ }
+    renderCalendar(ui.state?.schedule || []);
+  });
+});
+$$('[data-month-step]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const step = Number(btn.dataset.monthStep) || 0;
+    const base = ui.calendarMonth instanceof Date ? ui.calendarMonth : new Date();
+    ui.calendarMonth = new Date(base.getFullYear(), base.getMonth() + step, 1);
+    renderCalendar(ui.state?.schedule || []);
+  });
+});
 
 $('#experiment-create-form').addEventListener('submit', async event => {
   event.preventDefault();
@@ -1953,6 +2117,7 @@ $('#profile-form').addEventListener('submit', async event => {
   try {
     await mutate('/api/profile', 'PUT', values, 'Channel setup saved.');
     form.dataset.dirty = 'false';
+    $('#unsaved-indicator')?.classList.add('hidden');
     await mutate('/api/settings', 'PUT', {
       approval_required: $('#approval-required').checked,
       notification_enabled: $('#notifications-enabled').checked,
@@ -1969,7 +2134,14 @@ $('#api-key-button').addEventListener('click', () => {
   if (requestApiKey() !== null) showToast('Dashboard API key saved in this browser.');
 });
 
-$('#profile-form').addEventListener('input', event => { event.currentTarget.dataset.dirty = 'true'; });
+$('#profile-form').addEventListener('input', event => {
+  event.currentTarget.dataset.dirty = 'true';
+  $('#unsaved-indicator')?.classList.remove('hidden');
+});
+$('#profile-form').addEventListener('change', event => {
+  event.currentTarget.dataset.dirty = 'true';
+  $('#unsaved-indicator')?.classList.remove('hidden');
+});
 
 function syncViewFromHash() {
   const view = location.hash.slice(1) || 'overview';

@@ -402,6 +402,11 @@ class YouTubeAutomationAgent {
     // Large reviewed alignment manifests use pagination in the UI, not a creative shot-count cap.
     this.app.use('/api/content/:id/manual-flow', express.json({ limit: '20mb' }));
     this.app.use(express.json({ limit: '1mb' }));
+    this.app.use('/api', (_req, res, next) => {
+      res.set('X-Content-Type-Options', 'nosniff');
+      res.set('Referrer-Policy', 'same-origin');
+      next();
+    });
     this.app.use((req, res, next) => {
       if (!req.path.startsWith('/api/flowpilot/bridge/') && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.get('origin')) {
         try {
@@ -530,6 +535,7 @@ class YouTubeAutomationAgent {
     if (this.scenes) require('./utils/visual-production-api').registerVisualProductionAPI(this, protect);
     if (this.scenes) require('./utils/flowpilot-api').registerFlowPilotAPI(this, protect);
     if (this.scenes) require('./utils/manual-production-api').registerManualProductionAPI(this, protect);
+    require('./utils/creator-studio-api').registerCreatorStudioAPI(this, protect);
     const intelligenceRoute = handler => async (req, res) => {
       try { return res.json({ success: true, result: await handler(await this.getChannelIntelligence(), req) }); }
       catch (error) { return res.status(error.status || 500).json({ error: error.message }); }

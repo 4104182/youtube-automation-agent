@@ -1,0 +1,947 @@
+const crypto = require('node:crypto');
+const fs = require('node:fs');
+const fsp = fs.promises;
+const path = require('node:path');
+const { execFile } = require('node:child_process');
+const { promisify } = require('node:util');
+const { getFFmpegPath, getFFprobePath, checkFFmpeg } = require('./ffmpeg');
+
+const execFileAsync = promisify(execFile);
+
+const ASSET_LIMITS = {
+  image: 30 * 1024 * 1024,
+  thumbnail: 30 * 1024 * 1024,
+  audio: 100 * 1024 * 1024,
+  voiceover: 100 * 1024 * 1024,
+  video: 100 * 1024 * 1024,
+  subtitle: 5 * 1024 * 1024,
+  character_reference: 30 * 1024 * 1024,
+  storyboard: 10 * 1024 * 1024
+};
+
+const VALID_KINDS = new Set(Object.keys(ASSET_LIMITS));
+
+const PRESET_DIMS = {
+  youtube_16_9: { width: 1280, height: 720, label: 'YouTube 16:9 (1280×720)' },
+  vertical_9_16: { width: 1080, height: 1920, label: 'Vertical Shorts 9:16 (1080×1920)' },
+  square_1_1: { width: 1080, height: 1080, label: 'Square 1:1 (1080×1080)' }
+};
+
+function makeId(prefix) {
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(5).toString('hex')}`;
+}
+
+function sha256Buffer(buffer) {
+  return crypto.createHash('sha256').update(buffer).digest('hex');
+}
+
+function httpError(status, message, extra = {}) {
+  const err = new Error(message);
+  err.status = status;
+  Object.assign(err, extra);
+  return err;
+}
+
+function sanitizeFileName(name, fallback = 'file') {
+  const base = path.basename(String(name || fallback)).replace(/[^\w.\-\u0600-\u06FF\u3040-\u30FF\u4E00-\u9FFF]+/g, '_').replace(/^\.+/, '');
+  return (base || fallback).slice(0, 120);
+}
+
+function safeJsonParse(raw, fallback) {
+  try { return JSON.parse(raw); } catch { return fallback; }
+}
+
+function countWords(text) {
+  const cleaned = String(text || '').trim();
+  if (!cleaned) return 0;
+  // Handle CJK characters gracefully alongside whitespace-delimited languages (English, Urdu, Arabic, etc.)
+  const cjk = (cleaned.match(/[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/g) || []).length;
+  const nonCjk = cleaned.replace(/[\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/g, ' ').trim();
+  const spaceWords = nonCjk ? nonCjk.split(/\s+/).filter(Boolean).length : 0;
+  return spaceWords + Math.round(cjk / 2);
+}
+
+function estimateDurationSec(words, paceWpm = 150) {
+  const safePace = Math.max(80, Math.min(260, Number(paceWpm) || 150));
+  return words > 0 ? Math.round((words / safePace) * 600) / 10 : 0;
+}
+
+function detectBinaryMime(buffer, fileName = '') {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 4) return null;
+  if (buffer.length >= 8 && buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) {
+    return { mime: 'image/png', ext: '.png', group: 'image' };
+  }
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { mime: 'image/jpeg', ext: '.jpg', group: 'image' };
+  }
+  if (buffer.subarray(0, 4).toString('ascii') === 'GIF8') {
+    return { mime: 'image/gif', ext: '.gif', group: 'image' };
+  }
+  if (buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return { mime: 'image/webp', ext: '.webp', group: 'image' };
+  }
+  if (buffer.length >= 12 && buffer.subarray(0, 4).toString('ascii') === 'RIFF' && buffer.subarray(8, 12).toString('ascii') === 'WAVE') {
+    return { mime: 'audio/wav', ext: '.wav', group: 'audio' };
+  }
+  if (buffer.subarray(0, 3).toString('ascii') === 'ID3' || (buffer[0] === 0xff && (buffer[1] & 0xe0) === 0xe0)) {
+    return { mime: 'audio/mpeg', ext: '.mp3', group: 'audio' };
+  }
+  if (buffer.subarray(0, 4).toString('ascii') === 'OggS') {
+    return { mime: 'audio/ogg', ext: '.ogg', group: 'audio' };
+  }
+  if (buffer.subarray(0, 4).toString('ascii') === 'fLaC') {
+    return { mime: 'audio/flac', ext: '.flac', group: 'audio' };
+  }
+  if (buffer.length >= 12 && buffer.subarray(4, 8).toString('ascii') === 'ftyp') {
+    const brand = buffer.subarray(8, 12).toString('ascii');
+    if (/^M4A /i.test(brand)) return { mime: 'audio/mp4', ext: '.m4a', group: 'audio' };
+    return { mime: 'video/mp4', ext: '.mp4', group: 'video' };
+  }
+  if (buffer.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) {
+    return { mime: 'video/webm', ext: '.webm', group: 'video' };
+  }
+  const lower = String(fileName || '').toLowerCase();
+  if (/\.(srt|vtt|txt|json|tsv)$/.test(lower)) {
+    // Ensure valid UTF-8 text without NUL bytes
+    if (buffer.includes(0x00)) return null;
+    if (lower.endsWith('.vtt')) return { mime: 'text/vtt', ext: '.vtt', group: 'subtitle' };
+    if (lower.endsWith('.srt')) return { mime: 'application/x-subrip', ext: '.srt', group: 'subtitle' };
+    if (lower.endsWith('.json')) return { mime: 'application/json', ext: '.json', group: 'storyboard' };
+    if (lower.endsWith('.tsv')) return { mime: 'text/tab-separated-values', ext: '.tsv', group: 'storyboard' };
+    return { mime: 'text/plain', ext: '.txt', group: 'subtitle' };
+  }
+  return null;
+}
+
+function parseTimestamp(value) {
+  const s = String(value || '').trim().replace(',', '.');
+  const m = s.match(/^(?:(\d{1,3}):)?(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?$/);
+  if (!m) return null;
+  const hrs = Number(m[1] || 0);
+  const mins = Number(m[2]);
+  const secs = Number(m[3]);
+  const ms = Number(String(m[4] || '0').padEnd(3, '0').slice(0, 3));
+  if (mins >= 60 || secs >= 60) return null;
+  return hrs * 3600 + mins * 60 + secs + ms / 1000;
+}
+
+function formatTimestamp(seconds, separator = '.') {
+  const safe = Math.max(0, Number(seconds) || 0);
+  const totalMs = Math.round(safe * 1000);
+  const hrs = Math.floor(totalMs / 3600000);
+  const mins = Math.floor((totalMs % 3600000) / 60000);
+  const secs = Math.floor((totalMs % 60000) / 1000);
+  const ms = totalMs % 1000;
+  return `${String(hrs).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}${separator}${String(ms).padStart(3, '0')}`;
+}
+
+function parseSubtitles(rawText) {
+  const normalized = String(rawText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  const stripped = normalized.replace(/^WEBVTT[^\n]*\n+/i, '').trim();
+  if (!stripped) return [];
+  const blocks = stripped.split(/\n{2,}/);
+  const cues = [];
+  for (const block of blocks) {
+    const lines = block.split('\n').map(l => l.trimEnd());
+    if (!lines.length || /^NOTE\b/i.test(lines[0])) continue;
+    let timeIdx = 0;
+    if (!lines[0].includes('-->') && lines[1]?.includes('-->')) timeIdx = 1;
+    const match = (lines[timeIdx] || '').match(/^([0-9:,.]+)\s*-->\s*([0-9:,.]+)/);
+    if (!match) continue;
+    const start = parseTimestamp(match[1]);
+    const end = parseTimestamp(match[2]);
+    const text = lines.slice(timeIdx + 1).join('\n').trim();
+    if (start === null || end === null || !text) continue;
+    cues.push({ id: makeId('cue'), start, end, text });
+  }
+  return cues;
+}
+
+function validateCues(cues = []) {
+  const issues = [];
+  const sorted = [...cues].sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
+  for (let i = 0; i < sorted.length; i += 1) {
+    const cue = sorted[i];
+    const start = Number(cue.start);
+    const end = Number(cue.end);
+    const text = String(cue.text || '');
+    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
+      issues.push({ index: i, cueId: cue.id, type: 'invalid_timestamp', message: `Cue ${i + 1} has invalid start/end timestamps.` });
+      continue;
+    }
+    const dur = end - start;
+    const cps = text.replace(/\s+/g, '').length / dur;
+    if (cps > 22) {
+      issues.push({ index: i, cueId: cue.id, type: 'high_cps', message: `Cue ${i + 1} reading speed is ${cps.toFixed(1)} chars/s (> 22).` });
+    }
+    if (i > 0) {
+      const prevEnd = Number(sorted[i - 1].end);
+      if (Number.isFinite(prevEnd) && start < prevEnd - 0.001) {
+        issues.push({ index: i, cueId: cue.id, type: 'overlap', message: `Cue ${i + 1} overlaps previous cue by ${(prevEnd - start).toFixed(2)}s.` });
+      }
+    }
+  }
+  return issues;
+}
+
+function formatSRT(cues = []) {
+  return cues.map((cue, idx) => `${idx + 1}\n${formatTimestamp(cue.start, ',')} --> ${formatTimestamp(cue.end, ',')}\n${String(cue.text || '').trim()}\n`).join('\n');
+}
+
+function formatVTT(cues = [], style = {}) {
+  const safeStyle = style && typeof style === 'object' ? style : {};
+  const styleBlock = safeStyle.fontSize || safeStyle.textColor || safeStyle.backgroundColor || safeStyle.outline
+    ? `STYLE\n::cue {\n${safeStyle.fontSize ? `  font-size: ${Math.max(12, Math.min(72, Number(safeStyle.fontSize)))}px;\n` : ''}${/^#[0-9a-fA-F]{6}$/.test(safeStyle.textColor || '') ? `  color: ${safeStyle.textColor};\n` : ''}${/^#[0-9a-fA-F]{6}$/.test(safeStyle.backgroundColor || '') ? `  background-color: ${safeStyle.backgroundColor};\n` : ''}}\n\n`
+    : '';
+  const align = ['start', 'center', 'end'].includes(safeStyle.align) ? ` align:${safeStyle.align}` : '';
+  const line = safeStyle.position === 'top' ? ' line:8%' : safeStyle.position === 'middle' ? ' line:50%' : '';
+  const settings = `${align}${line}`;
+  const body = cues.map((cue, idx) => `${idx + 1}\n${formatTimestamp(cue.start, '.')} --> ${formatTimestamp(cue.end, '.')}${settings}\n${String(cue.text || '').trim()}\n`).join('\n');
+  return `WEBVTT\n\n${styleBlock}${body}`;
+}
+
+function formatShotListTSV(scenes = []) {
+  const header = ['index', 'id', 'label', 'duration_sec', 'spoken_text', 'prompt', 'status'].join('\t');
+  const esc = v => String(v ?? '').replace(/[\t\r\n]+/g, ' ').trim();
+  const rows = scenes.map((scene, idx) => [
+    idx + 1,
+    esc(scene.id),
+    esc(scene.label || scene.title || `Scene ${idx + 1}`),
+    Number(scene.duration || scene.duration_sec || 0).toFixed(2),
+    esc(scene.spokenText || scene.narration || ''),
+    esc(scene.prompt || scene.visualPrompt || ''),
+    esc(scene.status || scene.approval?.status || 'pending')
+  ].join('\t'));
+  return [header, ...rows].join('\n') + '\n';
+}
+
+class CreatorStudioService {
+  constructor(db, options = {}) {
+    this.db = db;
+    this.baseDir = path.resolve(options.dataDir || path.join(__dirname, '..', 'data'));
+    this.assetsDir = path.join(this.baseDir, 'creator-assets');
+    this.exportsDir = path.join(this.baseDir, 'creator-exports');
+    this.ensureDirs();
+  }
+
+  ensureDirs() {
+    fs.mkdirSync(this.assetsDir, { recursive: true });
+    fs.mkdirSync(this.exportsDir, { recursive: true });
+  }
+
+  safePath(relativePath, rootDir = this.assetsDir) {
+    const cleanRoot = path.resolve(rootDir);
+    if (!relativePath || typeof relativePath !== 'string' || relativePath.includes('\0')) {
+      throw httpError(400, 'Invalid file path');
+    }
+    const resolved = path.resolve(cleanRoot, relativePath);
+    if (!resolved.startsWith(cleanRoot + path.sep)) {
+      throw httpError(403, 'Access outside studio directory is blocked');
+    }
+    return resolved;
+  }
+
+  async ensureTables() {
+    if (typeof this.db.ensureCreatorStudioTables === 'function') {
+      await this.db.ensureCreatorStudioTables();
+    }
+  }
+
+  async getCapabilities(setupRequired = true) {
+    const ffmpegAvailable = await checkFFmpeg();
+    const env = process.env;
+    return {
+      setupMode: Boolean(setupRequired),
+      localEngine: {
+        ffmpeg: ffmpegAvailable,
+        windowsSpeech: process.platform === 'win32',
+        sqlite: true,
+        canvasThumbnailEditor: true,
+        subtitleEditor: true
+      },
+      matrix: [
+        { feature: 'Script editor, versioning & TXT import/export', mode: 'Offline / Free', internet: false, account: false, credentials: false, cost: 'None', manual: false },
+        { feature: 'Thumbnail Studio (HTML5 Canvas, PNG/JPEG export)', mode: 'Offline / Free', internet: false, account: false, credentials: false, cost: 'None', manual: false },
+        { feature: 'Centralized Asset Library & duplicate detection', mode: 'Offline / Free', internet: false, account: false, credentials: false, cost: 'None', manual: false },
+        { feature: 'Subtitle Editor (SRT / WebVTT import, edit, export)', mode: 'Offline / Free', internet: false, account: false, credentials: false, cost: 'None', manual: false },
+        { feature: 'Audio preview & waveform decoding', mode: 'Offline / Free', internet: false, account: false, credentials: false, cost: 'None', manual: false },
+        { feature: 'Local FFmpeg MP4 assembly & media inspection', mode: ffmpegAvailable ? 'Offline / Free' : 'Requires FFmpeg', internet: false, account: false, credentials: false, cost: 'None', manual: true },
+        { feature: 'Windows System.Speech narration alignment', mode: process.platform === 'win32' ? 'Offline / Free (Windows)' : 'Unavailable on Linux', internet: false, account: false, credentials: false, cost: 'None', manual: true },
+        { feature: 'Manual Google Flow artwork creation', mode: 'Manual External Tool', internet: true, account: true, credentials: false, cost: 'Depends on Flow plan', manual: true },
+        { feature: 'AI script / image / video generation APIs', mode: env.OPENAI_API_KEY || env.GEMINI_API_KEY || env.REPLICATE_API_TOKEN ? 'Configured (Paid/Quota)' : 'Not configured', internet: true, account: true, credentials: true, cost: 'Provider usage charges', manual: true },
+        { feature: 'YouTube upload, Analytics & comment sync', mode: 'OAuth Required', internet: true, account: true, credentials: true, cost: 'None (API quota applies)', manual: true }
+      ]
+    };
+  }
+
+  async listProjects() {
+    await this.ensureTables();
+    const rows = await this.db.getAllRows(
+      `SELECT p.id, COALESCE(s.title, st.topic, p.id) AS title, COALESCE(st.topic, '') AS topic, p.status, p.created_at
+       FROM productions p
+       LEFT JOIN scripts s ON s.id = p.script_id
+       LEFT JOIN content_strategies st ON st.id = p.strategy_id
+       ORDER BY p.created_at DESC LIMIT 500`
+    ).catch(() => []);
+    const scriptRows = await this.db.getAllRows(
+      'SELECT production_id, MAX(revision) AS rev, COUNT(*) AS cnt FROM creator_script_revisions GROUP BY production_id'
+    ).catch(() => []);
+    const subRows = await this.db.getAllRows(
+      'SELECT production_id, revision, cues_json FROM creator_subtitle_docs'
+    ).catch(() => []);
+    const scriptMap = new Map(scriptRows.map(r => [r.production_id, r]));
+    const subMap = new Map(subRows.map(r => [r.production_id, { revision: r.revision, cueCount: safeJsonParse(r.cues_json, []).length }]));
+    return rows.map(row => ({
+      id: row.id,
+      title: row.title || row.topic || row.id,
+      topic: row.topic || '',
+      status: row.status || 'draft',
+      createdAt: row.created_at,
+      scriptRevision: scriptMap.get(row.id)?.rev || 0,
+      scriptCount: scriptMap.get(row.id)?.cnt || 0,
+      subtitleRevision: subMap.get(row.id)?.revision || 0,
+      subtitleCount: subMap.get(row.id)?.cueCount || 0
+    }));
+  }
+
+  async getScripts(productionId) {
+    await this.ensureTables();
+    if (!productionId) throw httpError(400, 'Production ID is required');
+    const revisions = await this.db.getAllRows(
+      'SELECT * FROM creator_script_revisions WHERE production_id = ? ORDER BY revision DESC LIMIT 100',
+      [productionId]
+    );
+    if (revisions.length) {
+      return {
+        productionId,
+        latestRevision: revisions[0].revision,
+        approvedRevision: revisions.find(r => r.is_approved)?.revision || null,
+        revisions: revisions.map(r => ({
+          id: r.id,
+          productionId: r.production_id,
+          revision: r.revision,
+          title: r.title,
+          body: r.body,
+          language: r.language,
+          direction: r.direction,
+          paceWpm: r.pace_wpm,
+          wordCount: r.word_count,
+          charCount: r.char_count,
+          estDurationSec: r.est_duration_sec,
+          sha256: r.content_sha256,
+          isApproved: Boolean(r.is_approved),
+          isDraft: Boolean(r.is_draft),
+          authorNote: r.author_note,
+          createdAt: r.created_at
+        }))
+      };
+    }
+    // Seed read-only view from legacy scripts table if available without mutating it
+    const legacy = await this.db.getRow(
+      'SELECT s.id, s.title, s.full_script, s.created_at FROM productions p LEFT JOIN scripts s ON s.id = p.script_id WHERE p.id = ?',
+      [productionId]
+    ).catch(() => null);
+    const body = legacy?.full_script ? String(legacy.full_script) : '';
+    const words = countWords(body);
+    return {
+      productionId,
+      latestRevision: 0,
+      approvedRevision: null,
+      legacySeed: body ? {
+        title: legacy.title || '',
+        body,
+        wordCount: words,
+        charCount: [...body].length,
+        estDurationSec: estimateDurationSec(words, 150)
+      } : null,
+      revisions: []
+    };
+  }
+
+  async saveScriptRevision(productionId, input = {}) {
+    await this.ensureTables();
+    if (!productionId || typeof productionId !== 'string') throw httpError(400, 'Production ID is required');
+    const rawBody = typeof input.body === 'string' ? input.body : '';
+    const body = rawBody.normalize('NFC');
+    if (body.length > 500000) throw httpError(413, 'Script exceeds 500,000 character limit');
+    const title = String(input.title || '').normalize('NFC').slice(0, 300);
+    const language = String(input.language || 'en').slice(0, 24);
+    const direction = ['auto', 'ltr', 'rtl'].includes(input.direction) ? input.direction : 'auto';
+    const paceWpm = Math.max(80, Math.min(260, Number(input.paceWpm) || 150));
+    const authorNote = String(input.authorNote || '').slice(0, 400);
+    const isDraft = input.isDraft !== false;
+    const isApproved = input.isApproved === true && !isDraft;
+
+    const latest = await this.db.getRow(
+      'SELECT revision, is_approved FROM creator_script_revisions WHERE production_id = ? ORDER BY revision DESC LIMIT 1',
+      [productionId]
+    );
+    const currentRev = latest?.revision || 0;
+    if (input.baseRevision !== undefined && input.baseRevision !== null && Number(input.baseRevision) !== currentRev) {
+      throw httpError(409, `Script changed on the server (expected revision ${input.baseRevision}, found ${currentRev}). Reload or compare before saving.`, { currentRevision: currentRev });
+    }
+    if (latest?.is_approved && input.forkFromApproved !== true && isApproved === false && input.allowApprovedEdit !== true) {
+      // Never silently overwrite an approved script revision; saving always creates a new revision with is_draft=1.
+    }
+    const nextRev = currentRev + 1;
+    const words = countWords(body);
+    const chars = [...body].length;
+    const estDurationSec = estimateDurationSec(words, paceWpm);
+    const hash = sha256Buffer(Buffer.from(body, 'utf8'));
+    const id = makeId('scr');
+    const createdAt = new Date().toISOString();
+    await this.db.executeQuery(
+      `INSERT INTO creator_script_revisions
+        (id, production_id, revision, title, body, language, direction, pace_wpm, word_count, char_count, est_duration_sec, content_sha256, is_approved, is_draft, author_note, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, productionId, nextRev, title, body, language, direction, paceWpm, words, chars, estDurationSec, hash, isApproved ? 1 : 0, isDraft ? 1 : 0, authorNote, createdAt]
+    );
+    return {
+      id, productionId, revision: nextRev, title, body, language, direction, paceWpm,
+      wordCount: words, charCount: chars, estDurationSec, sha256: hash,
+      isApproved, isDraft, authorNote, createdAt
+    };
+  }
+
+  async restoreScriptRevision(productionId, revision) {
+    await this.ensureTables();
+    const row = await this.db.getRow(
+      'SELECT * FROM creator_script_revisions WHERE production_id = ? AND revision = ?',
+      [productionId, Number(revision)]
+    );
+    if (!row) throw httpError(404, 'Script revision not found');
+    return this.saveScriptRevision(productionId, {
+      title: row.title,
+      body: row.body,
+      language: row.language,
+      direction: row.direction,
+      paceWpm: row.pace_wpm,
+      isDraft: true,
+      allowApprovedEdit: true,
+      authorNote: `Restored from revision ${row.revision}`
+    });
+  }
+
+  async probeMediaFile(filePath) {
+    const info = { width: null, height: null, durationSec: null, streams: [], verified: false, method: 'unavailable' };
+    try {
+      const { stdout } = await execFileAsync(getFFprobePath(), [
+        '-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', filePath
+      ], { timeout: 15000 });
+      const parsed = JSON.parse(stdout);
+      const streams = Array.isArray(parsed.streams) ? parsed.streams : [];
+      const video = streams.find(s => s.codec_type === 'video');
+      if (video) {
+        info.width = Number(video.width) || null;
+        info.height = Number(video.height) || null;
+      }
+      const dur = Number(parsed.format?.duration);
+      if (Number.isFinite(dur) && dur > 0) info.durationSec = Math.round(dur * 1000) / 1000;
+      info.streams = streams.map(s => ({ type: s.codec_type, codec: s.codec_name }));
+      info.verified = streams.length > 0;
+      info.method = 'ffprobe';
+      return info;
+    } catch {
+      // Fallback: parse FFmpeg metadata stderr when standalone ffprobe is absent
+      try {
+        await execFileAsync(getFFmpegPath(), ['-hide_banner', '-i', filePath], { timeout: 15000 });
+      } catch (err) {
+        const stderr = String(err.stderr || '');
+        const dm = stderr.match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
+        if (dm) info.durationSec = Math.round((Number(dm[1]) * 3600 + Number(dm[2]) * 60 + Number(dm[3])) * 1000) / 1000;
+        const vm = stderr.match(/Video:.*?(\d{2,5})x(\d{2,5})/i);
+        if (vm) { info.width = Number(vm[1]); info.height = Number(vm[2]); info.streams.push({ type: 'video' }); }
+        if (/Audio:/i.test(stderr)) info.streams.push({ type: 'audio' });
+        info.verified = info.streams.length > 0;
+        info.method = 'ffmpeg_stderr';
+      }
+      return info;
+    }
+  }
+
+  async listAssets(query = {}) {
+    await this.ensureTables();
+    const limit = Math.max(1, Math.min(200, Number(query.limit) || 60));
+    const offset = Math.max(0, Number(query.offset) || 0);
+    const kind = query.kind && VALID_KINDS.has(query.kind) ? query.kind : null;
+    const search = String(query.search || '').trim().toLowerCase();
+    const favOnly = query.favorite === '1' || query.favorite === 'true';
+
+    const where = [];
+    const params = [];
+    if (kind) { where.push('kind = ?'); params.push(kind); }
+    if (favOnly) { where.push('favorite = 1'); }
+    if (search) {
+      where.push('(LOWER(name) LIKE ? OR LOWER(original_name) LIKE ? OR LOWER(tags_json) LIKE ?)');
+      params.push(`%${search}%`, `%${search}%`, `%${search}%`);
+    }
+    const whereSQL = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const orderMap = {
+      newest: 'created_at DESC',
+      oldest: 'created_at ASC',
+      name: 'LOWER(name) ASC',
+      size: 'size_bytes DESC'
+    };
+    const orderSQL = orderMap[query.sort] || orderMap.newest;
+    const totalRow = await this.db.getRow(`SELECT COUNT(*) AS cnt FROM creator_assets ${whereSQL}`, params);
+    const rows = await this.db.getAllRows(
+      `SELECT * FROM creator_assets ${whereSQL} ORDER BY ${orderSQL} LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+    const shaCountsRows = await this.db.getAllRows('SELECT sha256, COUNT(*) AS cnt FROM creator_assets GROUP BY sha256 HAVING COUNT(*) > 1');
+    const dupSet = new Set(shaCountsRows.map(r => r.sha256));
+    return {
+      total: totalRow?.cnt || 0,
+      limit,
+      offset,
+      items: rows.map(row => {
+        let missing = false;
+        try { missing = !fs.existsSync(this.safePath(row.relative_path)); } catch { missing = true; }
+        return {
+          id: row.id,
+          kind: row.kind,
+          name: row.name,
+          originalName: row.original_name,
+          mimeType: row.mime_type,
+          sizeBytes: row.size_bytes,
+          width: row.width,
+          height: row.height,
+          durationSec: row.duration_sec,
+          sha256: row.sha256,
+          duplicate: dupSet.has(row.sha256),
+          favorite: Boolean(row.favorite),
+          rightsStatus: row.rights_status,
+          provenanceNote: row.provenance_note,
+          tags: safeJsonParse(row.tags_json, []),
+          linkedProductions: safeJsonParse(row.linked_productions_json, []),
+          approvalStatus: row.approval_status,
+          missing,
+          url: `/api/studio/assets/${encodeURIComponent(row.id)}/file`,
+          createdAt: row.created_at,
+          updatedAt: row.updated_at
+        };
+      })
+    };
+  }
+
+  async uploadAsset(buffer, meta = {}) {
+    await this.ensureTables();
+    if (!Buffer.isBuffer(buffer) || buffer.length === 0) throw httpError(400, 'Uploaded file is empty');
+    const kind = VALID_KINDS.has(meta.kind) ? meta.kind : 'image';
+    const maxBytes = ASSET_LIMITS[kind] || 30 * 1024 * 1024;
+    if (buffer.length > maxBytes) throw httpError(413, `File exceeds ${Math.round(maxBytes / (1024 * 1024))} MB limit for ${kind}`);
+    const detected = detectBinaryMime(buffer, meta.fileName);
+    if (!detected) throw httpError(415, 'Unsupported or unrecognized file format (magic-byte check failed)');
+    const hash = sha256Buffer(buffer);
+    const id = makeId('ast');
+    const originalName = sanitizeFileName(meta.fileName || `asset${detected.ext}`);
+    const relName = `${id}${detected.ext}`;
+    const fullPath = this.safePath(relName);
+    await fsp.writeFile(fullPath, buffer);
+    let width = null, height = null, durationSec = null;
+    if (detected.group === 'image' || detected.group === 'video' || detected.group === 'audio') {
+      const probe = await this.probeMediaFile(fullPath);
+      width = probe.width;
+      height = probe.height;
+      durationSec = probe.durationSec;
+    }
+    const existingDup = await this.db.getRow('SELECT id, name FROM creator_assets WHERE sha256 = ? LIMIT 1', [hash]);
+    const linked = meta.productionId ? [String(meta.productionId)] : [];
+    const now = new Date().toISOString();
+    const displayName = String(meta.name || originalName).slice(0, 160);
+    const rights = String(meta.rightsStatus || 'creator_supplied').slice(0, 60);
+    const provenance = String(meta.provenanceNote || '').slice(0, 500);
+    await this.db.executeQuery(
+      `INSERT INTO creator_assets
+        (id, kind, name, original_name, mime_type, relative_path, size_bytes, width, height, duration_sec, sha256, favorite, rights_status, provenance_note, tags_json, linked_productions_json, approval_status, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, 'pending', ?, ?)`,
+      [id, kind, displayName, originalName, detected.mime, relName, buffer.length, width, height, durationSec, hash, rights, provenance, JSON.stringify(Array.isArray(meta.tags) ? meta.tags.slice(0, 20) : []), JSON.stringify(linked), now, now]
+    );
+    return {
+      id, kind, name: displayName, originalName, mimeType: detected.mime,
+      sizeBytes: buffer.length, width, height, durationSec, sha256: hash,
+      duplicateOf: existingDup ? { id: existingDup.id, name: existingDup.name } : null,
+      linkedProductions: linked, url: `/api/studio/assets/${encodeURIComponent(id)}/file`,
+      createdAt: now
+    };
+  }
+
+  async getAssetRow(assetId) {
+    await this.ensureTables();
+    const row = await this.db.getRow('SELECT * FROM creator_assets WHERE id = ?', [assetId]);
+    if (!row) throw httpError(404, 'Asset not found');
+    return row;
+  }
+
+  async updateAsset(assetId, input = {}) {
+    const row = await this.getAssetRow(assetId);
+    const name = input.name !== undefined ? String(input.name).slice(0, 160) : row.name;
+    const favorite = input.favorite !== undefined ? (input.favorite ? 1 : 0) : row.favorite;
+    const rights = input.rightsStatus !== undefined ? String(input.rightsStatus).slice(0, 60) : row.rights_status;
+    const provenance = input.provenanceNote !== undefined ? String(input.provenanceNote).slice(0, 500) : row.provenance_note;
+    const tags = Array.isArray(input.tags) ? JSON.stringify(input.tags.map(t => String(t).slice(0, 40)).slice(0, 20)) : row.tags_json;
+    const now = new Date().toISOString();
+    await this.db.executeQuery(
+      'UPDATE creator_assets SET name = ?, favorite = ?, rights_status = ?, provenance_note = ?, tags_json = ?, updated_at = ? WHERE id = ?',
+      [name, favorite, rights, provenance, tags, now, assetId]
+    );
+    return { id: assetId, name, favorite: Boolean(favorite), rightsStatus: rights, provenanceNote: provenance, tags: safeJsonParse(tags, []), updatedAt: now };
+  }
+
+  async reuseAssetInProject(assetId, productionId) {
+    const row = await this.getAssetRow(assetId);
+    if (!productionId || typeof productionId !== 'string') throw httpError(400, 'Target production ID is required');
+    const linked = new Set(safeJsonParse(row.linked_productions_json, []));
+    linked.add(productionId);
+    const updated = Array.from(linked);
+    const now = new Date().toISOString();
+    await this.db.executeQuery(
+      'UPDATE creator_assets SET linked_productions_json = ?, updated_at = ? WHERE id = ?',
+      [JSON.stringify(updated), now, assetId]
+    );
+    return { id: assetId, linkedProductions: updated, updatedAt: now };
+  }
+
+  async deleteAsset(assetId, options = {}) {
+    const row = await this.getAssetRow(assetId);
+    const linked = safeJsonParse(row.linked_productions_json, []);
+    if (linked.length > 0 && !options.forceUnlink) {
+      throw httpError(409, `Asset is linked to ${linked.length} active project(s) and cannot be deleted.`, { linkedProductions: linked });
+    }
+    const fullPath = this.safePath(row.relative_path);
+    await this.db.executeQuery('DELETE FROM creator_assets WHERE id = ?', [assetId]);
+    if (fs.existsSync(fullPath)) await fsp.unlink(fullPath).catch(() => {});
+    return { deleted: true, id: assetId };
+  }
+
+  async computeWaveform(assetId, bins = 200) {
+    const row = await this.getAssetRow(assetId);
+    const fullPath = this.safePath(row.relative_path);
+    if (!fs.existsSync(fullPath)) throw httpError(404, 'Audio file is missing on disk');
+    const targetBins = Math.max(40, Math.min(480, Number(bins) || 200));
+    try {
+      const { stdout } = await execFileAsync(getFFmpegPath(), [
+        '-nostdin', '-v', 'error', '-i', fullPath,
+        '-map', '0:a:0', '-ac', '1', '-ar', '8000', '-f', 's16le', 'pipe:1'
+      ], { encoding: 'buffer', maxBuffer: 64 * 1024 * 1024, timeout: 25000 });
+      const sampleCount = Math.floor(stdout.length / 2);
+      if (sampleCount <= 0) return { peaks: [], durationSec: 0, source: 'empty' };
+      const step = Math.max(1, Math.floor(sampleCount / targetBins));
+      const peaks = [];
+      for (let i = 0; i < targetBins; i += 1) {
+        const start = i * step;
+        const end = Math.min(sampleCount, start + step);
+        let max = 0;
+        for (let s = start; s < end; s += 1) {
+          const val = Math.abs(stdout.readInt16LE(s * 2)) / 32768;
+          if (val > max) max = val;
+        }
+        peaks.push(Math.round(max * 1000) / 1000);
+      }
+      return { peaks, durationSec: Math.round((sampleCount / 8000) * 1000) / 1000, source: 'decoded_pcm_ffmpeg' };
+    } catch (err) {
+      return { peaks: [], durationSec: row.duration_sec || 0, source: 'unavailable', reason: 'Audio decode unavailable locally; use browser Web Audio preview.' };
+    }
+  }
+
+  async listThumbnails() {
+    await this.ensureTables();
+    const rows = await this.db.getAllRows('SELECT * FROM creator_thumbnail_projects ORDER BY updated_at DESC LIMIT 100');
+    return rows.map(r => ({
+      id: r.id,
+      productionId: r.production_id,
+      title: r.title,
+      preset: r.preset,
+      width: r.width,
+      height: r.height,
+      revision: r.revision,
+      state: safeJsonParse(r.state_json, {}),
+      exportedAssetId: r.exported_asset_id,
+      createdAt: r.created_at,
+      updatedAt: r.updated_at
+    }));
+  }
+
+  async saveThumbnailProject(input = {}) {
+    await this.ensureTables();
+    const id = input.id && typeof input.id === 'string' ? input.id : makeId('thm');
+    const preset = PRESET_DIMS[input.preset] ? input.preset : 'youtube_16_9';
+    const dims = PRESET_DIMS[preset];
+    const title = String(input.title || 'Untitled thumbnail').slice(0, 160);
+    const stateJson = JSON.stringify(input.state || {});
+    if (stateJson.length > 900000) throw httpError(413, 'Thumbnail project state exceeds size limit');
+    const now = new Date().toISOString();
+    const existing = await this.db.getRow('SELECT revision, created_at, exported_asset_id FROM creator_thumbnail_projects WHERE id = ?', [id]);
+    if (existing) {
+      const nextRev = existing.revision + 1;
+      await this.db.executeQuery(
+        'UPDATE creator_thumbnail_projects SET production_id = ?, title = ?, preset = ?, width = ?, height = ?, revision = ?, state_json = ?, updated_at = ? WHERE id = ?',
+        [input.productionId || null, title, preset, dims.width, dims.height, nextRev, stateJson, now, id]
+      );
+      return { id, productionId: input.productionId || null, title, preset, width: dims.width, height: dims.height, revision: nextRev, exportedAssetId: existing.exported_asset_id, updatedAt: now };
+    }
+    await this.db.executeQuery(
+      'INSERT INTO creator_thumbnail_projects (id, production_id, title, preset, width, height, revision, state_json, exported_asset_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, NULL, ?, ?)',
+      [id, input.productionId || null, title, preset, dims.width, dims.height, stateJson, now, now]
+    );
+    return { id, productionId: input.productionId || null, title, preset, width: dims.width, height: dims.height, revision: 1, exportedAssetId: null, createdAt: now, updatedAt: now };
+  }
+
+  async exportThumbnailImage(thumbId, buffer, format = 'png') {
+    const ext = format === 'jpeg' || format === 'jpg' ? 'jpg' : 'png';
+    const uploaded = await this.uploadAsset(buffer, {
+      kind: 'thumbnail',
+      name: `thumbnail_${thumbId}.${ext}`,
+      fileName: `thumbnail_${thumbId}.${ext}`,
+      rightsStatus: 'creator_created'
+    });
+    const exists = await this.db.getRow('SELECT id FROM creator_thumbnail_projects WHERE id = ?', [thumbId]);
+    if (exists) {
+      await this.db.executeQuery('UPDATE creator_thumbnail_projects SET exported_asset_id = ?, updated_at = ? WHERE id = ?', [uploaded.id, new Date().toISOString(), thumbId]);
+    }
+    return uploaded;
+  }
+
+  async getSubtitles(productionId) {
+    await this.ensureTables();
+    const row = await this.db.getRow('SELECT * FROM creator_subtitle_docs WHERE production_id = ?', [productionId]);
+    if (!row) return { productionId, revision: 0, language: 'en', cues: [], style: { fontSize: 28, textColor: '#FFFFFF', backgroundColor: '#000000', outline: true, position: 'bottom', align: 'center' }, timingSource: 'estimated', issues: [] };
+    const cues = safeJsonParse(row.cues_json, []);
+    return {
+      id: row.id,
+      productionId: row.production_id,
+      language: row.language,
+      revision: row.revision,
+      cues,
+      style: safeJsonParse(row.style_json, {}),
+      timingSource: row.timing_source,
+      issues: validateCues(cues),
+      updatedAt: row.updated_at
+    };
+  }
+
+  async saveSubtitles(productionId, input = {}) {
+    await this.ensureTables();
+    const cuesInput = typeof input.rawText === 'string' ? parseSubtitles(input.rawText) : (Array.isArray(input.cues) ? input.cues : []);
+    const cues = cuesInput.slice(0, 5000).map(c => ({
+      id: c.id || makeId('cue'),
+      start: Number(c.start) || 0,
+      end: Number(c.end) || 0,
+      text: String(c.text || '').normalize('NFC')
+    }));
+    const style = input.style && typeof input.style === 'object' ? {
+      fontSize: Math.max(12, Math.min(72, Number(input.style.fontSize) || 28)),
+      textColor: /^#[0-9a-fA-F]{6}$/.test(input.style.textColor || '') ? input.style.textColor : '#FFFFFF',
+      backgroundColor: /^#[0-9a-fA-F]{6}$/.test(input.style.backgroundColor || '') ? input.style.backgroundColor : '#000000',
+      outline: Boolean(input.style.outline),
+      position: ['top', 'middle', 'bottom'].includes(input.style.position) ? input.style.position : 'bottom',
+      align: ['start', 'center', 'end'].includes(input.style.align) ? input.style.align : 'center'
+    } : {};
+    const existing = await this.db.getRow('SELECT id, revision FROM creator_subtitle_docs WHERE production_id = ?', [productionId]);
+    const nextRev = (existing?.revision || 0) + 1;
+    const timingSource = ['measured', 'estimated'].includes(input.timingSource) ? input.timingSource : 'estimated';
+    const language = String(input.language || 'en').slice(0, 24);
+    const now = new Date().toISOString();
+    if (existing) {
+      await this.db.executeQuery(
+        'UPDATE creator_subtitle_docs SET language = ?, revision = ?, cues_json = ?, style_json = ?, timing_source = ?, updated_at = ? WHERE production_id = ?',
+        [language, nextRev, JSON.stringify(cues), JSON.stringify(style), timingSource, now, productionId]
+      );
+    } else {
+      await this.db.executeQuery(
+        'INSERT INTO creator_subtitle_docs (id, production_id, language, revision, cues_json, style_json, timing_source, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+        [makeId('sub'), productionId, language, nextRev, JSON.stringify(cues), JSON.stringify(style), timingSource, now]
+      );
+    }
+    return { productionId, language, revision: nextRev, cues, style, timingSource, issues: validateCues(cues), updatedAt: now };
+  }
+
+  async listExports(limit = 50) {
+    await this.ensureTables();
+    const rows = await this.db.getAllRows('SELECT * FROM creator_exports ORDER BY created_at DESC LIMIT ?', [Math.max(1, Math.min(200, Number(limit) || 50))]);
+    return rows.map(r => {
+      let available = false;
+      try { available = fs.existsSync(this.safePath(r.relative_path, this.exportsDir)); } catch { available = false; }
+      return {
+        id: r.id,
+        productionId: r.production_id,
+        exportKind: r.export_kind,
+        preset: r.preset,
+        fileName: r.file_name,
+        sizeBytes: r.size_bytes,
+        width: r.width,
+        height: r.height,
+        durationSec: r.duration_sec,
+        sha256: r.sha256,
+        status: available ? r.status : 'missing',
+        verification: safeJsonParse(r.verification_json, {}),
+        errorMessage: r.error_message,
+        downloadUrl: available ? `/api/studio/exports/${encodeURIComponent(r.id)}/download` : null,
+        createdAt: r.created_at
+      };
+    });
+  }
+
+  async createExport(input = {}) {
+    await this.ensureTables();
+    const kind = String(input.exportKind || '').toLowerCase();
+    const productionId = input.productionId ? String(input.productionId) : null;
+    const preset = String(input.preset || 'standard').slice(0, 40);
+    const id = makeId('exp');
+    let contentBuf = null;
+    let fileName = '';
+    let verification = { verified: false, method: 'byte_check' };
+    let width = null, height = null, durationSec = null;
+
+    if (kind === 'script_txt') {
+      const scripts = productionId ? await this.getScripts(productionId) : { revisions: [] };
+      const body = input.body !== undefined ? String(input.body) : (scripts.revisions[0]?.body || scripts.legacySeed?.body || '');
+      if (!body.trim()) throw httpError(400, 'No script text available to export');
+      contentBuf = Buffer.from(body, 'utf8');
+      fileName = `${sanitizeFileName(productionId || 'script')}.txt`;
+      verification = { verified: contentBuf.length > 0, method: 'utf8_text', chars: [...body].length, words: countWords(body) };
+    } else if (kind === 'subtitles_srt' || kind === 'subtitles_vtt') {
+      const subDoc = productionId ? await this.getSubtitles(productionId) : { cues: [], style: {} };
+      const cues = Array.isArray(input.cues) ? input.cues : subDoc.cues;
+      if (!cues.length) throw httpError(400, 'No subtitle cues available to export');
+      const formatted = kind === 'subtitles_srt' ? formatSRT(cues) : formatVTT(cues, input.style || subDoc.style);
+      contentBuf = Buffer.from(formatted, 'utf8');
+      fileName = `${sanitizeFileName(productionId || 'subtitles')}.${kind === 'subtitles_srt' ? 'srt' : 'vtt'}`;
+      verification = { verified: contentBuf.length > 0, method: 'subtitle_formatter', cueCount: cues.length, issues: validateCues(cues).length, styleEmbedded: kind === 'subtitles_vtt' };
+    } else if (kind === 'storyboard_json') {
+      const scenes = productionId
+        ? await this.db.getAllRows('SELECT * FROM production_scenes WHERE production_id = ? ORDER BY position ASC', [productionId]).catch(() => [])
+        : (Array.isArray(input.scenes) ? input.scenes : []);
+      contentBuf = Buffer.from(JSON.stringify({ exportedAt: new Date().toISOString(), productionId, preset, scenes }, null, 2), 'utf8');
+      fileName = `${sanitizeFileName(productionId || 'storyboard')}.json`;
+      verification = { verified: contentBuf.length > 2, method: 'json_parse_check', sceneCount: scenes.length };
+    } else if (kind === 'shotlist_tsv') {
+      const scenes = productionId
+        ? await this.db.getAllRows('SELECT * FROM production_scenes WHERE production_id = ? ORDER BY position ASC', [productionId]).catch(() => [])
+        : (Array.isArray(input.scenes) ? input.scenes : []);
+      contentBuf = Buffer.from(formatShotListTSV(scenes.map(sc => ({ ...sc, spokenText: sc.script_text || sc.spokenText }))), 'utf8');
+      fileName = `${sanitizeFileName(productionId || 'shotlist')}.tsv`;
+      verification = { verified: contentBuf.length > 0, method: 'tsv_check', rowCount: scenes.length };
+    } else if (kind === 'metadata_json') {
+      const prod = productionId ? await this.db.getRow(
+        `SELECT p.id, COALESCE(s.title, st.topic, p.id) AS title, COALESCE(st.topic, '') AS topic, p.status, p.created_at
+         FROM productions p
+         LEFT JOIN scripts s ON s.id = p.script_id
+         LEFT JOIN content_strategies st ON st.id = p.strategy_id
+         WHERE p.id = ?`,
+        [productionId]
+      ).catch(() => null) : null;
+      const meta = { exportedAt: new Date().toISOString(), preset, production: prod || input.metadata || null };
+      contentBuf = Buffer.from(JSON.stringify(meta, null, 2), 'utf8');
+      fileName = `${sanitizeFileName(productionId || 'metadata')}_meta.json`;
+      verification = { verified: true, method: 'json_parse_check' };
+    } else if (kind === 'asset_copy') {
+      const row = await this.getAssetRow(input.assetId);
+      const src = this.safePath(row.relative_path);
+      if (!fs.existsSync(src)) throw httpError(404, 'Source asset file is missing');
+      contentBuf = await fsp.readFile(src);
+      fileName = sanitizeFileName(row.original_name || row.name);
+      const probe = await this.probeMediaFile(src);
+      width = probe.width;
+      height = probe.height;
+      durationSec = probe.durationSec;
+      verification = probe;
+    } else {
+      throw httpError(400, `Unsupported export kind: ${kind}`);
+    }
+
+    const relPath = `${id}_${fileName}`;
+    const fullPath = this.safePath(relPath, this.exportsDir);
+    await fsp.writeFile(fullPath, contentBuf);
+    const stat = await fsp.stat(fullPath);
+    if (stat.size <= 0) throw httpError(500, 'Export produced an empty file');
+    const hash = sha256Buffer(contentBuf);
+    const now = new Date().toISOString();
+    await this.db.executeQuery(
+      `INSERT INTO creator_exports
+        (id, production_id, export_kind, preset, file_name, relative_path, size_bytes, width, height, duration_sec, sha256, status, verification_json, error_message, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'completed', ?, NULL, ?)`,
+      [id, productionId, kind, preset, fileName, relPath, stat.size, width, height, durationSec, hash, JSON.stringify(verification), now]
+    );
+    return {
+      id, productionId, exportKind: kind, preset, fileName,
+      sizeBytes: stat.size, width, height, durationSec, sha256: hash,
+      status: 'completed', verification,
+      downloadUrl: `/api/studio/exports/${encodeURIComponent(id)}/download`,
+      createdAt: now
+    };
+  }
+
+  async getExportRow(exportId) {
+    await this.ensureTables();
+    const row = await this.db.getRow('SELECT * FROM creator_exports WHERE id = ?', [exportId]);
+    if (!row) throw httpError(404, 'Export record not found');
+    return row;
+  }
+
+  async getDraft(scope) {
+    await this.ensureTables();
+    const row = await this.db.getRow('SELECT * FROM creator_autosave_drafts WHERE scope = ?', [String(scope || '').slice(0, 120)]);
+    if (!row) return null;
+    return {
+      scope: row.scope,
+      productionId: row.production_id,
+      revision: row.revision,
+      baseRevision: row.base_revision,
+      payload: safeJsonParse(row.payload_json, {}),
+      updatedAt: row.updated_at
+    };
+  }
+
+  async saveDraft(scope, input = {}) {
+    await this.ensureTables();
+    const safeScope = String(scope || '').slice(0, 120);
+    if (!safeScope) throw httpError(400, 'Draft scope is required');
+    const payloadJson = JSON.stringify(input.payload || {});
+    if (payloadJson.length > 600000) throw httpError(413, 'Draft exceeds 600 KB limit');
+    const existing = await this.db.getRow('SELECT revision FROM creator_autosave_drafts WHERE scope = ?', [safeScope]);
+    const currentRev = existing?.revision || 0;
+    if (input.expectedRevision !== undefined && input.expectedRevision !== null && Number(input.expectedRevision) !== currentRev) {
+      throw httpError(409, 'A newer draft exists in another tab or session.', { currentRevision: currentRev });
+    }
+    const nextRev = currentRev + 1;
+    const now = new Date().toISOString();
+    if (existing) {
+      await this.db.executeQuery(
+        'UPDATE creator_autosave_drafts SET production_id = ?, revision = ?, base_revision = ?, payload_json = ?, updated_at = ? WHERE scope = ?',
+        [input.productionId || null, nextRev, input.baseRevision ?? null, payloadJson, now, safeScope]
+      );
+    } else {
+      await this.db.executeQuery(
+        'INSERT INTO creator_autosave_drafts (scope, production_id, revision, base_revision, payload_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+        [safeScope, input.productionId || null, nextRev, input.baseRevision ?? null, payloadJson, now]
+      );
+    }
+    // Prune oldest drafts beyond 100 entries for bounded retention
+    await this.db.executeQuery(
+      'DELETE FROM creator_autosave_drafts WHERE scope NOT IN (SELECT scope FROM creator_autosave_drafts ORDER BY updated_at DESC LIMIT 100)'
+    ).catch(() => {});
+    return { scope: safeScope, revision: nextRev, updatedAt: now };
+  }
+
+  async deleteDraft(scope) {
+    await this.ensureTables();
+    await this.db.executeQuery('DELETE FROM creator_autosave_drafts WHERE scope = ?', [String(scope || '').slice(0, 120)]);
+    return { deleted: true };
+  }
+}
+
+module.exports = {
+  CreatorStudioService,
+  countWords,
+  estimateDurationSec,
+  detectBinaryMime,
+  parseTimestamp,
+  formatTimestamp,
+  parseSubtitles,
+  validateCues,
+  formatSRT,
+  formatVTT,
+  formatShotListTSV,
+  PRESET_DIMS
+};

@@ -711,9 +711,104 @@ class Database {
       created_at TEXT NOT NULL, updated_at TEXT NOT NULL
     )`);
     await this.ensureFlowpilotLedger();
+    await this.ensureCreatorStudioTables();
 
     // Insert default settings
     await this.insertDefaultSettings();
+  }
+
+  async ensureCreatorStudioTables() {
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS creator_script_revisions (
+      id TEXT PRIMARY KEY,
+      production_id TEXT NOT NULL,
+      revision INTEGER NOT NULL,
+      title TEXT NOT NULL DEFAULT '',
+      body TEXT NOT NULL,
+      language TEXT NOT NULL DEFAULT 'en',
+      direction TEXT NOT NULL DEFAULT 'auto',
+      pace_wpm INTEGER NOT NULL DEFAULT 150,
+      word_count INTEGER NOT NULL DEFAULT 0,
+      char_count INTEGER NOT NULL DEFAULT 0,
+      est_duration_sec REAL NOT NULL DEFAULT 0,
+      content_sha256 TEXT NOT NULL,
+      is_approved INTEGER NOT NULL DEFAULT 0,
+      is_draft INTEGER NOT NULL DEFAULT 1,
+      author_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE(production_id, revision)
+    )`);
+    await this.executeQuery('CREATE INDEX IF NOT EXISTS idx_creator_script_prod ON creator_script_revisions(production_id, revision DESC)');
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS creator_thumbnail_projects (
+      id TEXT PRIMARY KEY,
+      production_id TEXT,
+      title TEXT NOT NULL,
+      preset TEXT NOT NULL DEFAULT 'youtube_16_9',
+      width INTEGER NOT NULL DEFAULT 1280,
+      height INTEGER NOT NULL DEFAULT 720,
+      revision INTEGER NOT NULL DEFAULT 1,
+      state_json TEXT NOT NULL,
+      exported_asset_id TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS creator_assets (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      original_name TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      relative_path TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      width INTEGER,
+      height INTEGER,
+      duration_sec REAL,
+      sha256 TEXT NOT NULL,
+      favorite INTEGER NOT NULL DEFAULT 0,
+      rights_status TEXT NOT NULL DEFAULT 'creator_supplied',
+      provenance_note TEXT NOT NULL DEFAULT '',
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      linked_productions_json TEXT NOT NULL DEFAULT '[]',
+      approval_status TEXT NOT NULL DEFAULT 'pending',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
+    await this.executeQuery('CREATE INDEX IF NOT EXISTS idx_creator_assets_sha ON creator_assets(sha256)');
+    await this.executeQuery('CREATE INDEX IF NOT EXISTS idx_creator_assets_kind ON creator_assets(kind)');
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS creator_subtitle_docs (
+      id TEXT PRIMARY KEY,
+      production_id TEXT NOT NULL UNIQUE,
+      language TEXT NOT NULL DEFAULT 'en',
+      revision INTEGER NOT NULL DEFAULT 1,
+      cues_json TEXT NOT NULL DEFAULT '[]',
+      style_json TEXT NOT NULL DEFAULT '{}',
+      timing_source TEXT NOT NULL DEFAULT 'estimated',
+      updated_at TEXT NOT NULL
+    )`);
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS creator_exports (
+      id TEXT PRIMARY KEY,
+      production_id TEXT,
+      export_kind TEXT NOT NULL,
+      preset TEXT NOT NULL DEFAULT 'standard',
+      file_name TEXT NOT NULL,
+      relative_path TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      width INTEGER,
+      height INTEGER,
+      duration_sec REAL,
+      sha256 TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'completed',
+      verification_json TEXT NOT NULL DEFAULT '{}',
+      error_message TEXT,
+      created_at TEXT NOT NULL
+    )`);
+    await this.executeQuery(`CREATE TABLE IF NOT EXISTS creator_autosave_drafts (
+      scope TEXT PRIMARY KEY,
+      production_id TEXT,
+      revision INTEGER NOT NULL DEFAULT 1,
+      base_revision INTEGER,
+      payload_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`);
   }
 
   async ensureFlowpilotLedger() {
@@ -3040,7 +3135,7 @@ class Database {
       this.getRow('SELECT COUNT(*) as count FROM content_strategies'),
       this.getRow('SELECT COUNT(*) as count FROM scripts'),
       this.getRow('SELECT COUNT(*) as count FROM productions'),
-      this.getRow('SELECT COUNT(*) as count FROM publish_schedule WHERE status = "published"'),
+      this.getRow("SELECT COUNT(*) as count FROM publish_schedule WHERE status = 'published'"),
       this.getRow('SELECT COUNT(*) as count FROM analytics_reports')
     ]);
 
