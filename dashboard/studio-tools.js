@@ -1373,12 +1373,13 @@
       const idx = state.subs.cues.findIndex(x => x.id === btn.dataset.cueSplit);
       if (idx < 0) return;
       const c = state.subs.cues[idx];
+      const words = c.text.trim().split(/\s+/);
+      if (words.length < 2) return showToast('To split a cue, enter at least two words separated by a space.', 'warning');
       const mid = (c.start + c.end) / 2;
-      const words = c.text.split(/\s+/);
       const half = Math.ceil(words.length / 2);
       state.subs.cues.splice(idx, 1,
         { id: `${c.id}_a`, start: c.start, end: mid, text: words.slice(0, half).join(' ') },
-        { id: `${c.id}_b`, start: mid, end: c.end, text: words.slice(half).join(' ') || words[0] }
+        { id: `${c.id}_b`, start: mid, end: c.end, text: words.slice(half).join(' ') }
       );
       renderAudioSubsPanel();
     }));
