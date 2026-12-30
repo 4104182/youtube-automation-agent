@@ -1332,8 +1332,11 @@
       renderAudioSubsPanel();
     });
     const shiftAll = delta => {
-      state.subs.cues = state.subs.cues.map(c => ({ ...c, start: Math.max(0, c.start + delta), end: Math.max(0.2, c.end + delta) }));
+      const blocked = state.subs.cues.findIndex(c => c.start + delta < 0 || c.end + delta < 0);
+      if (blocked >= 0) return showToast(`Cue ${blocked + 1} would move before zero. No cues were shifted.`, 'warning');
+      state.subs.cues = state.subs.cues.map(c => ({ ...c, start: c.start + delta, end: c.end + delta }));
       renderAudioSubsPanel();
+      if (state.subs.cues.length) showToast(`Shifted all cues by ${delta} seconds.`);
     };
     $('#sub-offset-btn').addEventListener('click', () => shiftAll(0.5));
     $('#sub-offset-neg').addEventListener('click', () => shiftAll(-0.5));

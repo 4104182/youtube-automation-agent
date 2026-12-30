@@ -59,6 +59,28 @@ async function checkCueImport(page) {
   assert.equal(await exportSrt(page), '1\n00:00:07,125 --> 00:00:08,500\n日本語\n');
 }
 
+async function checkCueOffsets(page) {
+  const load = async (text, count) => {
+    await page.locator('#sub-import-file').setInputFiles({ name: 'times.srt', mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await page.locator('#toast').filter({ hasText: `Imported ${count} subtitle` }).waitFor();
+  };
+  const times = () => page.locator('[data-cue-start], [data-cue-end]').evaluateAll(fields => fields.map(field => field.value));
+
+  // The second cue blocks the entire shift, including the safe first cue.
+  await load('1\n00:00:02,000 --> 00:00:03,000\nLater\n\n2\n00:00:00,100 --> 00:00:00,200\nEarly\n', 2);
+  await page.click('#sub-offset-neg');
+  assert.deepEqual(await times(), ['00:00:02.000', '00:00:03.000', '00:00:00.100', '00:00:00.200']);
+  assert.match(await page.locator('#toast').innerText(), /Cue 2.*before zero/);
+
+  await page.click('#sub-offset-btn');
+  assert.deepEqual(await times(), ['00:00:02.500', '00:00:03.500', '00:00:00.600', '00:00:00.700']);
+
+  // An exact move to zero must preserve the 100 ms duration.
+  await load('1\n00:00:00,500 --> 00:00:00,600\nShort\n', 1);
+  await page.click('#sub-offset-neg');
+  assert.equal(await exportSrt(page), '1\n00:00:00,000 --> 00:00:00,100\nShort\n');
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -81,6 +103,7 @@ async function check() {
       if (tab === 'audio') {
         await checkCueSplit(page);
         await checkCueImport(page);
+        await checkCueOffsets(page);
       }
     }
     assert.deepEqual(errors, []);
