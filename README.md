@@ -124,7 +124,8 @@ The sample follows the last train out of a station. Compare the estimates in `sc
 
 1. Open the [storyboard editor](https://youtube-automation-agent-lime.vercel.app/#demo), edit a scene and choose **Export JSON**.
 2. In the [local dashboard](#getting-started), open **Overview → Import storyboard JSON** and select the file.
-3. Check the visual labels and estimated durations. Choose **Copy narration** before closing the tab. If clipboard access is blocked, use Ctrl+C or Command+C on the selected text. This preview stays in memory.
+3. Search labels or narration to find a scene. Each scene keeps its original number and displays the label and narration in their own reading directions. The timings are estimates.
+4. Choose **Copy narration** or **Download narration** before closing the tab. Both include every scene, even during a search. The download saves a UTF-8 file called `narration.txt` on your device. If clipboard access is blocked, use Ctrl+C or Command+C on the selected text.
 
 For a local shot plan, run `node scripts/import-storyboard.js "export.json" > plan.json` with a **new** output filename. The planner recalculates timing from narration and may split a scene into multiple shots. The original visual labels and duration estimates remain in `scenes`.
 

@@ -1,5 +1,6 @@
 /* global navigator, Blob, renderManualIdentityPreview */
 const assert = require('node:assert/strict');
+const { readFile } = require('node:fs/promises');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { expect } = require('playwright/test');
@@ -73,6 +74,11 @@ async function verify() {
       await expect(page.locator('#storyboard-file')).toHaveAccessibleDescription(/version 2 JSON.*1 MiB.*1–500 shots/);
       assert.ok(await guidance.evaluate(el => el.scrollWidth <= el.clientWidth && el.getBoundingClientRect().right <= window.innerWidth));
       const copy = page.locator('#copy-narration');
+      const download = page.locator('#download-narration');
+      const search = page.locator('#storyboard-search');
+      const count = page.locator('#storyboard-count');
+      await expect(download).toBeHidden();
+      await expect(search).toBeHidden();
       const clear = page.locator('#clear-storyboard');
       assert.ok(await clear.isHidden());
       assert.ok(await copy.isHidden());
@@ -90,13 +96,47 @@ async function verify() {
       assert.equal(await output.inputValue(), previousText);
       assert.equal(await scenes.innerText(), previousRows);
       assert.equal(await picker.isEnabled(), true);
-      const multilingual = { ...sample, shots: [{ ...sample.shots[0], text: '日本語 �' }, ...sample.shots.slice(1)] };
+      const multilingual = { ...sample, shots: [
+        { ...sample.shots[0], text: 'کیا وقت ہوا؟\n日本語 �' }, ...sample.shots.slice(1)
+      ] };
+      const fullText = multilingual.shots.map(s => s.text).join('\n\n');
       await picker.setInputFiles({ name: 'valid.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(multilingual)) });
-      await expect(output).toHaveValue(/^日本語 �/);
+      await expect(output).toHaveValue(fullText);
+      await expect(output).toHaveCSS('direction', 'rtl');
+      await expect(scenes.locator('li').first().locator('bdi').first()).toHaveCSS('direction', 'ltr');
+      await expect(scenes.locator('li').first().locator('bdi').last()).toHaveCSS('direction', 'rtl');
+      await expect(scenes.locator('li').nth(1).locator('bdi').last()).toHaveCSS('direction', 'ltr');
+      await expect(search).toHaveAccessibleName('Search scene labels and narration');
+      const visible = scenes.locator('li:visible');
+      await search.fill('ClOcK');
+      await expect(count).toContainText('1 of 3 scenes');
+      await expect(visible).toHaveCount(1);
+      await expect(visible).toHaveAttribute('value', '3');
+      await search.fill('.*');
+      await expect(count).toContainText('0 of 3 scenes');
+      await expect(visible).toHaveCount(0);
+      await search.fill('');
+      await expect(visible).toHaveCount(3);
+      await search.fill('STATION.');
+      await expect(visible).toHaveAttribute('value', '2');
+      await copy.press('Enter');
+      await page.getByText(/Narration copied/).waitFor();
+      assert.deepEqual(writes, [fullText]);
+      writes.length = 0;
+      await page.evaluate(() => { window.copyCount = 0; });
       await picker.setInputFiles({ name: 'large.json', mimeType: 'application/json', buffer: Buffer.alloc(1048577) });
       await expect(page.locator('#storyboard-status')).toContainText('up to 1 MiB');
+      await expect(search).toHaveValue('STATION.');
+      const [file] = await Promise.all([page.waitForEvent('download'), download.press('Enter')]);
+      assert.equal(file.suggestedFilename(), 'narration.txt');
+      assert.equal(await readFile(await file.path(), 'utf8'), fullText);
+      await expect(output).toHaveValue(fullText);
       await picker.setInputFiles(path.resolve(__dirname, '../../examples/storyboard.json'));
       await page.getByText(/scenes imported/).waitFor();
+      await expect(output).toHaveCSS('direction', 'ltr');
+      await expect(search).toHaveValue('');
+      await expect(visible).toHaveCount(3);
+      await expect(count).toContainText('3 of 3 scenes');
       await copy.waitFor();
       const status = page.locator('#storyboard-status');
       assert.match(await status.textContent(), /3 scenes imported.*Estimated duration: 9\.5 seconds/);
@@ -126,11 +166,16 @@ async function verify() {
       await page.getByText(/Clipboard unavailable/).waitFor();
       assert.equal(await page.locator('#storyboard-script').evaluate(el =>
         document.activeElement === el && el.selectionStart === 0 && el.selectionEnd === el.value.length), true);
+      await search.fill('clock');
       await clear.focus();
       await page.keyboard.press('Enter');
       await page.getByText('Storyboard preview cleared.').waitFor();
       assert.ok(await picker.evaluate(el => document.activeElement === el && !el.value));
       assert.ok(await clear.isHidden() && await copy.isHidden());
+      await expect(search).toBeHidden();
+      await expect(download).toBeHidden();
+      await expect(count).toBeHidden();
+      await expect(search).toHaveValue('');
       assert.ok(await page.locator('#storyboard-script').isHidden());
       assert.equal(await page.locator('#storyboard-script').inputValue(), '');
       assert.equal(await page.locator('#storyboard-scenes li').count(), 0);

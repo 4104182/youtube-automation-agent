@@ -45,14 +45,80 @@ if (typeof module !== 'undefined') {
   const list = document.querySelector('#storyboard-scenes');
   const copy = document.querySelector('#copy-narration');
   const clear = document.querySelector('#clear-storyboard');
+  output.dir = 'auto';
+
+  const filter = document.createElement('label');
+  const search = document.createElement('input');
+  search.type = 'search';
+  search.id = 'storyboard-search';
+  search.dir = 'auto';
+  search.autocomplete = 'off';
+  search.setAttribute('aria-controls', list.id);
+  filter.append('Search scene labels and narration', search);
+  const count = document.createElement('p');
+  count.id = 'storyboard-count';
+  count.className = 'muted-copy';
+  count.setAttribute('role', 'status');
+  list.before(filter, count);
+  list.style.maxHeight = '40vh';
+  list.style.overflow = 'auto';
+  list.style.paddingLeft = '4ch';
+
+  const download = document.createElement('button');
+  download.type = 'button';
+  download.id = 'download-narration';
+  download.className = copy.className;
+  download.textContent = 'Download narration';
+  copy.after(download);
+  showPreview(false);
+
+  function isolatedText(value) {
+    const text = document.createElement('bdi');
+    text.dir = 'auto';
+    text.style.whiteSpace = 'pre-wrap';
+    text.textContent = value;
+    return text;
+  }
+
+  function filterScenes() {
+    const query = search.value.toLowerCase();
+    let matches = 0;
+    for (const row of list.children) {
+      row.hidden = query !== '' && !Array.from(row.children).some(field =>
+        field.textContent.toLowerCase().includes(query));
+      if (!row.hidden) matches++;
+    }
+    count.textContent = matches + ' of ' + list.childElementCount + ' scenes. Copy and download include all scenes.';
+  }
+  search.addEventListener('input', filterScenes);
+
+  function showPreview(visible) {
+    search.value = '';
+    for (const control of [filter, count, output, copy, download, clear]) control.hidden = !visible;
+    if (visible) filterScenes();
+    else count.textContent = '';
+  }
+
+  download.addEventListener('click', () => {
+    if (download.disabled || !output.value) return;
+    const link = document.createElement('a');
+    const url = URL.createObjectURL(new window.Blob([output.value], { type: 'text/plain;charset=utf-8' }));
+    try {
+      link.href = url;
+      link.download = 'narration.txt';
+      document.body.append(link);
+      link.click();
+    } finally {
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+  });
   clear.addEventListener('click', () => {
     if (clear.disabled || output.hidden) return;
     list.replaceChildren();
     output.value = '';
     picker.value = '';
-    output.hidden = true;
-    copy.hidden = true;
-    clear.hidden = true;
+    showPreview(false);
     status.textContent = 'Storyboard preview cleared.';
     picker.focus();
   });
@@ -82,6 +148,7 @@ if (typeof module !== 'undefined') {
     const file = picker.files[0];
     if (!file) return;
     picker.disabled = true;
+    download.disabled = true;
     copy.disabled = true;
     clear.disabled = true;
     try {
@@ -94,24 +161,24 @@ if (typeof module !== 'undefined') {
         throw new Error('Expected a UTF-8 encoded storyboard.');
       }
       const scenes = readStoryboard(JSON.parse(source));
-      const rows = scenes.map(scene => {
+      const rows = scenes.map((scene, index) => {
         const row = document.createElement('li');
-        row.textContent = scene.frameKind + ' · ~' + scene.estimatedSeconds + 's — ' + scene.scriptText;
+        row.value = index + 1;
+        row.append(isolatedText(scene.frameKind), ' · ~' + scene.estimatedSeconds + 's — ', isolatedText(scene.scriptText));
         return row;
       });
       list.replaceChildren(...rows);
       output.value = scenes.map(scene => scene.scriptText).join('\n\n');
-      output.hidden = false;
-      copy.hidden = false;
-      clear.hidden = false;
+      showPreview(true);
       const total = scenes.reduce((sum, scene) => sum + scene.estimatedSeconds, 0);
       const seconds = Number(total.toFixed(3));
       status.textContent = scenes.length + ' scenes imported. Estimated duration: ' + seconds +
-        ' seconds. Copy the narration below before leaving.';
+        ' seconds. Copy or download the narration before leaving.';
     } catch (error) {
       status.textContent = 'Import failed. ' + (error instanceof SyntaxError ? 'Invalid JSON.' : error.message) +
         (output.hidden ? '' : ' Previous storyboard retained.');
     } finally {
+      download.disabled = false;
       copy.disabled = false;
       clear.disabled = false;
       picker.value = '';
