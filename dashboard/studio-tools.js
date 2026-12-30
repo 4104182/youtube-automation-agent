@@ -454,10 +454,8 @@
         </div>
         <aside class="studio-script-side">
           <div class="panel">
-            <h3>Paragraphs (${paragraphs.length})</h3>
-            <div class="studio-para-list">
-              ${paragraphs.length ? paragraphs.slice(0, 60).map((p, i) => `<button type="button" class="studio-para-item" data-para-idx="${i}"><span>${i + 1}</span>${escapeHTML(p.replace(/\s+/g, ' ').slice(0, 56))}</button>`).join('') : '<p class="muted-copy">Paragraphs appear as you write.</p>'}
-            </div>
+            <h3>Paragraphs</h3>
+            <div class="studio-para-list"></div>
           </div>
           <div class="panel">
             <h3>Version history (${state.script.revisions.length})</h3>
@@ -478,7 +476,42 @@
       </div>`;
 
     const textarea = $('#scr-body');
+    const paragraphList = panel.querySelector('.studio-para-list');
+    const paragraphHeading = paragraphList.previousElementSibling;
+    const updateParagraphs = () => {
+      const blocks = textarea.value.split(/(\n{2,})/);
+      const paragraphs = [];
+      let offset = 0;
+      for (const block of blocks) {
+        if (block.trim()) paragraphs.push({ text: block, offset });
+        offset += block.length;
+      }
+      paragraphHeading.textContent = `Paragraphs (${paragraphs.length})`;
+      paragraphList.replaceChildren();
+      if (!paragraphs.length) {
+        const empty = document.createElement('p');
+        empty.className = 'muted-copy';
+        empty.textContent = 'Paragraphs appear as you write.';
+        paragraphList.append(empty);
+      }
+      paragraphs.slice(0, 60).forEach(({ text, offset }, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'studio-para-item';
+        button.dataset.paraIdx = String(i);
+        const index = document.createElement('span');
+        index.textContent = String(i + 1);
+        button.append(index, text.replace(/\s+/g, ' ').slice(0, 56));
+        button.addEventListener('click', () => {
+          textarea.focus();
+          textarea.setSelectionRange(offset, offset);
+        });
+        paragraphList.append(button);
+      });
+    };
+    updateParagraphs();
     const updateCounts = () => {
+      updateParagraphs();
       const w = countWords(state.script.body);
       $('#scr-words').textContent = w.toLocaleString();
       $('#scr-chars').textContent = [...state.script.body].length.toLocaleString();
@@ -586,22 +619,6 @@
         setSaveStatus('Save conflict / error', 'failed');
         showToast(err.message, 'error');
       }
-    });
-    panel.querySelectorAll('[data-para-idx]').forEach(btn => {
-      btn.addEventListener('click', () => {
-        const idx = Number(btn.dataset.paraIdx);
-        const chunks = textarea.value.split(/(\n{2,})/);
-        let offset = 0, seen = 0;
-        for (const chunk of chunks) {
-          if (chunk.trim()) {
-            if (seen === idx) break;
-            seen += 1;
-          }
-          offset += chunk.length;
-        }
-        textarea.focus();
-        textarea.setSelectionRange(offset, offset);
-      });
     });
     panel.querySelectorAll('[data-scr-compare]').forEach(btn => {
       btn.addEventListener('click', () => { state.script.compareRev = Number(btn.dataset.scrCompare); renderScriptPanel(); });
