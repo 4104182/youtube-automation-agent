@@ -157,6 +157,8 @@ function parseSubtitles(rawText) {
   return cues;
 }
 
+const cueSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+
 function validateCues(cues = []) {
   const issues = [];
   const sorted = [...cues].sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
@@ -170,7 +172,7 @@ function validateCues(cues = []) {
       continue;
     }
     const dur = end - start;
-    const cps = text.replace(/\s+/g, '').length / dur;
+    const cps = Array.from(cueSegmenter.segment(text.replace(/\s+/g, ''))).length / dur;
     if (cps > 22) {
       issues.push({ index: i, cueId: cue.id, type: 'high_cps', message: `Cue ${i + 1} reading speed is ${cps.toFixed(1)} chars/s (> 22).` });
     }

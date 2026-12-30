@@ -267,3 +267,10 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
     await ctx.cleanup();
   }
 });
+
+test('subtitle reading speed counts graphemes without spaces', () => {
+  for (const text of ['😀'.repeat(12), 'é'.repeat(22), 'é'.repeat(22), 'a '.repeat(22), '👩‍💻'.repeat(22)]) {
+    assert.equal(validateCues([{ start: 0, end: 1, text }]).length, 0);
+  }
+  assert.equal(validateCues([{ start: 0, end: 1, text: 'a'.repeat(23) }])[0].type, 'high_cps');
+});
