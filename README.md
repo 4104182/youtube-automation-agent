@@ -86,13 +86,17 @@ console.log(draft(narration, 150, true));
 
 ## Explore the dashboard
 
-[![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/overview.png)](assets/screenshots/overview.png)
+[![YouTube Automation Agent dashboard with channel overview and production queue](assets/screenshots/phase4-overview.png)](assets/screenshots/phase4-overview.png)
 
 *These screenshots use sample data. Select any image to view it at full size.*
 
 | Write and revise a script | Track videos by status |
 | --- | --- |
-| [![Creator Tools script editor with paragraph navigation and version history](assets/screenshots/studio.png)](assets/screenshots/studio.png) | [![Content pipeline board showing review, scheduled and published videos](assets/screenshots/pipeline.png)](assets/screenshots/pipeline.png) |
+| [![Creator Tools script editor with paragraph navigation and version history](assets/screenshots/phase4-studio.png)](assets/screenshots/phase4-studio.png) | [![Content pipeline board showing review, scheduled and published videos](assets/screenshots/phase4-pipeline.png)](assets/screenshots/phase4-pipeline.png) |
+
+| Design a thumbnail | Check free and local features |
+| --- | --- |
+| [![Thumbnail Studio canvas and layer controls](assets/screenshots/phase4-thumbnails.png)](assets/screenshots/phase4-thumbnails.png) | [![Creator Tools guide to offline and account requirements](assets/screenshots/phase4-free.png)](assets/screenshots/phase4-free.png) |
 
 ## Record the storyboard demo locally
 
@@ -152,7 +156,7 @@ For an illustrated or faceless YouTube video, import the recording and artwork, 
 
 | Plan an episode | Review a production |
 | --- | --- |
-| [![Channel operator planning screen](assets/screenshots/operator.png)](assets/screenshots/operator.png) | [![Content review screen](assets/screenshots/review.png)](assets/screenshots/review.png) |
+| [![Channel operator planning screen](assets/screenshots/phase4-operator.png)](assets/screenshots/phase4-operator.png) | [![Content review screen](assets/screenshots/phase4-review.png)](assets/screenshots/phase4-review.png) |
 
 ## Getting Started
 

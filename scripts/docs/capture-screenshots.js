@@ -9,11 +9,13 @@
  * Playwright Chromium at 1440x900 (dark color scheme), and writes PNGs to
  * assets/screenshots/:
  *
- *   studio.png     Creator Tools script editor (sample mode)
- *   pipeline.png   production status board (sample mode)
- *   overview.png   the Overview view
- *   review.png     the content review dialog for the first pipeline item
- *   operator.png   the Autonomous operator view
+ *   phase4-thumbnails.png   thumbnail workspace (sample mode)
+ *   phase4-free.png   local capabilities (sample mode)
+ *   phase4-studio.png     Creator Tools script editor (sample mode)
+ *   phase4-pipeline.png   production status board (sample mode)
+ *   phase4-overview.png   the Overview view
+ *   phase4-review.png     the content review dialog for the first pipeline item
+ *   phase4-operator.png   the Autonomous operator view
  *
  * No credentials are needed; the console runs in setup mode without them.
  *
@@ -25,7 +27,7 @@
  * are reused.
  *
  * Live mode (--live) captures whatever your local database holds. Use it with
- * at least one real production, or review.png is skipped.
+ * at least one real production, or phase4-review.png is skipped.
  */
 
 'use strict';
@@ -255,22 +257,28 @@ async function main() {
       await page.waitForTimeout(900); // count-up animation
     }
 
-    await save(page, 'overview.png');
+    await save(page, 'phase4-overview.png');
     if (!LIVE) {
       await page.evaluate(() => window.switchView('studio'));
       await page.waitForFunction(() => document.querySelector('#scr-body')?.value.length > 0);
       await settle(page);
-      await save(page, 'studio.png');
+      await save(page, 'phase4-studio.png');
+      await page.click('#theme-toggle');
+      for (const tab of ['thumbnails', 'free']) {
+        await page.click(`[data-studio-tab="${tab}"]`);
+        await settle(page);
+        await save(page, `phase4-${tab}.png`);
+      }
       await page.evaluate(() => window.switchView('pipeline'));
       await page.click('[data-pipeline-layout="board"]');
       await settle(page);
-      await save(page, 'pipeline.png');
+      await save(page, 'phase4-pipeline.png');
       await page.click('[data-pipeline-layout="list"]');
     }
 
     await page.evaluate(() => window.switchView('operator'));
     await page.waitForTimeout(500);
-    await save(page, 'operator.png');
+    await save(page, 'phase4-operator.png');
 
     if (pipelineCount > 0) {
       await page.evaluate(() => window.switchView('pipeline'));
@@ -278,9 +286,9 @@ async function main() {
       await page.click('.pipeline-item');
       await page.waitForSelector('#content-dialog[open]');
       await page.waitForTimeout(600);
-      await save(page, 'review.png');
+      await save(page, 'phase4-review.png');
     } else {
-      console.warn('No productions in the database: review.png was not captured. Generate a real video first, then run this again.');
+      console.warn('No productions in the database: phase4-review.png was not captured. Generate a real video first, then run this again.');
     }
   } finally {
     if (browser) await browser.close();
