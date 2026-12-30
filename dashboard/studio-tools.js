@@ -591,9 +591,7 @@
         return;
       }
       textarea.value = text.normalize('NFC');
-      state.script.body = textarea.value;
-      updateCounts();
-      scheduleScriptAutosave();
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
       showToast(`Imported ${file.name}.`);
     });
     $('#scr-replace-btn').addEventListener('click', () => {
@@ -675,6 +673,8 @@
       if (!d) return;
       state.script.title = d.title || '';
       state.script.body = d.body || '';
+      state.script.undoStack = [state.script.body];
+      state.script.redoStack = [];
       state.script.recoveryDraft = null;
       state.script.dirty = true;
       renderScriptPanel();
