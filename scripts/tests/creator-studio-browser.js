@@ -267,6 +267,29 @@ async function checkScriptImport(page) {
   assert.equal(await count.textContent(), String([...text].length + 1));
 }
 
+async function checkScriptRecovery(page) {
+  const title = page.locator('#scr-title');
+  const body = page.locator('#scr-body');
+  const restore = page.locator('#scr-recover-yes');
+  const savedTitle = await title.inputValue();
+  const savedBody = await body.inputValue();
+  for (const [name, text] of [['Title only', savedBody], [savedTitle, ''], [savedTitle, savedBody]]) {
+    await title.fill(name);
+    await body.fill(text);
+    await page.locator('#studio-save-status').filter({ hasText: /^Draft autosaved / }).waitFor();
+    await page.reload();
+    await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, savedBody);
+    if (name === savedTitle && text === savedBody) {
+      assert.equal(await restore.count(), 0);
+    } else {
+      assert.equal(await restore.count(), 1);
+      await restore.click();
+      assert.equal(await title.inputValue(), name);
+      assert.equal(await body.inputValue(), text);
+    }
+  }
+}
+
 async function checkAutosave(page) {
   const key = 'yaa_script_draft_local_workspace';
   const drafts = '**/api/studio/drafts/**';
@@ -364,6 +387,7 @@ async function check() {
     assert.ok((await saved).ok());
     await page.reload();
     await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
+    await checkScriptRecovery(page);
     await checkScriptImport(page);
     await checkAutosave(page);
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {

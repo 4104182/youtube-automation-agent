@@ -346,7 +346,7 @@
     }
     // Check local crash-recovery draft
     const localDraft = safeStorageGet(`yaa_script_draft_${state.projectId}`);
-    if (localDraft && localDraft.body !== state.script.body && localDraft.body) {
+    if (localDraft && (localDraft.title !== state.script.title || localDraft.body !== state.script.body)) {
       state.script.recoveryDraft = localDraft;
     } else {
       state.script.recoveryDraft = null;
