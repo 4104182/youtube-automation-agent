@@ -208,7 +208,7 @@ class ShortsRepurposingService {
     const escapedCaptions = path.resolve(captionsPath)
       .replaceAll('\\', '/')
       .replace(':', '\\:')
-      .replaceAll("'", "\\'");
+      .replaceAll("'", "'\\\\\\''");
     const subtitles = `subtitles='${escapedCaptions}':force_style='FontName=Arial,FontSize=18,Bold=1,PrimaryColour=&H00FFFFFF,OutlineColour=&H00000000,BorderStyle=1,Outline=3,Shadow=1,Alignment=2,MarginV=170'`;
     if (layout === 'crop') {
       return `[0:v]scale=${this.width}:${this.height}:force_original_aspect_ratio=increase,crop=${this.width}:${this.height},${subtitles},fps=30,format=yuv420p[shortv]`;
