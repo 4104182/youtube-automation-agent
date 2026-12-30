@@ -25,8 +25,10 @@ function normalizeTags(input) {
   let totalLength = 0;
 
   for (const value of values) {
-    const tag = Array.from(cleanText(value).replace(/^#+/, '').replaceAll('"', '')).slice(0, 100).join('').trim();
-    const key = tag.toLowerCase();
+    // Quotes go first, so that a hash inside them is still a leading hash.
+    const text = cleanText(value).replaceAll('"', '').trim().replace(/^#+/, '');
+    const tag = Array.from(text).slice(0, 100).join('').trim();
+    const key = tag.normalize('NFC').toLowerCase();
     if (!tag || (tag.length === 1 && tag.charCodeAt(0) <= 255) || seen.has(key)) continue;
     const nextLength = totalLength + Array.from(tag).length + (tag.includes(' ') ? 2 : 0) + (unique.length ? 1 : 0);
     if (unique.length >= 30) break;
@@ -166,7 +168,8 @@ function validPublishDate(value) {
 }
 
 function parsePublicYouTubeVideo(html, expectedId, expectedChannelId = null) {
-  const player = extractYouTubeJSON(html, 'ytInitialPlayerResponse =') || extractYouTubeJSON(html, 'ytInitialPlayerResponse=');
+  const assignment = /\bytInitialPlayerResponse\s*=(?!=)/.exec(html);
+  const player = assignment ? extractYouTubeJSON(html.slice(assignment.index), assignment[0]) : null;
   const details = player?.videoDetails;
   const publication = player?.microformat?.playerMicroformatRenderer;
   const matched = details?.videoId === expectedId && (!expectedChannelId || details.channelId === expectedChannelId);

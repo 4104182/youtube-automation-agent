@@ -2,6 +2,7 @@ const assert = require('node:assert/strict');
 const {
   assertValidYouTubeMetadata,
   normalizeTags,
+  parsePublicYouTubeVideo,
   parseYouTubeFeed,
   validateYouTubeMetadata
 } = require('../../utils/youtube-metadata-validator');
@@ -76,9 +77,24 @@ module.exports = function youtubeMetadataTests() {
   }
 
   assert.deepEqual(normalizeTags(['x', '山', title, '#Demo', 'demo']), ['山', title, 'Demo']);
+  // Quotes and Unicode spelling must not hide a duplicate; the first cleaned spelling stays.
+  assert.deepEqual(normalizeTags(['"#Travel"', '#Travel', 'Travel', 'Café', 'Cafe\u0301']), ['Travel', 'Café']);
+  assert.deepEqual(normalizeTags('"#Travel", #travel, " #TRAVEL "'), ['Travel']);
+  assert.deepEqual(normalizeTags(['CAFE\u0301', 'café', 'Cafe', 'Cafè']), ['CAFE\u0301', 'Cafe', 'Cafè']);
+  assert.deepEqual(normalizeTags(['C#', 'bad"tag', '"#"', '""']), ['C#', 'badtag']);
   const long = ['a', 'b', 'c', 'd'].map(letter => letter.repeat(100));
   assert.deepEqual(normalizeTags([...long, 'a '.repeat(23), 'short']), [...long, 'short']);
   const channel = 'UCexample';
+  const player = JSON.stringify({
+    videoDetails: { videoId: 'abcdefghijk', channelId: channel }, playabilityStatus: { status: 'OK' }
+  });
+  for (const gap of ['', ' ', '  ', '\t', '\n']) {
+    const page = 'var ytInitialPlayerResponse' + gap + '=' + gap + player + ';';
+    assert.equal(parsePublicYouTubeVideo(page, 'abcdefghijk', channel).identityVerified, true);
+    assert.equal(parsePublicYouTubeVideo(page, 'wrong', channel).identityVerified, false);
+    assert.equal(parsePublicYouTubeVideo(page, 'abcdefghijk', 'wrong').identityVerified, false);
+  }
+  assert.equal(parsePublicYouTubeVideo('ytInitialPlayerResponse = {bad}', 'abcdefghijk').identityVerified, false);
   const entry = (value, id = channel) => '<entry><yt:channelId>' + id +
     '</yt:channelId><yt:videoId>abcdefghijk</yt:videoId><title>' + value + '</title></entry>';
   const feed = entries => '<feed><yt:channelId>' + channel + '</yt:channelId>' + entries + '</feed>';
