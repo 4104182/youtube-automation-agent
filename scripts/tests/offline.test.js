@@ -137,6 +137,32 @@ test('Subtitle CLI rejects oversized stdin without waiting for EOF', async () =>
   assert.match(error, /128 KiB/);
 });
 
+test('Subtitle CLI rejects an invalid pace before waiting for stdin', async () => {
+  const cwd = path.resolve(__dirname, '../..');
+  for (const pace of ['0', '401', 'fast']) {
+    const child = spawn(process.execPath, ['scripts/subtitle-drafts.js', '-', pace], { cwd, timeout: 5000 });
+    let stdout = '';
+    let error = '';
+    child.stdout.setEncoding('utf8').on('data', data => { stdout += data; });
+    child.stderr.setEncoding('utf8').on('data', data => { error += data; });
+    const closed = once(child, 'close');
+    // Intentionally keep stdin open: an invalid pace must fail before EOF.
+    const timer = setTimeout(() => child.kill(), 4000);
+    const [status] = await closed;
+    clearTimeout(timer);
+    assert.equal(status, 1, error);
+    assert.equal(stdout, '');
+    assert.match(error, /40 and 400 words per minute/);
+  }
+  for (const pace of ['40', '400']) {
+    const valid = spawnSync(process.execPath, ['scripts/subtitle-drafts.js', '-', pace], {
+      cwd, input: 'Some narration text here.', encoding: 'utf8', timeout: 5000
+    });
+    assert.equal(valid.status, 0, valid.stderr);
+    assert.match(valid.stdout, /00:00:00,000/);
+  }
+});
+
 test('Both offline commands print --help and -h without a sample file', () => {
   const cases = [
     ['subtitle-drafts.js', /words-per-minute/, /--vtt/, /examples\/train\.txt/],
@@ -219,4 +245,46 @@ test('TSV keeps imported text in literal cells and rejects conflicting options',
   const conflict = spawnSync(process.execPath, [path.resolve(__dirname, '../import-storyboard.js'), file, '--tsv', '--text']);
   assert.equal(conflict.status, 1);
   assert.match(conflict.stderr.toString(), /either --text or --tsv/);
+});
+
+test('Storyboard CLI supports --pace across JSON, text and TSV while preserving scene durations', () => {
+  const input = 'examples/storyboard.json';
+  const defaultJson = JSON.parse(run('import-storyboard.js', input));
+  const slowJson = JSON.parse(run('import-storyboard.js', input, '--pace', '120'));
+  const defaultEnd = defaultJson.plan.shots.at(-1).narrationEnd;
+  const slowEnd = slowJson.plan.shots.at(-1).narrationEnd;
+  assert.equal(defaultEnd, 7.6);
+  assert.equal(slowEnd, 9.5);
+  assert.deepEqual(
+    slowJson.scenes.map(scene => scene.duration),
+    defaultJson.scenes.map(scene => scene.duration)
+  );
+
+  const slowText = run('import-storyboard.js', input, '--text', '--pace', '120').trimEnd().split(/\r?\n/);
+  assert.match(slowText.at(-1), new RegExp(`–${slowEnd}s \\|`));
+  const slowTsv = run('import-storyboard.js', input, '--tsv', '--pace=120').trimEnd().split(/\r?\n/);
+  assert.equal(Number(slowTsv.at(-1).split('\t')[2]), slowEnd);
+
+  const help = run('import-storyboard.js', '--help');
+  assert.match(help, /--pace/);
+  assert.match(help, /40 to 400/);
+
+  const cwd = path.resolve(__dirname, '../..');
+  for (const [args, pattern] of [
+    [[input, '--pace'], /value after --pace/],
+    [[input, '--pace='], /value after --pace/],
+    [[input, '--pace', '120', '--pace', '130'], /--pace at most once/],
+    [[input, '--text', '--text'], /--text at most once/],
+    [[input, '--tsv', '--tsv'], /--tsv at most once/],
+    [[input, '--pace', '39'], /between 40 and 400/],
+    [[input, '--pace', '401'], /between 40 and 400/],
+    [[input, '--pace', 'fast'], /between 40 and 400/]
+  ]) {
+    const bad = spawnSync(process.execPath, ['scripts/import-storyboard.js', ...args], {
+      cwd, encoding: 'utf8'
+    });
+    assert.equal(bad.status, 1, args.join(' '));
+    assert.equal(bad.stdout, '', args.join(' '));
+    assert.match(bad.stderr, pattern, args.join(' '));
+  }
 });

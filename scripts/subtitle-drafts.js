@@ -26,14 +26,19 @@ function timestamp(seconds, separator = ',') {
     ':' + pad(Math.floor(ms / 1000) % 60) + separator + String(ms % 1000).padStart(3, '0');
 }
 
+function validatePace(wordsPerMinute) {
+  if (!Number.isFinite(wordsPerMinute) || wordsPerMinute < 40 || wordsPerMinute > 400) {
+    throw Error('Choose a pace between 40 and 400 words per minute.');
+  }
+  return wordsPerMinute;
+}
+
 function draft(text, wordsPerMinute = 150, webVtt = false) {
   const separator = webVtt ? '.' : ',';
   const cue = value => webVtt
     ? value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     : value;
-  if (!Number.isFinite(wordsPerMinute) || wordsPerMinute < 40 || wordsPerMinute > 400) {
-    throw Error('Choose a pace between 40 and 400 words per minute.');
-  }
+  validatePace(wordsPerMinute);
   if (!text.trim() || text.includes('\0')) throw Error('Provide a nonempty plain text script.');
   const plan = buildShotPlan([{ id: 'draft', scriptText: text }], { wordsPerMinute });
   return (webVtt ? 'WEBVTT\n\n' : '') + plan.shots.map((shot, index) => [
@@ -70,9 +75,10 @@ async function main(args) {
   if (webVtt) args.splice(args.indexOf('--vtt'), 1);
   const [file, pace, extra] = args;
   if (!file || extra !== undefined) throw Error(HELP.split('\n')[0]);
+  const wordsPerMinute = validatePace(pace === undefined ? 150 : Number(pace));
   const bytes = await readScript(file);
   const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  const output = draft(text, pace === undefined ? 150 : Number(pace), webVtt);
+  const output = draft(text, wordsPerMinute, webVtt);
   console.error('Draft only. Timing is estimated from text. Review against audio before use.');
   process.stdout.write(output);
 }
@@ -83,4 +89,4 @@ if (require.main === module) {
     process.exitCode = 1;
   });
 }
-module.exports = { draft, timestamp, HELP };
+module.exports = { draft, timestamp, validatePace, HELP };
