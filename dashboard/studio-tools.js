@@ -536,7 +536,13 @@
       const file = e.target.files?.[0];
       if (!file) return;
       if (file.size > 2 * 1024 * 1024) return showToast('TXT file exceeds 2 MB limit.', 'error');
-      const text = await file.text();
+      let text;
+      try {
+        text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+      } catch {
+        showToast('Choose a valid UTF-8 text file.', 'error');
+        return;
+      }
       state.script.body = text.normalize('NFC');
       textarea.value = state.script.body;
       updateCounts();
