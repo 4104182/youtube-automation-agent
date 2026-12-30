@@ -95,6 +95,14 @@ module.exports = function youtubeMetadataTests() {
   for (const [input, expected] of cases) {
     assert.equal(parseYouTubeFeed(feed(entry(input)), channel)[0].title, expected);
   }
+  for (const tag of ['<title type="text">', "<title  type = 'text' >"]) {
+    const typed = entry('A &amp; B &amp;lt;').replace('<title>', tag);
+    assert.equal(parseYouTubeFeed(feed(typed), channel)[0].title, 'A & B &lt;');
+  }
+  const missing = entry('').replace('<title></title>', '');
+  assert.equal(parseYouTubeFeed(feed(missing), channel)[0].title, '');
+  const html = entry('markup').replace('<title>', '<title type="html">');
+  assert.equal(parseYouTubeFeed(feed(html), channel)[0].title, '');
   assert.equal(parseYouTubeFeed(feed(entry('title').repeat(16)), channel).length, 15);
   assert.throws(() => parseYouTubeFeed(feed(entry('title')), 'UCdifferent'), /channel identity/);
   assert.throws(() => parseYouTubeFeed(feed(entry('title').repeat(15) + entry('wrong', 'UCdifferent')), channel),
