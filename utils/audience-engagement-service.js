@@ -383,10 +383,11 @@ Comments: ${JSON.stringify(payload)}`;
   }
 
   replyEligible(comment) {
+    if (!comment || !Array.isArray(comment.flags)) return false;
     if (comment.parentCommentId) return false;
     if (comment.isChannelOwner) return false;
     if (comment.repliedByAgent) return false;
-    if ((comment.flags || []).some(flag => QUARANTINE_FLAGS.includes(flag))) return false;
+    if (comment.flags.some(flag => QUARANTINE_FLAGS.includes(flag))) return false;
     return true;
   }
 

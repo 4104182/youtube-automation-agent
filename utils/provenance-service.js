@@ -37,9 +37,9 @@ class ProvenanceService {
   }
 
   build(input = {}) {
-    const sources = this.normalizeSources(input.sources || []);
+    const sources = this.normalizeSources(input.sources === undefined ? [] : input.sources);
     const sourceIds = new Set(sources.map(source => source.id));
-    const claims = this.normalizeClaims(input.claims || [], sources, new Map(sources.map(source => [source.url, source.id])));
+    const claims = this.normalizeClaims(input.claims === undefined ? [] : input.claims, sources, new Map(sources.map(source => [source.url, source.id])));
 
     for (const claim of claims) {
       claim.sourceIds = claim.sourceIds.filter(id => sourceIds.has(id));
@@ -119,7 +119,7 @@ class ProvenanceService {
       const sourceIds = [...new Set([
         ...(Array.isArray(item?.sourceIds) ? item.sourceIds : []),
         ...mappedUrls
-      ].map(value => String(value)).filter(id => validSourceIds.has(id)))];
+      ].map(value => String(value).trim()).filter(id => validSourceIds.has(id)))];
       const id = this.id(item?.id, 'claim');
       if (seenIds.has(id)) throw this.invalid('Duplicate claim ID');
       seenIds.add(id);
