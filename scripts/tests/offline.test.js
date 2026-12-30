@@ -3,7 +3,8 @@
 // This entry point must also work in a fresh checkout without node_modules.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { execFileSync, spawnSync } = require('node:child_process');
+const { execFileSync, spawn, spawnSync } = require('node:child_process');
+const { once } = require('node:events');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -87,6 +88,53 @@ test('Subtitle CLI keeps warnings out of both caption formats', () => {
   assert.match(srt, /^1\n00:00:00,000 --> /);
   assert.match(vtt, /^WEBVTT\n\n1\n00:00:00\.000 --> /);
   assert.doesNotMatch(srt + vtt, /Draft only/);
+});
+
+test('Subtitle CLI reads a dash like a file and warns only on stderr', () => {
+  const file = 'examples/train.txt';
+  const cwd = path.resolve(__dirname, '../..');
+  const input = fs.readFileSync(path.join(cwd, file));
+  for (const flags of [[], ['115', '--vtt']]) {
+    const piped = spawnSync(process.execPath, ['scripts/subtitle-drafts.js', '-', ...flags], {
+      cwd, input, encoding: 'utf8', timeout: 5000
+    });
+    assert.equal(piped.status, 0, piped.stderr);
+    assert.equal(piped.stdout, run('subtitle-drafts.js', file, ...flags));
+    assert.match(piped.stderr, /Draft only/);
+  }
+});
+
+test('Subtitle CLI limits stdin bytes and rejects empty or invalid text', () => {
+  const read = input => spawnSync(process.execPath, ['scripts/subtitle-drafts.js', '-'], {
+    cwd: path.resolve(__dirname, '../..'), input, encoding: 'utf8', timeout: 5000
+  });
+  const atLimit = 'é'.padEnd(128 * 1024 - 1, ' ');
+  const valid = read(atLimit);
+  assert.equal(valid.status, 0, valid.stderr);
+  assert.match(valid.stdout, /é/);
+  for (const [input, message] of [
+    [atLimit + ' ', /128 KiB/],
+    [Buffer.from([0xc3, 0x28]), /utf-8/i],
+    ['', /nonempty/]
+  ]) {
+    const bad = read(input);
+    assert.equal(bad.status, 1);
+    assert.equal(bad.stdout, '');
+    assert.match(bad.stderr, message);
+  }
+});
+
+test('Subtitle CLI rejects oversized stdin without waiting for EOF', async () => {
+  const child = spawn(process.execPath, ['scripts/subtitle-drafts.js', '-'], {
+    cwd: path.resolve(__dirname, '../..'), timeout: 5000
+  });
+  let error = '';
+  child.stderr.setEncoding('utf8').on('data', data => { error += data; });
+  const closed = once(child, 'close');
+  child.stdin.write(Buffer.alloc(128 * 1024 + 1, 0x61)); // Intentionally keep the pipe open.
+  const [status] = await closed;
+  assert.equal(status, 1, error);
+  assert.match(error, /128 KiB/);
 });
 
 test('Both offline commands print --help and -h without a sample file', () => {
