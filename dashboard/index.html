@@ -64,7 +64,8 @@
         <details class="panel" style="overflow-wrap:anywhere">
           <summary>Import storyboard JSON</summary>
           <p>Choose a live demo export (v2, up to 1 MiB). Preview stays in this tab. No media or approvals are imported.</p>
-          <label>Storyboard file <input id="storyboard-file" type="file" accept=".json,application/json"></label>
+          <label>Storyboard file <input id="storyboard-file" type="file" accept=".json,application/json" aria-describedby="storyboard-requirements"></label>
+          <p id="storyboard-requirements">Accepts version 2 JSON files up to 1 MiB with 1–500 shots.</p>
           <p id="storyboard-status" role="status"></p>
           <ol id="storyboard-scenes"></ol>
           <button type="button" id="copy-narration" class="text-button" hidden>Copy narration</button>
