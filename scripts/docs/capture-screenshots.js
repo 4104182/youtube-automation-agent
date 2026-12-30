@@ -227,6 +227,10 @@ async function save(page, name) {
       .toBuffer();
     fs.writeFileSync(file, buffer);
   }
+  // Keep links embedded in the deployed website and older docs current.
+  if (/^phase4-(overview|studio|review|pipeline|operator)\.png$/.test(name)) {
+    fs.copyFileSync(file, path.join(OUT_DIR, name.slice(7)));
+  }
   const size = fs.statSync(file).size;
   console.log(`${name}: ${(size / 1024).toFixed(0)} KB${size > MAX_BYTES ? ' (over the 400 KB target; consider cropping)' : ''}`);
 }
