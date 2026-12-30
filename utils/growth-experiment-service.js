@@ -426,9 +426,22 @@ class GrowthExperimentService {
     const ctr = rawCtr;
     const impressions = Number(report.thumbnailMetrics?.impressions ?? views.totalImpressions ?? 0);
     const dailyRows = Array.isArray(views.dailyData) ? views.dailyData : [];
-    const clicks = dailyRows.length
-      ? dailyRows.reduce((sum, row) => sum + (Number(row[2] || 0) * Number(row[3] || 0) / 100), 0)
-      : impressions * ctr / 100;
+    let clicks;
+    if (dailyRows.length) {
+      clicks = dailyRows.reduce((sum, row) => {
+        if (!Array.isArray(row)) {
+          throw this.error('Incomplete experiment evidence', 409, 'EXPERIMENT_EVIDENCE_UNAVAILABLE');
+        }
+        const rowImpressions = this.metricNumber(row[2]);
+        const rowCtr = this.metricNumber(row[3]);
+        if (rowImpressions === null || rowImpressions < 0 || rowCtr === null || rowCtr < 0 || rowCtr > 100) {
+          throw this.error('Incomplete experiment evidence', 409, 'EXPERIMENT_EVIDENCE_UNAVAILABLE');
+        }
+        return sum + (rowImpressions * rowCtr / 100);
+      }, 0);
+    } else {
+      clicks = impressions * ctr / 100;
+    }
     return {
       metrics: {
         impressions,
@@ -443,6 +456,17 @@ class GrowthExperimentService {
       },
       trafficSources: report.analytics?.trafficSources?.sources || []
     };
+  }
+
+  metricNumber(value) {
+    if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      if (!trimmed) return null;
+      const number = Number(trimmed);
+      return Number.isFinite(number) ? number : null;
+    }
+    return null;
   }
 
   async applyArm(experiment, arm, previousArm) {
