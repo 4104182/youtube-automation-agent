@@ -58,7 +58,10 @@ async function verify() {
       // Mock the clipboard boundary without changing the user's clipboard.
       await page.exposeFunction('captureCopy', value => writes.push(value));
       await page.addInitScript(() => Object.defineProperty(navigator, 'clipboard', {
-        configurable: true, value: { writeText: value => window.captureCopy(value) }
+        configurable: true, value: { writeText: async value => {
+          await window.captureCopy(value);
+          window.copyCount = (window.copyCount || 0) + 1;
+        } }
       }));
       await page.goto(base.origin + '/#overview');
       await verifyImages(page);
@@ -70,9 +73,14 @@ async function verify() {
       await copy.waitFor();
       assert.deepEqual(writes, []);
       await copy.focus();
-      await page.keyboard.press('Enter');
-      await page.getByText(/Narration copied/).waitFor();
-      assert.deepEqual(writes, [sample.shots.map(s => s.text).join('\n\n')]);
+      const narration = sample.shots.map(s => s.text).join('\n\n');
+      for (const [index, key] of ['Enter', 'Space'].entries()) {
+        await page.keyboard.press(key);
+        await page.waitForFunction(count => window.copyCount === count, index + 1);
+        await page.getByText(/Narration copied/).waitFor();
+        assert.equal(await copy.evaluate(el => document.activeElement === el), true);
+        assert.deepEqual(writes, Array(index + 1).fill(narration));
+      }
       await page.evaluate(() => {
         navigator.clipboard.writeText = async () => { throw Error('permission denied'); };
       });

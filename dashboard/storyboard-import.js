@@ -32,11 +32,14 @@ if (typeof module !== 'undefined') {
   copy.addEventListener('click', async () => {
     const text = output.value;
     if (!text || copy.disabled) return;
+    const restoreFocus = document.activeElement === copy;
     copy.disabled = true;
     picker.disabled = true;
     try {
       await window.navigator.clipboard.writeText(text);
       status.textContent = 'Narration copied. Timing is estimated.';
+      copy.disabled = false;
+      if (restoreFocus && document.activeElement === document.body) copy.focus();
     } catch {
       output.focus();
       output.select();
