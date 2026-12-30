@@ -16,8 +16,14 @@ function readStoryboard(data) {
       throw new Error(prefix + 'expected a scene object.');
     }
     if (shot.scene !== scene) throw new Error(prefix + 'scene number is out of order.');
+    if (typeof shot.text === 'string' && shot.text.includes('\0')) {
+      throw new Error(prefix + 'text cannot contain a NUL character.');
+    }
     if (typeof shot.text !== 'string' || !shot.text.trim() || shot.text.length > 10000) {
       throw new Error(prefix + 'text must contain 1–10000 characters and cannot be blank.');
+    }
+    if (typeof shot.frameKind === 'string' && shot.frameKind.includes('\0')) {
+      throw new Error(prefix + 'frameKind cannot contain a NUL character.');
     }
     if (typeof shot.frameKind !== 'string' || !shot.frameKind.trim() || shot.frameKind.length > 100) {
       throw new Error(prefix + 'frameKind must contain 1–100 characters and cannot be blank.');

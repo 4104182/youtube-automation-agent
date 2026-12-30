@@ -20,3 +20,16 @@ For a browser preview, put the VTT beside your own local MP4 and reference it wi
   <track kind="subtitles" label="English" srclang="en" src="draft.vtt" default>
 </video>
 ```
+
+## Format a shot list as TSV in Node
+
+From the extracted package directory, use the bundled storyboard.
+
+```js
+const { importPlan, tsvPlan } = require('.');
+const storyboard = require('./examples/storyboard.json');
+console.log(tsvPlan(importPlan(storyboard)));
+```
+
+The first row contains the column names. Each following row contains one
+shot with its estimated start and end times in seconds.

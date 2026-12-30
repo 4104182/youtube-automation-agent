@@ -34,6 +34,13 @@ module.exports = function testImport() {
     { ...first, text: 'Title\rrest\tand\u2028more\u2029end' },
     { ...second, text: 'Plain text.', frameKind: 'signal' }
   ] })));
+  for (const field of ['text', 'frameKind']) {
+    const bad = { ...second, [field]: 'private\0value' };
+    assert.throws(() => importPlan({ ...data, shots: [first, bad] }), error =>
+      error.message.includes('scene 2') && error.message.includes(field) && !error.message.includes('private'));
+  }
+  const lines = 'First line\n第二行';
+  assert.equal(importPlan({ ...data, shots: [{ ...first, text: lines }, second] }).scenes[0].scriptText, lines);
   for (const change of [{ format: 'other' }, { schemaVersion: 3 }, { totalShots: 3 },
     { shots: [second, first] }, { shots: [], totalShots: 0 }]) {
     assert.throws(() => importPlan({ ...data, ...change }));
