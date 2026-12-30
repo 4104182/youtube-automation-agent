@@ -1238,6 +1238,30 @@
     return issues;
   }
 
+  function refreshCueDiagnostics() {
+    const panel = $('#studio-panel-audio');
+    if (!panel) return;
+    const editor = panel.querySelectorAll('.panel')[1];
+    if (!editor) return;
+    const issues = validateLocalCues(state.subs.cues);
+    const badge = editor.querySelector('.panel-heading .status');
+    if (badge) {
+      badge.className = `status ${issues.length ? 'warning' : 'approved'}`;
+      badge.textContent = issues.length ? `${issues.length} timing issue(s)` : 'Valid timing';
+    }
+    let callout = editor.querySelector('.callout');
+    if (!issues.length) {
+      callout?.remove();
+      return;
+    }
+    if (!callout) {
+      callout = document.createElement('div');
+      callout.className = 'callout';
+      editor.querySelector('.studio-cue-list')?.before(callout);
+    }
+    callout.textContent = issues.slice(0, 4).map(i => i.msg).join(' · ');
+  }
+
   function drawWaveform(canvas, peaks, progress = 0) {
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -1445,14 +1469,17 @@
     panel.querySelectorAll('[data-cue-start]').forEach(inp => inp.addEventListener('change', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueStart);
       const val = parseTs(inp.value); if (c && val !== null) c.start = val;
+      refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-end]').forEach(inp => inp.addEventListener('change', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueEnd);
       const val = parseTs(inp.value); if (c && val !== null) c.end = val;
+      refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-text]').forEach(inp => inp.addEventListener('input', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueText);
       if (c) c.text = inp.value;
+      refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-del]').forEach(btn => btn.addEventListener('click', () => {
       state.subs.cues = state.subs.cues.filter(x => x.id !== btn.dataset.cueDel); renderAudioSubsPanel();

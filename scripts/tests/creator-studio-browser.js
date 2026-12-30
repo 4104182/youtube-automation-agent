@@ -114,6 +114,42 @@ async function checkCueOffsets(page) {
   assert.equal(await exportSrt(page), '1\n00:00:00,000 --> 00:00:00,100\nShort\n');
 }
 
+async function checkCueTimingRefresh(page) {
+  const badge = page.locator('#studio-panel-audio .panel').nth(1).locator('.panel-heading .status');
+  const fixture = '1\n00:00:00,000 --> 00:00:03,000\nHello\n';
+  await page.locator('#sub-import-file').setInputFiles({ name: 'timing.srt', mimeType: 'text/plain', buffer: Buffer.from(fixture) });
+  await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
+  assert.match(await badge.textContent(), /^Valid timing$/);
+
+  const end = page.locator('[data-cue-end]');
+  const text = page.locator('[data-cue-text]');
+  await end.evaluate(el => { el.dataset.kept = 'yes'; });
+  await end.fill('00:00:00.000');
+  await end.blur();
+  assert.equal(await end.getAttribute('data-kept'), 'yes');
+  assert.match(await badge.textContent(), /timing issue/);
+  assert.match(await page.locator('#studio-panel-audio .callout').innerText(), /invalid timestamps/);
+
+  await end.fill('00:00:03.000');
+  await end.blur();
+  assert.match(await badge.textContent(), /^Valid timing$/);
+  assert.equal(await page.locator('#studio-panel-audio .callout').count(), 0);
+
+  await end.fill('00:00:00.100');
+  await end.blur();
+  await text.evaluate(el => { el.dataset.kept = 'yes'; el.focus(); });
+  await text.fill('This caption is far too long for a tenth of a second');
+  assert.equal(await text.getAttribute('data-kept'), 'yes');
+  assert.equal(await text.evaluate(el => el === document.activeElement), true);
+  assert.match(await badge.textContent(), /timing issue/);
+  assert.match(await page.locator('#studio-panel-audio .callout').innerText(), /cps/);
+  await text.fill('Hi');
+  assert.equal(await text.getAttribute('data-kept'), 'yes');
+  assert.equal(await text.evaluate(el => el === document.activeElement), true);
+  assert.match(await badge.textContent(), /^Valid timing$/);
+  assert.equal(await page.locator('#studio-panel-audio .callout').count(), 0);
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -138,6 +174,7 @@ async function check() {
         await checkCueSplit(page);
         await checkCueImport(page);
         await checkCueOffsets(page);
+        await checkCueTimingRefresh(page);
       }
     }
     assert.deepEqual(errors, []);
