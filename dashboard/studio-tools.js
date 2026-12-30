@@ -792,8 +792,8 @@
             ${sel ? `
             <div class="studio-layer-props">
               <div class="inline-actions">
-                <button type="button" class="button ghost small" id="lyr-up">↑ Up</button>
-                <button type="button" class="button ghost small" id="lyr-down">↓ Down</button>
+                <button type="button" class="button ghost small" id="lyr-up" ${state.thumb.layers.indexOf(sel) === state.thumb.layers.length - 1 ? 'disabled' : ''}>↑ Up</button>
+                <button type="button" class="button ghost small" id="lyr-down" ${state.thumb.layers.indexOf(sel) === 0 ? 'disabled' : ''}>↓ Down</button>
                 <button type="button" class="button ghost small" id="lyr-dup">Duplicate</button>
                 <button type="button" class="button ghost small danger-text" id="lyr-del">Delete</button>
               </div>
