@@ -27,4 +27,18 @@ default_score: 0.27049`;
   assert.equal(estimate(sample, counts), '0.32013');
   assert.throws(() => estimate(sample.replace('0.27049', '0.5'), counts));
   assert.throws(() => estimate(sample.replace('org_count', 'missing'), counts));
+  // Reject duplicate scoring keys
+assert.throws(
+  () => estimate('legacy.org_count: 9\n' + sample, counts),
+  /Duplicate scoring key: legacy\.org_count/
+);
+
+// Reject duplicate default_score
+assert.throws(
+  () => estimate('default_score: 0.5\n' + sample, counts),
+  /Duplicate scoring key: default_score/
+);
+
+// Ensure valid reports remain unaffected
+assert.equal(estimate(sample, counts), '0.32013');
 });

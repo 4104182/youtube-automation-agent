@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        Check [troubleshooting](https://github.com/bilalsatti12/youtube/blob/master/docs/troubleshooting.md) first.
-        **Remove keys, tokens, personal paths and channel data.** For security issues follow [SECURITY.md](https://github.com/bilalsatti12/youtube/blob/master/SECURITY.md).
+        Check [troubleshooting](https://github.com/bilalsatti12/youtube-automation-agent/blob/master/docs/troubleshooting.md) first.
+        **Remove keys, tokens, personal paths and channel data.** For security issues follow [SECURITY.md](https://github.com/bilalsatti12/youtube-automation-agent/blob/master/SECURITY.md).
   - type: textarea
     id: capability-check
     attributes:

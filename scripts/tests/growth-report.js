@@ -1,5 +1,5 @@
 const assert = require('node:assert/strict');
-const { repositoryName, formatPercent, markdownBaseline, percent } = require('../growth/snapshot-github');
+const { repositoryName, formatPercent, markdownBaseline, markdownForks, percent } = require('../growth/snapshot-github');
 
 function buildSnapshot(overrides = {}) {
   return {
@@ -40,6 +40,25 @@ module.exports = function growthReport() {
   assert.equal(formatPercent(percent(1, 4)), '25%');
 
   assert.equal(typeof markdownBaseline, 'function');
+
+  // Free text must stay in one Markdown cell without changing the JSON reports.
+  const label = 'notes/a|b\\c\r\nnext\rlast\nline';
+  const escaped = 'notes/a\\|b\\\\c next last line';
+  const sample = buildSnapshot({ traffic: { referrers: [{ referrer: label, count: 8, uniques: 5 }] } });
+  const census = {
+    snapshotDate: sample.snapshotDate, repository: 'example/repo', repositoryForkCount: 1,
+    totalForks: 1, comparedCandidates: 1, aheadForks: 1, starredForks: 0,
+    manualReview: [{
+      fullName: 'owner/fork', htmlUrl: 'https://github.com/owner/fork', aheadBy: 2,
+      stars: 0, pushedAt: '2026-08-18', changedFiles: [label, 'README.md']
+    }]
+  };
+  const original = JSON.stringify([sample, census]);
+  assert.ok(markdownBaseline(sample).split('\n').includes('| ' + escaped + ' | 8 | 5 |'));
+  assert.ok(markdownForks(census).split('\n').includes(
+    '| [owner/fork](https://github.com/owner/fork) | 2 | 0 | 2026-08-18 | ' + escaped + ', README.md |'
+  ));
+  assert.equal(JSON.stringify([sample, census]), original);
 
   // Partial direction 1: views available, clones unavailable
   const viewsOnly = markdownBaseline(buildSnapshot({

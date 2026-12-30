@@ -1,10 +1,22 @@
 # Contributing
 
-Start with the [offline shot planner](examples/README.md) or the [dashboard setup](README.md#getting-started). If you find a problem, [check existing issues](https://github.com/bilalsatti12/youtube/issues) and include a minimal example. Use [private reporting](SECURITY.md) for security concerns.
+Start with the [offline shot planner](examples/README.md) or the [dashboard setup](README.md#getting-started). If you find a problem, [check existing issues](https://github.com/bilalsatti12/youtube-automation-agent/issues) and include a minimal example. Use [private reporting](SECURITY.md) for security concerns.
 
 ## First contributions
 
-[Find an open starter task](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Comment with a short proposed approach before starting to avoid duplicate work. A useful change fixes a specific user problem and includes a way to verify it.
+[Find an open starter task](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Comment with a short proposed approach before starting to avoid duplicate work. A useful change fixes a specific user problem and includes a way to verify it.
+
+### Choose a task
+
+These links show unassigned volunteer tasks. Check the latest comments before starting. If someone is already working on a fix, [find an issue with no comments](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+comments%3A0).
+
+| I want to | Open tasks | What to include in the PR |
+| --- | --- | --- |
+| Reproduce a problem | [Bug fixes](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+label%3Abug) | A small failing example and a passing regression test |
+| Build a small tool | [Features](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+label%3Aenhancement) | An example of the new behavior and a check that the existing workflow still works |
+| Help someone get started | [Documentation](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+label%3Adocumentation) | The exact commands you tried and what you saw |
+
+For example, a useful first comment might be “I reproduced this with a two-line script on Node 24. I’ll add a regression test for both SRT and WebVTT before changing the sentence splitter.”
 
 ### Try a change without installing dependencies
 
@@ -13,6 +25,7 @@ From the root of your fork, use Node.js 24 and npm. These checks use local examp
 ```sh
 npm run test:offline
 node scripts/import-storyboard.js examples/storyboard.json --text
+node scripts/import-storyboard.js examples/storyboard.json --tsv
 node scripts/subtitle-drafts.js examples/train.txt --vtt
 ```
 
@@ -35,7 +48,7 @@ Other ways to help
 - Add a short, original multilingual narration fixture to [the planner tests](scripts/tests/narration-shot-planner.js). State which words and punctuation must survive the split.
 - Test a thumbnail at small sizes using a synthetic image in [the quality checks](scripts/tests/quality-privacy.js). Include both a clear and a challenging example.
 
-Use the [issue form](https://github.com/bilalsatti12/youtube/issues/new/choose) for unexpected results. These tasks require no channel access, model credits or uploads.
+Use the [issue form](https://github.com/bilalsatti12/youtube-automation-agent/issues/new/choose) for unexpected results. These tasks require no channel access, model credits or uploads.
 
 ## Verification options
 
@@ -49,7 +62,7 @@ The manual OpenSSF job keeps the original v2.0.4 score. Its [issue collector](ht
 
 The separate diagnostic follows every page for the last 90 days. Closed records are the closed subset of updated issues and PRs. Conversation comments include PR discussions and exclude inline review comments. The local estimate uses those counts only after reproducing the raw score. It is not an official score or evidence of eligibility.
 
-For counts only, run `GITHUB_REPOSITORY=bilalsatti12/youtube node scripts/growth/criticality.js` in a POSIX shell with GitHub CLI authenticated. Offline fixtures run with `node --test scripts/tests/criticality.test.js`.
+For counts only, run `GITHUB_REPOSITORY=bilalsatti12/youtube-automation-agent node scripts/growth/criticality.js` in a POSIX shell with GitHub CLI authenticated. Offline fixtures run with `node --test scripts/tests/criticality.test.js`.
 
 ## Ground rules
 
@@ -62,8 +75,8 @@ For counts only, run `GITHUB_REPOSITORY=bilalsatti12/youtube node scripts/growth
 ## Getting started
 
 ```bash
-git clone <your-fork> youtube
-cd youtube
+git clone <your-fork> youtube-automation-agent
+cd youtube-automation-agent
 npm ci
 npx playwright install chromium
 npm run lint
@@ -133,15 +146,15 @@ The screenshots in the README are captured by `npm run docs:screenshots`, which 
 
 ## Where help is most wanted
 
-Check the [open issues](https://github.com/bilalsatti12/youtube/issues) and the [roadmap](docs/roadmap.md). Useful first changes include a reproducible narration edge case, an accessibility fix or a clearer installation step tested on your OS.
+Check the [open issues](https://github.com/bilalsatti12/youtube-automation-agent/issues) and the [roadmap](docs/roadmap.md). Useful first changes include a reproducible narration edge case, an accessibility fix or a clearer installation step tested on your OS.
 
 ## Reporting bugs
 
-Use the [bug report form](https://github.com/bilalsatti12/youtube/issues/new?template=bug_report.yml). Include a sanitized error and your setup steps.
+Use the [bug report form](https://github.com/bilalsatti12/youtube-automation-agent/issues/new?template=bug_report.yml). Include a sanitized error and your setup steps.
 
 ## Maintainer development workflow
 
-The creator authorizes routine commits and pushes of verified non-secret project source to `https://github.com/bilalsatti12/youtube.git` on `master`.
+The creator authorizes routine commits and pushes of verified non-secret project source to `https://github.com/bilalsatti12/youtube-automation-agent.git` on `master`.
 
 For every task, inspect Git status and preserve existing work; implement and verify the requested changes; run relevant tests and lint; review every changed/new/untracked source file; commit all intended source, tests, safe configuration examples, scripts and documentation; push `master`; verify the remote SHA matches local HEAD; and report that SHA and push status.
 

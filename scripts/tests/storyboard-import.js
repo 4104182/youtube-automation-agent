@@ -17,6 +17,23 @@ module.exports = function testImport() {
   assert.deepEqual(rows.slice(1).map(row => row.split(' | ')[2]), ['signal', 'signal', 'crossing']);
   assert.ok(rows[3].endsWith('آج بارش ہوئی۔'));
   assert.equal(JSON.stringify(split), before);
+  const separators = importPlan({ ...data, shots: [
+    { ...first, text: 'Title\rrest\tand\u2028more\u2029end' },
+    { ...second, text: 'Plain text.', frameKind: 'signal' }
+  ] });
+  const narrationBefore = JSON.stringify(separators.plan.shots.map(shot => shot.spokenText));
+  const separatorRows = importPlan.textPlan(separators).split('\n');
+  assert.equal(separatorRows.length, separators.plan.shots.length + 1);
+  separatorRows.slice(1).forEach((row, index) => {
+    assert.ok(row.startsWith((index + 1) + ' | '));
+    assert.doesNotMatch(row, /[\t\r\u2028\u2029]/u);
+  });
+  assert.match(separatorRows[1], /Title rest and more end$/);
+  assert.equal(JSON.stringify(separators.plan.shots.map(shot => shot.spokenText)), narrationBefore);
+  assert.equal(JSON.stringify(separators), JSON.stringify(importPlan({ ...data, shots: [
+    { ...first, text: 'Title\rrest\tand\u2028more\u2029end' },
+    { ...second, text: 'Plain text.', frameKind: 'signal' }
+  ] })));
   for (const change of [{ format: 'other' }, { schemaVersion: 3 }, { totalShots: 3 },
     { shots: [second, first] }, { shots: [], totalShots: 0 }]) {
     assert.throws(() => importPlan({ ...data, ...change }));

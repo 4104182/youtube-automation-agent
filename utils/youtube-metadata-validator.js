@@ -186,7 +186,7 @@ function parseYouTubeFeed(xml, channelId) {
   if ([...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].some(match => match[1].match(/<yt:channelId>([^<]+)/)?.[1] !== channelId)) throw new Error('A public feed entry belongs to another channel.');
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].slice(0, 15).map(match => ({
     videoId: match[1].match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/)?.[1],
-    title: decode(match[1].match(/<title>([\s\S]*?)<\/title>/)?.[1] || ''),
+    title: decode(match[1].match(/<title(?:\s+type\s*=\s*(?:"text"|'text'))?\s*>([\s\S]*?)<\/title>/)?.[1] || ''),
     publishedAt: match[1].match(/<published>([^<]+)<\/published>/)?.[1] || null,
     sourceType: 'public_channel_feed', inspectionMethod: 'feed_metadata_only'
   })).filter(item => item.videoId);

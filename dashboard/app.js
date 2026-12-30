@@ -68,16 +68,25 @@ function formatDate(value, includeTime = true) {
   if (!value) return 'Not scheduled';
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return 'Not scheduled';
-  return new Intl.DateTimeFormat(undefined, {
+  const options = {
     month: 'short', day: 'numeric',
-    ...(ui.state?.profile?.timezone ? { timeZone: ui.state.profile.timezone } : {}),
     ...(includeTime ? { hour: 'numeric', minute: '2-digit' } : {})
-  }).format(date);
+  };
+  const timeZone = ui.state?.profile?.timezone;
+  if (!timeZone) return new Intl.DateTimeFormat(undefined, options).format(date);
+  try {
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone }).format(date);
+  } catch (_error) {
+    // Invalid or unsupported configured zone: render in UTC and say so instead of aborting.
+    return new Intl.DateTimeFormat(undefined, { ...options, timeZone: 'UTC' }).format(date) + ' UTC';
+  }
 }
 
 function timeAgo(value) {
   if (!value) return '';
-  const seconds = Math.max(0, Math.floor((Date.now() - new Date(value).getTime()) / 1000));
+  const time = new Date(value).getTime();
+  if (!Number.isFinite(time)) return 'unknown';
+  const seconds = Math.max(0, Math.floor((Date.now() - time) / 1000));
   if (seconds < 60) return 'just now';
   if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`;
   if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`;
@@ -740,7 +749,7 @@ function renderActivation(activation = {}) {
     container.insertAdjacentHTML('beforeend', `
       <div class="activation-share">
         <span>Made something real with YouTube Automation Agent?</span>
-        <a class="button secondary small" href="https://github.com/bilalsatti12/youtube/discussions/new?category=show-and-tell" target="_blank" rel="noreferrer">Share what you built</a>
+        <a class="button secondary small" href="https://github.com/bilalsatti12/youtube-automation-agent/discussions/new?category=show-and-tell" target="_blank" rel="noreferrer">Share what you built</a>
       </div>`);
   }
 }
@@ -862,7 +871,12 @@ function updateViewTitle() {
 
 function switchView(view, updateHash = true) {
   ui.currentView = view;
-  $$('.nav-item').forEach(item => item.classList.toggle('active', item.dataset.view === view));
+  $$('.nav-item').forEach(item => {
+    const active = item.dataset.view === view;
+    item.classList.toggle('active', active);
+    if (active) item.setAttribute('aria-current', 'page');
+    else item.removeAttribute('aria-current');
+  });
   $$('.view').forEach(item => item.classList.toggle('active', item.id === `${view}-view`));
   const titles = {
     overview: [(ui.state?.profile?.channel_name || 'Mind Decode US').toUpperCase(), 'Find the next story.'],
@@ -1959,7 +1973,7 @@ $('#profile-form').addEventListener('input', event => { event.currentTarget.data
 
 function syncViewFromHash() {
   const view = location.hash.slice(1) || 'overview';
-  if (view !== ui.currentView && $$('.nav-item').some(item => item.dataset.view === view)) {
+  if ($$('.nav-item').some(item => item.dataset.view === view)) {
     switchView(view, false);
   }
 }

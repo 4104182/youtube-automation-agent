@@ -37,6 +37,13 @@ function tryGhApi(endpoint, options = {}) {
   }
 }
 
+function escapeMarkdownCell(value) {
+  return String(value ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r\n|\r|\n/g, ' ')
+    .replace(/\|/g, '\\|');
+}
+
 function formatPercent(value) {
   return value == null ? 'N/A' : value + '%';
 }
@@ -176,7 +183,7 @@ function markdownBaseline(snapshot) {
       '| --- | ---: | ---: |'
     );
     for (const referrer of traffic.referrers) {
-      lines.push(`| ${referrer.referrer} | ${referrer.count.toLocaleString()} | ${referrer.uniques.toLocaleString()} |`);
+      lines.push(`| ${escapeMarkdownCell(referrer.referrer)} | ${referrer.count.toLocaleString()} | ${referrer.uniques.toLocaleString()} |`);
     }
   }
 
@@ -216,8 +223,8 @@ function markdownForks(census) {
     '| --- | ---: | ---: | --- | --- |'
   ];
   for (const fork of census.manualReview) {
-    const changed = fork.changedFiles.slice(0, 5).join(', ') || 'Not reported';
-    lines.push(`| [${fork.fullName}](${fork.htmlUrl}) | ${fork.aheadBy} | ${fork.stars} | ${fork.pushedAt} | ${changed} |`);
+    const changed = fork.changedFiles.slice(0, 5).map(escapeMarkdownCell).join(', ') || 'Not reported';
+    lines.push(`| [${escapeMarkdownCell(fork.fullName)}](${fork.htmlUrl}) | ${fork.aheadBy} | ${fork.stars} | ${fork.pushedAt} | ${changed} |`);
   }
   lines.push('', 'Generated from public GitHub metadata by `npm run growth:snapshot`. No private fork data or profile geography is collected.');
   return `${lines.join('\n')}\n`;
@@ -309,4 +316,4 @@ if (require.main === module) {
   }
 }
 
-module.exports = { repositoryName, formatPercent, groupStarsByDay, markdownBaseline, percent, selectForkCandidates };
+module.exports = { repositoryName, escapeMarkdownCell, formatPercent, groupStarsByDay, markdownBaseline, markdownForks, percent, selectForkCandidates };

@@ -1,6 +1,6 @@
 # Offline demo · Turn narration into shots
 
-Run the real [narration planner](../utils/narration-shot-planner.js) on three sentences. All you need is Node.js and the [extracted source code](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip). This example uses no API keys, database, network requests or installed packages.
+Run the real [narration planner](../utils/narration-shot-planner.js) on three sentences. All you need is Node.js and the [extracted source code](https://github.com/bilalsatti12/youtube-automation-agent/archive/refs/heads/master.zip). This example uses no API keys, database, network requests or installed packages.
 
 ## Run the example
 

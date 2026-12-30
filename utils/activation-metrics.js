@@ -29,14 +29,22 @@ class ActivationMetrics {
   }
 
   async validRealVideo(production) {
-    const video = production.assets?.finalVideo;
-    if (!video?.path || video.simulated || path.extname(video.path).toLowerCase() !== '.mp4') return false;
+    const video = production?.assets?.finalVideo;
+    const videoPath = video?.path;
+    if (
+      typeof videoPath !== 'string' ||
+      !videoPath.trim() ||
+      video.simulated ||
+      path.extname(videoPath).toLowerCase() !== '.mp4'
+    ) {
+      return false;
+    }
     let handle;
     try {
-      const stats = await fs.stat(video.path);
+      const stats = await fs.stat(videoPath);
       if (!stats.isFile() || stats.size < 12) return false;
 
-      handle = await fs.open(video.path, 'r');
+      handle = await fs.open(videoPath, 'r');
       const header = Buffer.alloc(12);
       const { bytesRead } = await handle.read(header, 0, header.length, 0);
       return bytesRead === header.length && header.toString('ascii', 4, 8) === 'ftyp';
@@ -48,7 +56,7 @@ class ActivationMetrics {
   }
 
   async getSummary() {
-    const [setupCompletedAt, jobs, productions, approvedRows, publishedRows] = await Promise.all([
+    const [setupCompletedAt, jobs, productions, approvedRows, publications] = await Promise.all([
       this.db.getSetting('setup_completed_at'),
       this.db.listGenerationJobs(1000),
       this.db.getProductionPipeline(),
@@ -74,6 +82,9 @@ class ActivationMetrics {
     const completedJobs = jobs.filter(job => job.status === 'completed');
     const failedJobs = jobs.filter(job => job.status === 'failed');
     const firstApprovedAt = approvedRows[0]?.reviewed_at || approvedRows[0]?.created_at || null;
+    const publishedRows = publications.filter(row =>
+      typeof row.youtube_url === 'string' && row.youtube_url.trim() !== ''
+    );
     const firstPublishedAt = publishedRows[0]?.published_at || null;
 
     return {

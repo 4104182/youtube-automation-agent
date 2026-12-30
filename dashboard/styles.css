@@ -114,6 +114,14 @@ button { color: inherit; }
   box-shadow: var(--ring);
   border-radius: var(--radius-sm);
 }
+@media (forced-colors: active) {
+  :focus-visible {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+    box-shadow: none;
+  }
+  #skip-navigation:focus { outline: 2px solid Highlight; outline-offset: 2px; }
+}
 
 h1, h2, h3, p { margin-top: 0; }
 h1 { font-size: clamp(26px, 2.6vw, 38px); letter-spacing: -.035em; font-weight: 800; margin-bottom: 0; }

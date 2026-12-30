@@ -1,14 +1,37 @@
-# YouTube Automation Agent — scripts, subtitles and local video rendering
+# YouTube Automation Agent — open-source video studio for YouTube and Shorts
 
-**Plan shots, draft SRT subtitles and render videos on your own computer.** Start with a plain text script or a browser storyboard. The self-hosted Node.js dashboard adds AI-assisted scriptwriting, local FFmpeg rendering, captioned YouTube Shorts and scheduling for approved uploads. Connected features require setup and may cost money.
+[YouTube Automation Agent](https://youtube-automation-agent-lime.vercel.app/) helps you turn a script into a timed storyboard, subtitle files and a locally rendered MP4. This edition by Bilal Khurshid connects the browser editor to a self-hosted Node.js dashboard. Plan shots without signing in, then use FFmpeg on your computer to render videos and cut Shorts. Optional AI writing and scheduled uploads require setup. Connected services may charge fees.
 
 [![Live Demo](https://img.shields.io/badge/Live_Demo-Storyboard_Editor-d64b12?style=for-the-badge)](https://youtube-automation-agent-lime.vercel.app/#demo)
 
-**[Download ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
+**[Download ZIP](https://github.com/bilalsatti12/youtube-automation-agent/archive/refs/heads/master.zip)** · **[Try the offline demo](examples/README.md)** · **[Install the dashboard](#getting-started)** · [API reference](docs/api.md) · [Contribute](CONTRIBUTING.md)
 
-[![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube/actions/workflows/ci.yml)
+[![License MIT](https://img.shields.io/badge/license-MIT-2563eb)](LICENSE) [![Node.js](https://img.shields.io/badge/Node.js-22.9%2B-166534)](package.json) [![CI](https://github.com/bilalsatti12/youtube-automation-agent/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/bilalsatti12/youtube-automation-agent/actions/workflows/ci.yml)
 
-[Browse good first issues](https://github.com/bilalsatti12/youtube/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Run offline tests](CONTRIBUTING.md#try-a-change-without-installing-dependencies) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
+## Try an eight-second video project
+
+Follow [Mountain Dawn from script to finished video](https://youtube-automation-agent-lime.vercel.app/faceless-youtube-automation/). The example includes a silent MP4, three stills in the edit, a JSON storyboard and separate English captions. You can check each cut without an API key.
+
+| Task | Try it in your browser | What to check |
+| --- | --- | --- |
+| Plan the scenes | [Storyboard editor](https://youtube-automation-agent-lime.vercel.app/#demo) | Select Mountain Dawn at 150 words per minute. The 20 words take eight seconds. |
+| Review the edit | [Printable shot list](https://youtube-automation-agent-lime.vercel.app/storyboard-to-shot-list/) | Open the [sample JSON](https://youtube-automation-agent-lime.vercel.app/mountain-dawn.json). The river starts at 2.8 seconds and the birds appear at 5.2 seconds. |
+| Add captions | [Script to SRT or WebVTT](https://youtube-automation-agent-lime.vercel.app/script-to-srt/) | Paste the [three lines](https://youtube-automation-agent-lime.vercel.app/mountain-dawn.txt), one per cue. Check the last cue ends at eight seconds. |
+| Plan Shorts | [Shorts cut planner](https://youtube-automation-agent-lime.vercel.app/youtube-shorts/) | Choose Mountain Dawn. The short source gives repeated cuts, so keep just one. |
+
+To compare the browser timing with the offline planner, put the downloaded `mountain-dawn.json` in the project root and run this with Node.js.
+
+```sh
+node scripts/import-storyboard.js mountain-dawn.json --text
+```
+
+You should see the same three time ranges. For a script read at a different pace, the [import walkthrough](https://youtube-automation-agent-lime.vercel.app/storyboard-import/) explains why the offline estimate can change. Check the final cuts against the recorded voice.
+
+[Install the local studio](https://youtube-automation-agent-lime.vercel.app/install/) to review a storyboard in the dashboard and try a sample render.
+
+[Browse good first issues](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22) · [Run offline tests](CONTRIBUTING.md#try-a-change-without-installing-dependencies) · [Accessibility](ACCESSIBILITY.md) · [Release notes](CHANGELOG.md)
+
+**First pull request?** [Find a task with no comments](https://github.com/bilalsatti12/youtube-automation-agent/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22+no%3Aassignee+comments%3A0) or [choose by skill](CONTRIBUTING.md#choose-a-task). You can test the command-line tools with Node.js alone, without an API key or a YouTube account.
 
 ## Try a script without installing packages
 
@@ -28,11 +51,21 @@ Dr. Shah waited at the station.
 
 To try your own UTF-8 script, run `node scripts/subtitle-drafts.js "my script.txt" 135`. The optional number sets words per minute (40–400, default 150). Redirect stdout to a **new** file with `> draft.srt` in a UTF-8 shell. Use a different path from the input. Timing is estimated from words separated by spaces. Review pacing, line breaks and synchronization against your audio. The tool works offline on files up to 128 KiB.
 
+To pipe UTF-8 narration into the command, use `-` for the filename. The same 128 KiB limit applies. In a POSIX shell, try `node scripts/subtitle-drafts.js - --vtt < examples/train.txt`.
+
 ### WebVTT and printable shot lists
 
 Run `node scripts/subtitle-drafts.js examples/train.txt --vtt > train.vtt` for a browser caption track. Use a new output path. The [preview example](scripts/packaging/README.md) shows how to attach it to your own video.
 
 Run `node scripts/import-storyboard.js examples/storyboard.json --text` for a readable list of shot numbers, estimated time ranges, visual labels and narration. Omit `--text` for JSON.
+
+For a **spreadsheet shot list**, run the following command in a UTF-8 shell with a new output filename. Open the result as tab-separated text in Excel or LibreOffice.
+
+```sh
+node scripts/import-storyboard.js examples/storyboard.json --tsv > shots.tsv
+```
+
+The example produces three shots with estimated start and end times in seconds, frame labels and narration. The last shot runs from 5.2 to 7.6 seconds.
 
 To install just these two commands locally, run `npm run pack:offline` from the extracted project. Install the printed archive with `npm install --offline --ignore-scripts --prefix ./local-tools "/path/to/archive.tgz"`. The [two commands](scripts/packaging/README.md) are in `local-tools/node_modules/.bin/`. This is a local archive only.
 
@@ -67,7 +100,7 @@ This recording shows the import workflow. To create a video from artwork, use th
 
 After [installation](#getting-started), run `npm run doctor` to check Node.js, SQLite, FFmpeg and Chromium. Then run `npm run demo:render` to create a three-second, silent 1080p sunrise video from three original illustrations. The command prints the local MP4 path after decoding the output. It uses no stock footage, cloud generation or YouTube account.
 
-[Read the rendering example](examples/README.md#render-a-local-mp4) · [Inspect the source](examples/render-storyboard.js) · [Report an issue](https://github.com/bilalsatti12/youtube/issues)
+[Read the rendering example](examples/README.md#render-a-local-mp4) · [Inspect the source](examples/render-storyboard.js) · [Report an issue](https://github.com/bilalsatti12/youtube-automation-agent/issues)
 
 ## Import a storyboard from the live demo
 
@@ -125,11 +158,11 @@ To verify a download after installing dependencies and Chromium, run `npm run te
 
 ### 1. Get the source
 
-[Download and extract the ZIP](https://github.com/bilalsatti12/youtube/archive/refs/heads/master.zip), then open a terminal in the folder containing `package.json`. If you use Git, run these commands instead.
+[Download and extract the ZIP](https://github.com/bilalsatti12/youtube-automation-agent/archive/refs/heads/master.zip), then open a terminal in the folder containing `package.json`. If you use Git, run these commands instead.
 
 ```bash
-git clone https://github.com/bilalsatti12/youtube.git
-cd youtube
+git clone https://github.com/bilalsatti12/youtube-automation-agent.git
+cd youtube-automation-agent
 ```
 
 ### 2. Install and start
@@ -190,14 +223,16 @@ config/credentials.json
 The Node.js and Express server connects the dashboard, SQLite storage and specialized agents. Explore the [HTTP API](docs/api.md), [feature guide](docs/features.md), [provider integrations](docs/providers.md) and [changelog](CHANGELOG.md).
 
 - **First contribution** — Try the [offline example](examples/README.md) with a different script. If a cut looks wrong, share a short original sentence and the expected split.
-- **Found a bug?** [Report it](https://github.com/bilalsatti12/youtube/issues/new?template=bug_report.yml) with the smallest reproducible example. For sensitive reports follow the [security policy](SECURITY.md).
-- **Have an idea?** [Suggest a feature](https://github.com/bilalsatti12/youtube/issues/new?template=feature_request.yml) and describe the creator workflow it would improve.
+- **Found a bug?** [Report it](https://github.com/bilalsatti12/youtube-automation-agent/issues/new?template=bug_report.yml) with the smallest reproducible example. For sensitive reports follow the [security policy](SECURITY.md).
+- **Have an idea?** [Suggest a feature](https://github.com/bilalsatti12/youtube-automation-agent/issues/new?template=feature_request.yml) and describe the creator workflow it would improve.
 - **Sending a change?** Read the [contribution guide](CONTRIBUTING.md) and [code of conduct](CODE_OF_CONDUCT.md). Run `npm run lint` and `npm test` before opening a pull request.
 
 [Get support](SUPPORT.md) · [Development roadmap](docs/roadmap.md) · [Verified output submission guide](examples/README.md#made-with-youtube-automation-agent)
 
 ## Maintainer and license
 
-[Bilal Khurshid](https://github.com/bilalsatti12) maintains this independent version of [darkzOGx’s YouTube Automation Agent](https://github.com/darkzOGx/youtube-automation-agent). Changes in this repository include [character reference review](https://github.com/bilalsatti12/youtube/commit/372c52e9819a3c4afc6358c032414d4655a0d182), [FlowPilot integration](https://github.com/bilalsatti12/youtube/commit/77f1b3affa221f1ea6baa8f877e2ed573ed8bb66) and [narration-driven shot planning](https://github.com/bilalsatti12/youtube/commit/0b51d9465ec7a9f3577851773d1c945a7a559518).
+[Bilal Khurshid](https://github.com/bilalsatti12) maintains **YouTube Automation Agent** with contributions from the open-source community.
 
-[MIT license and original copyright](LICENSE) · [Provider acknowledgments](docs/providers.md#acknowledgments) · [Commit history](https://github.com/bilalsatti12/youtube/commits/master/)
+This edition builds on the original MIT-licensed project and adds [character reference review](https://github.com/bilalsatti12/youtube-automation-agent/commit/372c52e9819a3c4afc6358c032414d4655a0d182), [FlowPilot integration](https://github.com/bilalsatti12/youtube-automation-agent/commit/77f1b3affa221f1ea6baa8f877e2ed573ed8bb66) and [narration-driven shot planning](https://github.com/bilalsatti12/youtube-automation-agent/commit/0b51d9465ec7a9f3577851773d1c945a7a559518).
+
+[MIT license and original copyright](LICENSE) · [Provider acknowledgments](docs/providers.md#acknowledgments) · [Commit history](https://github.com/bilalsatti12/youtube-automation-agent/commits/master/)

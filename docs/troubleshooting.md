@@ -31,4 +31,4 @@ Logs are written to `logs/`.
 
 ## Getting help
 
-See [Support](../SUPPORT.md) or [report a reproducible problem](https://github.com/bilalsatti12/youtube/issues/new?template=bug_report.yml). Remove credentials, private paths and channel details from logs before sharing.
+See [Support](../SUPPORT.md) or [report a reproducible problem](https://github.com/bilalsatti12/youtube-automation-agent/issues/new?template=bug_report.yml). Remove credentials, private paths and channel details from logs before sharing.
