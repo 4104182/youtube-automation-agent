@@ -63,7 +63,11 @@ class ChannelLearningEngine {
     const watchTime = analytics.watchTime || {};
     const engagement = analytics.engagement || {};
     const outcomes = analytics.outcomes || {};
-    const impressions = this.number(views.totalImpressions || report.thumbnailMetrics?.impressions);
+    const primaryImpressions = this.optionalNumber(views.totalImpressions);
+    const thumbnailImpressions = report.thumbnailMetrics?.available === false
+      ? null
+      : this.optionalNumber(report.thumbnailMetrics?.impressions);
+    const impressions = primaryImpressions !== null ? primaryImpressions : thumbnailImpressions;
     const totalViews = this.number(views.totalViews);
     const watchMinutes = this.number(watchTime.totalWatchTime);
     const netSubscribers = outcomes.subscribersAvailable ? this.optionalNumber(outcomes.netSubscribers) : null;
