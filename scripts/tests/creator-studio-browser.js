@@ -525,6 +525,132 @@ async function checkAutosaveProjectSwitch(page) {
   assert.equal(await page.locator('#scr-recover-yes').count(), 0);
 }
 
+async function checkFailedProjectLoad(page) {
+  const body = page.locator('#scr-body');
+  const retry = page.locator('#scr-load-retry');
+  const status = page.locator('#studio-save-status');
+  const select = page.locator('#studio-project-select');
+  const showsScript = text => page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
+  // Longer than the autosave delay, to see that nothing more is written.
+  const settle = () => page.waitForTimeout(1300);
+
+  await body.waitFor();
+  const saved = await page.evaluate(async () => (await window.fetch('/api/studio/projects/local_workspace/scripts')).json());
+  const savedBody = saved.result.revisions[0].body;
+  const projectB = { result: { ...saved.result, revisions: [{ ...saved.result.revisions[0], title: 'Project B', body: 'Project B' }] } };
+  let fails = true;
+  let gate = null;
+  await page.route('**/api/studio/projects', route => route.fulfill({ json: { result: [{ id: 'project_b', title: 'Project B' }] } }));
+  await page.route('**/api/studio/projects/project_b/scripts', async route => {
+    const failed = fails;
+    await gate;
+    await route.fulfill(failed ? { status: 503, json: { error: 'Unavailable' } } : { json: projectB });
+  });
+  await page.route('**/api/studio/exports', async route => {
+    if (route.request().method() !== 'POST') return route.continue();
+    return route.fulfill({ json: { result: { fileName: 'project_b.txt' } } });
+  });
+  await page.reload();
+  await page.locator('#studio-project-select option[value="project_b"]').waitFor({ state: 'attached' });
+  await showsScript(savedBody);
+
+  const drafts = [];
+  // Everything that could change project B, on the server and in this browser.
+  const writesToB = [];
+  const draftOfB = () => page.evaluate(() => window.localStorage.getItem('yaa_script_draft_project_b'));
+  const checkNothingWritten = async () => {
+    assert.deepEqual(writesToB, []);
+    assert.equal(await draftOfB(), null);
+  };
+  const exported = [];
+  page.on('request', request => {
+    if (request.method() !== 'GET' && !request.url().endsWith('/exports') && /project_b/.test(request.url() + request.postData())) writesToB.push(`${request.method()} ${request.url()}`);
+    if (request.method() === 'PUT' && request.url().includes('/drafts/')) {
+      const { productionId, payload } = request.postDataJSON();
+      drafts.push([productionId, payload.body]);
+    }
+    if (request.method() === 'POST' && request.url().endsWith('/exports')) exported.push(request.postDataJSON());
+  });
+  const switchTo = async (id, { unsaved = false } = {}) => {
+    if (unsaved) page.once('dialog', dialog => dialog.accept());
+    await select.selectOption(id);
+  };
+
+  // With an edit that still waits for its autosave.
+  await body.fill('Project A only');
+  await switchTo('project_b', { unsaved: true });
+  await retry.waitFor();
+  assert.equal(await select.inputValue(), 'project_b');
+  assert.equal(await body.count(), 0, 'no editor may be open for a project that did not load');
+  assert.doesNotMatch(await page.locator('#studio-panel-script').innerText(), /Project A only/);
+  assert.equal(await status.textContent(), 'Script not loaded');
+  await settle();
+  assert.deepEqual(drafts, [['local_workspace', 'Project A only']]);
+  await checkNothingWritten();
+
+  // An export leaves the text to the server instead of sending an empty or foreign one.
+  await page.click('[data-studio-tab="exports"]');
+  await page.click('[data-exp-run="script_txt"]');
+  await page.locator('#toast').filter({ hasText: 'project_b.txt' }).waitFor();
+  assert.equal(exported.at(-1).productionId, 'project_b');
+  assert.equal('body' in exported.at(-1), false);
+  await page.click('[data-studio-tab="script"]');
+
+  // The first retry fails too, the second one works.
+  await retry.click();
+  await page.waitForFunction(() => document.activeElement?.id === 'scr-load-retry');
+  fails = false;
+  await retry.click();
+  await showsScript('Project B');
+  assert.equal(await status.innerText(), 'Ready');
+  assert.equal(await page.evaluate(() => document.activeElement?.id), 'scr-body');
+  await settle();
+  await checkNothingWritten();
+  await body.fill('B edited');
+  await status.filter({ hasText: /^Draft autosaved / }).waitFor();
+  assert.deepEqual(drafts.at(-1), ['project_b', 'B edited']);
+  assert.equal(writesToB.length, 1);
+  assert.equal(JSON.parse(await draftOfB()).body, 'B edited');
+  await page.click('[data-studio-tab="exports"]');
+  await page.click('[data-exp-run="script_txt"]');
+  await page.waitForFunction(() => document.querySelector('#studio-panel-exports [data-exp-run]'));
+  await page.click('[data-studio-tab="script"]');
+  assert.equal(exported.at(-1).body, 'B edited');
+
+  // Without an edit. The other project opens again as it was.
+  await switchTo('local_workspace', { unsaved: true });
+  await showsScript(savedBody);
+  fails = true;
+  await switchTo('project_b');
+  await retry.waitFor();
+  assert.equal(await body.count(), 0);
+  await switchTo('local_workspace');
+  await showsScript(savedBody);
+
+  // While a project loads there is nothing to edit, and a late answer does not replace a newer choice.
+  fails = false;
+  for (const next of ['project_b', 'local_workspace']) {
+    let release;
+    gate = new Promise(resolve => { release = resolve; });
+    await switchTo('project_b');
+    await page.locator('#studio-panel-script').filter({ hasText: 'Loading script' }).waitFor();
+    assert.equal(await body.count(), 0, 'the last script may not stay editable during a load');
+    if (next === 'local_workspace') {
+      await switchTo(next);
+      await showsScript(savedBody);
+    }
+    release();
+    await settle();
+    assert.equal(await body.inputValue(), next === 'project_b' ? 'Project B' : savedBody);
+    if (next === 'project_b') {
+      await switchTo('local_workspace');
+      await showsScript(savedBody);
+    }
+  }
+  assert.equal(drafts.length, 2);
+  assert.equal(writesToB.length, 1);
+}
+
 async function checkCueTimingRefresh(page) {
   const badge = page.locator('#studio-panel-audio .panel').nth(1).locator('.panel-heading .status');
   const fixture = '1\n00:00:00,000 --> 00:00:03,000\nHello\n';
@@ -832,6 +958,11 @@ async function check() {
     await switchPage.goto(origin + '/#studio');
     await checkAutosaveProjectSwitch(switchPage);
     await switchPage.close();
+    const failedPage = await browser.newPage();
+    failedPage.on('pageerror', e => errors.push(e.message));
+    await failedPage.goto(origin + '/#studio');
+    await checkFailedProjectLoad(failedPage);
+    await failedPage.close();
     // Chromium can suppress the 11th rapid download in one tab. Isolate
     // subtitle scenarios while still downloading and reading every export.
     for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle, checkSubtitleUnsavedProjectSwitch]) {
