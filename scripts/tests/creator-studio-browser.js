@@ -553,7 +553,21 @@ async function check() {
     await page.goto(origin + '/#studio');
     await checkSceneBreakHistory(page);
     const text = 'Example مثال 日本語';
-    await page.locator('#scr-body').fill(text);
+    const body = page.locator('#scr-body');
+    await body.fill('First version');
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/studio/projects/*/scripts', async route => {
+      await gate;
+      await route.continue();
+    }, { times: 1 });
+    const pending = page.waitForRequest(r => r.url().endsWith('/scripts') && r.method() === 'POST');
+    await page.click('#scr-save-rev');
+    await pending;
+    await body.fill(text);
+    release();
+    await page.locator('#toast').filter({ hasText: 'Saved script revision' }).waitFor();
+    assert.equal(await body.inputValue(), text);
     const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
     await page.click('#scr-save-rev');
     assert.ok((await saved).ok());
