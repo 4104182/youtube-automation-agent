@@ -162,7 +162,7 @@ test('Phase 4 Thumbnail Studio stores editable projects separately from exported
       state: { bgColor: '#13141A', layers: [{ id: 't1', type: 'text', text: 'HELLO' }] }
     });
     assert.equal(saved.revision, 1);
-    const updated = await ctx.service.saveThumbnailProject({ id: saved.id, title: 'Test Cover v2', preset: 'square_1_1', state: { bgColor: '#000000', layers: [] } });
+    const updated = await ctx.service.saveThumbnailProject({ id: saved.id, baseRevision: saved.revision, title: 'Test Cover v2', preset: 'square_1_1', state: { bgColor: '#000000', layers: [] } });
     assert.equal(updated.revision, 2);
     assert.equal(updated.width, 1080);
 
@@ -235,7 +235,18 @@ test('Phase 4 Real end-to-end offline video workflow produces verified MP4, audi
   await fsp.mkdir(artifactsDir, { recursive: true });
   const sampleMp4 = path.join(artifactsDir, 'sample-offline-e2e.mp4');
   try {
-    // 1. Create isolated script & subtitles
+    // 1. Create isolated production, scenes, script & subtitles
+    const nowIso = new Date().toISOString();
+    await ctx.db.executeQuery('INSERT INTO scripts (id, title, main_content) VALUES (?, ?, ?)', ['e2e_script_1', 'Offline E2E Sample', 'Opening frame checks the local studio pipeline.']);
+    await ctx.db.executeQuery('INSERT INTO productions (id, script_id, status, created_at) VALUES (?, ?, ?, ?)', ['e2e_prod_1', 'e2e_script_1', 'draft', nowIso]);
+    await ctx.db.executeQuery(
+      'INSERT INTO production_scenes (id, production_id, position, label, script_text, prompt, duration, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ['e2e_scene_1', 'e2e_prod_1', 1, 'Intro', 'Opening frame checks the local studio pipeline.', 'Clean studio frame', 2, 'ready', nowIso, nowIso]
+    );
+    await ctx.db.executeQuery(
+      'INSERT INTO production_scenes (id, production_id, position, label, script_text, prompt, duration, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ['e2e_scene_2', 'e2e_prod_1', 2, 'Verify', 'Second scene verifies audio duration and subtitle export.', 'Waveform view', 2, 'ready', nowIso, nowIso]
+    );
     const scriptText = 'Opening frame checks the local studio pipeline.\n\nSecond scene verifies audio duration and subtitle export.';
     await ctx.service.saveScriptRevision('e2e_prod_1', { title: 'Offline E2E Sample', body: scriptText, paceWpm: 140, isDraft: true });
     await ctx.service.saveSubtitles('e2e_prod_1', {
@@ -319,6 +330,45 @@ test('WebVTT omits invalid font sizes and empty style blocks', () => {
   assert.match(formatVTT(cues, { fontSize: 1 }), /font-size: 12px/);
   assert.match(formatVTT(cues, { fontSize: '90' }), /font-size: 72px/);
   assert.equal(formatSRT(cues), '1\n00:00:00,000 --> 00:00:01,000\nExample\n');
+});
+
+test('subtitle exports require positive cue intervals and allow reading speed warnings', async t => {
+  const ctx = await makeIsolatedStudio('export-times');
+  t.after(() => ctx.cleanup());
+  // Keep input order different from timestamp order so the error identifies the cue in the editor.
+  const first = { start: 5, end: 6, text: 'Later' };
+  const kinds = ['subtitles_srt', 'subtitles_vtt'];
+  for (const exportKind of kinds) {
+    for (const end of [1, 2, 2.0004]) {
+      const cues = [first, { start: 2, end, text: 'Earlier' }];
+      await assert.rejects(ctx.service.createExport({ exportKind, cues }),
+        { status: 400, message: /Cue 2.*end.*after.*start/i });
+    }
+  }
+  for (const start of [null, '', -0.0001, 'bad']) {
+    const cues = [{ start, end: 1, text: 'Missing or invalid start' }];
+    await assert.rejects(ctx.service.createExport({ exportKind: 'subtitles_srt', cues }), { status: 400, message: /Cue 1/i });
+  }
+  const legacy = [{ start: 3, end: 3, text: 'Saved cue' }];
+  await assert.rejects(ctx.service.saveSubtitles('saved', { cues: legacy }), { status: 400 });
+  // Simulate a pre-validation document that still exists in an upgraded database.
+  await ctx.service.saveSubtitles('saved', { cues: [{ ...legacy[0], end: 4 }] });
+  await ctx.db.executeQuery('UPDATE creator_subtitle_docs SET cues_json = ? WHERE production_id = ?', [JSON.stringify(legacy), 'saved']);
+  await assert.rejects(ctx.service.createExport({ exportKind: 'subtitles_vtt', productionId: 'saved' }),
+    { status: 400, message: /Cue 1/i });
+  assert.deepEqual(await ctx.service.listExports(), []);
+  assert.deepEqual(await fsp.readdir(ctx.service.exportsDir), []);
+
+  for (const exportKind of kinds) {
+    const cues = [first, { start: 2, end: 2.001, text: 'Fast' }];
+    const result = await ctx.service.createExport({ exportKind, cues });
+    assert.equal(result.verification.verified, true);
+    assert.equal(result.verification.issues, 1);
+    const row = await ctx.service.getExportRow(result.id);
+    const text = await fsp.readFile(path.join(ctx.service.exportsDir, row.relative_path), 'utf8');
+    const separator = exportKind === 'subtitles_srt' ? ',' : '.';
+    assert.ok(text.includes(`00:00:02${separator}000 --> 00:00:02${separator}001`));
+  }
 });
 
 test('oversized subtitles leave the prior revision intact', async t => {

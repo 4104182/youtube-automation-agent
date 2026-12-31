@@ -159,37 +159,93 @@ function parseSubtitles(rawText) {
 
 const cueSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
+function parseNumericTime(value) {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+  }
+  return null;
+}
+
+function getCueTimestampError(cue, index = 0) {
+  const label = `Cue ${index + 1}`;
+  const start = parseNumericTime(cue?.start);
+  const end = parseNumericTime(cue?.end);
+  if (start === null || end === null) {
+    return `${label}: invalid timestamps (start and end must be finite numbers).`;
+  }
+  if (start < 0 || end < 0) {
+    return `${label}: invalid timestamps (timestamps cannot be negative).`;
+  }
+  if (end < start) {
+    return `${label}: invalid timestamps (end time must be after start time; reversed).`;
+  }
+  if (end === start) {
+    return `${label}: invalid timestamps (end time must be after start time; equal).`;
+  }
+  if (Math.round(end * 1000) <= Math.round(start * 1000)) {
+    return `${label}: invalid timestamps (end must be after start; timestamps collapse to the same millisecond in SRT/VTT export).`;
+  }
+  return null;
+}
+
 function validateCues(cues = []) {
   const issues = [];
-  const sorted = [...cues].sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
-  let furthestEnd = -Infinity;
-  for (let i = 0; i < sorted.length; i += 1) {
-    const cue = sorted[i];
-    const start = Number(cue.start);
-    const end = Number(cue.end);
-    const text = String(cue.text || '');
-    if (!Number.isFinite(start) || !Number.isFinite(end) || start < 0 || end <= start) {
-      issues.push({ index: i, cueId: cue.id, type: 'invalid_timestamp', message: `Cue ${i + 1} has invalid start/end timestamps.` });
+  const validEntries = [];
+  for (let i = 0; i < cues.length; i += 1) {
+    const cue = cues[i];
+    const blockingMessage = getCueTimestampError(cue, i);
+    if (blockingMessage) {
+      issues.push({ index: i, cueId: cue?.id, severity: 'error', type: 'invalid_timestamp', message: blockingMessage });
       continue;
     }
+    validEntries.push({
+      originalIndex: i,
+      cue,
+      start: parseNumericTime(cue.start),
+      end: parseNumericTime(cue.end)
+    });
+  }
+  const sorted = [...validEntries].sort((a, b) => a.start - b.start);
+  let furthestEnd = -Infinity;
+  for (const entry of sorted) {
+    const { originalIndex, cue, start, end } = entry;
+    const text = String(cue.text || '');
     const dur = end - start;
     const cps = Array.from(cueSegmenter.segment(text.replace(/\s+/g, ''))).length / dur;
     if (cps > 22) {
-      issues.push({ index: i, cueId: cue.id, type: 'high_cps', message: `Cue ${i + 1} reading speed is ${cps.toFixed(1)} chars/s (> 22).` });
+      issues.push({ index: originalIndex, cueId: cue.id, severity: 'warning', type: 'high_cps', message: `Cue ${originalIndex + 1} reading speed is ${cps.toFixed(1)} chars/s (> 22).` });
     }
     if (start < furthestEnd - 0.001) {
-      issues.push({ index: i, cueId: cue.id, type: 'overlap', message: `Cue ${i + 1} overlaps an earlier cue by ${(furthestEnd - start).toFixed(2)}s.` });
+      issues.push({ index: originalIndex, cueId: cue.id, severity: 'warning', type: 'overlap', message: `Cue ${originalIndex + 1} overlaps an earlier cue by ${(furthestEnd - start).toFixed(2)}s.` });
     }
     furthestEnd = Math.max(furthestEnd, end);
   }
   return issues;
 }
 
+function assertExportableCues(cues = []) {
+  const errors = [];
+  for (let i = 0; i < cues.length; i += 1) {
+    const message = getCueTimestampError(cues[i], i);
+    if (message) errors.push({ index: i, cueId: cues[i]?.id, type: 'invalid_timestamp', message });
+  }
+  if (errors.length) {
+    throw httpError(400, errors.map(e => e.message).join(' '), {
+      code: 'invalid_subtitle_timestamps',
+      issues: errors
+    });
+  }
+}
+
 function formatSRT(cues = []) {
+  assertExportableCues(cues);
   return cues.map((cue, idx) => `${idx + 1}\n${formatTimestamp(cue.start, ',')} --> ${formatTimestamp(cue.end, ',')}\n${String(cue.text || '').trim()}\n`).join('\n');
 }
 
 function formatVTT(cues = [], style = {}) {
+  assertExportableCues(cues);
   const safeStyle = style && typeof style === 'object' ? style : {};
   const declarations = [];
   const size = safeStyle.fontSize;
@@ -656,9 +712,17 @@ class CreatorStudioService {
     }
   }
 
-  async listThumbnails() {
+  async listThumbnails(query = {}) {
     await this.ensureTables();
-    const rows = await this.db.getAllRows('SELECT * FROM creator_thumbnail_projects ORDER BY updated_at DESC LIMIT 100');
+    let rows;
+    if (query && Object.prototype.hasOwnProperty.call(query, 'productionId') && query.productionId !== undefined && query.productionId !== '') {
+      const normalized = query.productionId === 'local_workspace' || query.productionId === 'null' ? null : String(query.productionId);
+      rows = normalized === null
+        ? await this.db.getAllRows('SELECT * FROM creator_thumbnail_projects WHERE production_id IS NULL ORDER BY updated_at DESC LIMIT 100')
+        : await this.db.getAllRows('SELECT * FROM creator_thumbnail_projects WHERE production_id = ? ORDER BY updated_at DESC LIMIT 100', [normalized]);
+    } else {
+      rows = await this.db.getAllRows('SELECT * FROM creator_thumbnail_projects ORDER BY updated_at DESC LIMIT 100');
+    }
     return rows.map(r => ({
       id: r.id,
       productionId: r.production_id,
@@ -674,40 +738,187 @@ class CreatorStudioService {
     }));
   }
 
-  async saveThumbnailProject(input = {}) {
+  async linkThumbnailAssets(layers = [], ownerProductionId = null) {
+    const linkKey = ownerProductionId || 'local_workspace';
+    const seen = new Set();
+    for (const layer of layers) {
+      if (layer?.type !== 'image' || !layer.assetId || typeof layer.assetId !== 'string') continue;
+      if (seen.has(layer.assetId)) continue;
+      seen.add(layer.assetId);
+      const row = await this.db.getRow('SELECT id, linked_productions_json FROM creator_assets WHERE id = ?', [layer.assetId]);
+      if (!row) continue;
+      const linked = new Set(safeJsonParse(row.linked_productions_json, []));
+      if (!linked.has(linkKey)) {
+        linked.add(linkKey);
+        await this.db.executeQuery(
+          'UPDATE creator_assets SET linked_productions_json = ?, updated_at = ? WHERE id = ?',
+          [JSON.stringify(Array.from(linked)), new Date().toISOString(), row.id]
+        );
+      }
+    }
+  }
+
+  async saveThumbnailProject(input = {}, options = {}) {
     await this.ensureTables();
     const id = input.id && typeof input.id === 'string' ? input.id : makeId('thm');
     const preset = PRESET_DIMS[input.preset] ? input.preset : 'youtube_16_9';
     const dims = PRESET_DIMS[preset];
     const title = String(input.title || 'Untitled thumbnail').slice(0, 160);
-    const stateJson = JSON.stringify(input.state || {});
+    const productionId = input.productionId && input.productionId !== 'local_workspace'
+      ? String(input.productionId)
+      : null;
+
+    if (input.state !== undefined && (!input.state || typeof input.state !== 'object' || Array.isArray(input.state))) {
+      throw httpError(400, 'Thumbnail state must be an object.');
+    }
+    const rawState = input.state || {};
+    const rawLayers = Array.isArray(rawState.layers) ? rawState.layers : [];
+    const layers = rawLayers.map(layer => {
+      if (!layer || typeof layer !== 'object') return layer;
+      if (typeof layer.src === 'string' && /^\s*data:/i.test(layer.src)) {
+        throw httpError(400, 'Inline base64 images are not allowed in thumbnail state. Upload the image as a local asset first.', {
+          code: 'inline_image_rejected'
+        });
+      }
+      if (layer.type === 'image') {
+        const clean = { ...layer };
+        if (clean.assetId) {
+          clean.assetId = String(clean.assetId);
+          clean.src = `/api/studio/assets/${encodeURIComponent(clean.assetId)}/file`;
+        } else if (typeof clean.src === 'string' && clean.src.trim()) {
+          if (!/^\/api\/studio\/assets\//.test(clean.src.trim())) {
+            throw httpError(400, 'Image layers must reference a durable local studio asset.', {
+              code: 'invalid_image_reference'
+            });
+          }
+          clean.src = clean.src.trim();
+        }
+        return clean;
+      }
+      return { ...layer };
+    });
+
+    const normalizedState = {
+      ...rawState,
+      bgColor: typeof rawState.bgColor === 'string' ? rawState.bgColor : '#13141A',
+      layers,
+      blank: Boolean(rawState.blank || layers.length === 0)
+    };
+    const stateJson = JSON.stringify(normalizedState);
     if (stateJson.length > 900000) throw httpError(413, 'Thumbnail project state exceeds size limit');
     const now = new Date().toISOString();
-    const existing = await this.db.getRow('SELECT revision, created_at, exported_asset_id FROM creator_thumbnail_projects WHERE id = ?', [id]);
-    if (existing) {
-      const nextRev = existing.revision + 1;
-      await this.db.executeQuery(
-        'UPDATE creator_thumbnail_projects SET production_id = ?, title = ?, preset = ?, width = ?, height = ?, revision = ?, state_json = ?, updated_at = ? WHERE id = ?',
-        [input.productionId || null, title, preset, dims.width, dims.height, nextRev, stateJson, now, id]
-      );
-      return { id, productionId: input.productionId || null, title, preset, width: dims.width, height: dims.height, revision: nextRev, exportedAssetId: existing.exported_asset_id, updatedAt: now };
+
+    const hasBaseRev = input.baseRevision !== undefined && input.baseRevision !== null;
+    if (hasBaseRev) {
+      const parsedRev = Number(input.baseRevision);
+      if (!Number.isSafeInteger(parsedRev) || parsedRev < 0) {
+        throw httpError(400, 'Invalid thumbnail baseRevision.');
+      }
     }
-    await this.db.executeQuery(
-      'INSERT INTO creator_thumbnail_projects (id, production_id, title, preset, width, height, revision, state_json, exported_asset_id, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, NULL, ?, ?)',
-      [id, input.productionId || null, title, preset, dims.width, dims.height, stateJson, now, now]
+
+    const existing = await this.db.getRow(
+      'SELECT id, production_id, revision, created_at, exported_asset_id FROM creator_thumbnail_projects WHERE id = ?',
+      [id]
     );
-    return { id, productionId: input.productionId || null, title, preset, width: dims.width, height: dims.height, revision: 1, exportedAssetId: null, createdAt: now, updatedAt: now };
+    if (existing) {
+      const existingOwner = existing.production_id || null;
+      if (existingOwner !== productionId) {
+        throw httpError(
+          409,
+          'This thumbnail belongs to a different project. Create a copy in the current project before saving.',
+          { code: 'ownership_mismatch', ownerProductionId: existingOwner }
+        );
+      }
+      if (options.requireBaseRevision && !hasBaseRev) {
+        throw httpError(
+          409,
+          'Missing thumbnail baseRevision. Reload the thumbnail before saving.',
+          { code: 'revision_required', currentRevision: existing.revision }
+        );
+      }
+      const expectedRev = hasBaseRev ? Number(input.baseRevision) : existing.revision;
+      if (expectedRev !== existing.revision) {
+        throw httpError(
+          409,
+          `Thumbnail changed in another editor (expected v${expectedRev}, found v${existing.revision}). Keep your local edits, reload latest, or save a copy.`,
+          { code: 'revision_conflict', currentRevision: existing.revision }
+        );
+      }
+      const nextRev = existing.revision + 1;
+      const result = await this.db.executeQuery(
+        `UPDATE creator_thumbnail_projects
+         SET title = ?, preset = ?, width = ?, height = ?, revision = ?, state_json = ?, updated_at = ?
+         WHERE id = ? AND revision = ? AND COALESCE(production_id, '') = COALESCE(?, '')`,
+        [title, preset, dims.width, dims.height, nextRev, stateJson, now, id, expectedRev, productionId]
+      );
+      if (result.changes !== 1) {
+        const latest = await this.db.getRow('SELECT revision, production_id FROM creator_thumbnail_projects WHERE id = ?', [id]);
+        throw httpError(
+          409,
+          'Thumbnail changed in another editor. Keep your local edits, reload latest, or save a copy.',
+          { code: 'revision_conflict', currentRevision: latest?.revision ?? null, ownerProductionId: latest?.production_id || null }
+        );
+      }
+      await this.linkThumbnailAssets(layers, productionId);
+      return {
+        id, productionId, title, preset, width: dims.width, height: dims.height,
+        revision: nextRev, state: normalizedState, exportedAssetId: existing.exported_asset_id,
+        createdAt: existing.created_at, updatedAt: now
+      };
+    }
+
+    if (hasBaseRev && Number(input.baseRevision) !== 0) {
+      throw httpError(
+        409,
+        `Thumbnail no longer exists at revision v${input.baseRevision}. Reload or save a new copy.`,
+        { code: 'revision_conflict', currentRevision: 0 }
+      );
+    }
+    const inserted = await this.db.executeQuery(
+      `INSERT INTO creator_thumbnail_projects
+        (id, production_id, title, preset, width, height, revision, state_json, exported_asset_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 1, ?, NULL, ?, ?)
+       ON CONFLICT(id) DO NOTHING`,
+      [id, productionId, title, preset, dims.width, dims.height, stateJson, now, now]
+    );
+    if (inserted.changes !== 1) {
+      const latest = await this.db.getRow('SELECT revision, production_id FROM creator_thumbnail_projects WHERE id = ?', [id]);
+      throw httpError(
+        409,
+        'Thumbnail was created or modified in another editor. Reload or save a copy.',
+        { code: 'revision_conflict', currentRevision: latest?.revision ?? null, ownerProductionId: latest?.production_id || null }
+      );
+    }
+    await this.linkThumbnailAssets(layers, productionId);
+    return {
+      id, productionId, title, preset, width: dims.width, height: dims.height,
+      revision: 1, state: normalizedState, exportedAssetId: null,
+      createdAt: now, updatedAt: now
+    };
   }
 
-  async exportThumbnailImage(thumbId, buffer, format = 'png') {
+  async exportThumbnailImage(thumbId, buffer, format = 'png', options = {}) {
+    await this.ensureTables();
+    const exists = await this.db.getRow('SELECT id, production_id FROM creator_thumbnail_projects WHERE id = ?', [thumbId]);
+    if (exists && options.productionId !== undefined) {
+      const reqOwner = options.productionId && options.productionId !== 'local_workspace' ? String(options.productionId) : null;
+      const existingOwner = exists.production_id || null;
+      if (existingOwner !== reqOwner) {
+        throw httpError(409, 'This thumbnail belongs to a different project. Create a copy before exporting to this project.', {
+          code: 'ownership_mismatch',
+          ownerProductionId: existingOwner
+        });
+      }
+    }
     const ext = format === 'jpeg' || format === 'jpg' ? 'jpg' : 'png';
+    const ownerLink = exists ? (exists.production_id || 'local_workspace') : (options.productionId || null);
     const uploaded = await this.uploadAsset(buffer, {
       kind: 'thumbnail',
       name: `thumbnail_${thumbId}.${ext}`,
       fileName: `thumbnail_${thumbId}.${ext}`,
+      productionId: ownerLink,
       rightsStatus: 'creator_created'
     });
-    const exists = await this.db.getRow('SELECT id FROM creator_thumbnail_projects WHERE id = ?', [thumbId]);
     if (exists) {
       await this.db.executeQuery('UPDATE creator_thumbnail_projects SET exported_asset_id = ?, updated_at = ? WHERE id = ?', [uploaded.id, new Date().toISOString(), thumbId]);
     }
@@ -736,10 +947,11 @@ class CreatorStudioService {
     await this.ensureTables();
     const cuesInput = typeof input.rawText === 'string' ? parseSubtitles(input.rawText) : (Array.isArray(input.cues) ? input.cues : []);
     if (cuesInput.length > 5000) throw httpError(413, 'Subtitles support at most 5,000 cues.');
+    assertExportableCues(cuesInput);
     const cues = cuesInput.map(c => ({
       id: c.id || makeId('cue'),
-      start: Number(c.start) || 0,
-      end: Number(c.end) || 0,
+      start: parseNumericTime(c.start),
+      end: parseNumericTime(c.end),
       text: String(c.text || '').normalize('NFC')
     }));
     const style = input.style && typeof input.style === 'object' ? {
@@ -827,36 +1039,89 @@ class CreatorStudioService {
       const cues = Array.isArray(input.cues) ? input.cues : subDoc.cues;
       if (!cues.length) throw httpError(400, 'No subtitle cues available to export');
       const formatted = kind === 'subtitles_srt' ? formatSRT(cues) : formatVTT(cues, input.style || subDoc.style);
+      const cueIssues = validateCues(cues);
+      const warningCount = cueIssues.filter(i => i.severity === 'warning').length;
       contentBuf = Buffer.from(formatted, 'utf8');
       fileName = `${sanitizeFileName(productionId || 'subtitles')}.${kind === 'subtitles_srt' ? 'srt' : 'vtt'}`;
-      verification = { verified: contentBuf.length > 0, method: 'subtitle_formatter', cueCount: cues.length, issues: validateCues(cues).length, styleEmbedded: kind === 'subtitles_vtt' };
+      verification = {
+        verified: contentBuf.length > 0,
+        method: 'subtitle_formatter',
+        cueCount: cues.length,
+        errors: 0,
+        warnings: warningCount,
+        issues: cueIssues.length,
+        styleEmbedded: kind === 'subtitles_vtt'
+      };
     } else if (kind === 'storyboard_json') {
-      const scenes = productionId
-        ? await this.db.getAllRows('SELECT * FROM production_scenes WHERE production_id = ? ORDER BY position ASC', [productionId]).catch(() => [])
-        : (Array.isArray(input.scenes) ? input.scenes : []);
-      contentBuf = Buffer.from(JSON.stringify({ exportedAt: new Date().toISOString(), productionId, preset, scenes }, null, 2), 'utf8');
+      let scenes;
+      if (productionId) {
+        try {
+          scenes = await this.db.getAllRows('SELECT * FROM production_scenes WHERE production_id = ? ORDER BY position ASC', [productionId]);
+        } catch (err) {
+          throw httpError(500, 'Failed to load storyboard scenes from database.', { code: 'scenes_lookup_failed', cause: err.message });
+        }
+      } else {
+        scenes = Array.isArray(input.scenes) ? input.scenes : [];
+      }
+      if (!Array.isArray(scenes) || scenes.length === 0) {
+        throw httpError(400, 'No scenes available to export storyboard JSON.', { code: 'empty_storyboard' });
+      }
+      const payload = JSON.stringify({ exportedAt: new Date().toISOString(), productionId, preset, scenes }, null, 2);
+      contentBuf = Buffer.from(payload, 'utf8');
+      const parsed = JSON.parse(contentBuf.toString('utf8'));
+      const verified = Array.isArray(parsed.scenes) && parsed.scenes.length === scenes.length && parsed.scenes.length > 0;
       fileName = `${sanitizeFileName(productionId || 'storyboard')}.json`;
-      verification = { verified: contentBuf.length > 2, method: 'json_parse_check', sceneCount: scenes.length };
+      verification = { verified, method: 'json_parse_check', sceneCount: scenes.length };
     } else if (kind === 'shotlist_tsv') {
-      const scenes = productionId
-        ? await this.db.getAllRows('SELECT * FROM production_scenes WHERE production_id = ? ORDER BY position ASC', [productionId]).catch(() => [])
-        : (Array.isArray(input.scenes) ? input.scenes : []);
-      contentBuf = Buffer.from(formatShotListTSV(scenes.map(sc => ({ ...sc, spokenText: sc.script_text || sc.spokenText }))), 'utf8');
+      let scenes;
+      if (productionId) {
+        try {
+          scenes = await this.db.getAllRows('SELECT * FROM production_scenes WHERE production_id = ? ORDER BY position ASC', [productionId]);
+        } catch (err) {
+          throw httpError(500, 'Failed to load shot list scenes from database.', { code: 'scenes_lookup_failed', cause: err.message });
+        }
+      } else {
+        scenes = Array.isArray(input.scenes) ? input.scenes : [];
+      }
+      if (!Array.isArray(scenes) || scenes.length === 0) {
+        throw httpError(400, 'No scenes available to export shot list TSV.', { code: 'empty_shotlist' });
+      }
+      const tsv = formatShotListTSV(scenes.map(sc => ({ ...sc, spokenText: sc.script_text || sc.spokenText })));
+      const lines = tsv.trimEnd().split('\n');
+      contentBuf = Buffer.from(tsv, 'utf8');
       fileName = `${sanitizeFileName(productionId || 'shotlist')}.tsv`;
-      verification = { verified: contentBuf.length > 0, method: 'tsv_check', rowCount: scenes.length };
+      verification = { verified: lines.length === scenes.length + 1 && scenes.length > 0, method: 'tsv_check', rowCount: scenes.length };
     } else if (kind === 'metadata_json') {
-      const prod = productionId ? await this.db.getRow(
-        `SELECT p.id, COALESCE(s.title, st.topic, p.id) AS title, COALESCE(st.topic, '') AS topic, p.status, p.created_at
-         FROM productions p
-         LEFT JOIN scripts s ON s.id = p.script_id
-         LEFT JOIN content_strategies st ON st.id = p.strategy_id
-         WHERE p.id = ?`,
-        [productionId]
-      ).catch(() => null) : null;
-      const meta = { exportedAt: new Date().toISOString(), preset, production: prod || input.metadata || null };
+      let prod = null;
+      if (productionId) {
+        try {
+          prod = await this.db.getRow(
+            `SELECT p.id, COALESCE(s.title, st.topic, p.id) AS title, COALESCE(st.topic, '') AS topic, p.status, p.created_at
+             FROM productions p
+             LEFT JOIN scripts s ON s.id = p.script_id
+             LEFT JOIN content_strategies st ON st.id = p.strategy_id
+             WHERE p.id = ?`,
+            [productionId]
+          );
+        } catch (err) {
+          throw httpError(500, 'Failed to load production metadata from database.', { code: 'metadata_lookup_failed', cause: err.message });
+        }
+      }
+      const explicitMeta = input.metadata && typeof input.metadata === 'object' && !Array.isArray(input.metadata) && Object.keys(input.metadata).length > 0
+        ? input.metadata
+        : null;
+      if (!prod && !explicitMeta) {
+        if (productionId) {
+          throw httpError(404, `Production record "${productionId}" was not found for metadata export.`, { code: 'production_not_found' });
+        }
+        throw httpError(400, 'No production record or valid metadata object provided for export.', { code: 'metadata_missing' });
+      }
+      const meta = { exportedAt: new Date().toISOString(), preset, production: prod || explicitMeta };
       contentBuf = Buffer.from(JSON.stringify(meta, null, 2), 'utf8');
+      const parsed = JSON.parse(contentBuf.toString('utf8'));
+      const verified = Boolean(parsed.production && typeof parsed.production === 'object' && Object.keys(parsed.production).length > 0);
       fileName = `${sanitizeFileName(productionId || 'metadata')}_meta.json`;
-      verification = { verified: true, method: 'json_parse_check' };
+      verification = { verified, method: 'json_parse_check', source: prod ? 'production_record' : 'explicit_metadata' };
     } else if (kind === 'asset_copy') {
       const row = await this.getAssetRow(input.assetId);
       const src = this.safePath(row.relative_path);

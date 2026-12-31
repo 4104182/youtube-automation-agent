@@ -19,13 +19,22 @@ const intelDate = value => {
   }).format(date);
 };
 const intelText = value => escapeHTML(value || 'Unavailable');
+const formatIdentityBinding = status => {
+  if (!status) return 'Historical profile; identity binding unspecified';
+  const map = {
+    unlinked_pending_creator_confirmation: 'Channel link pending creator confirmation',
+    linked_creator_confirmed: 'Channel link confirmed by creator',
+    unlinked: 'Channel not linked yet'
+  };
+  return map[status] || String(status).replaceAll('_', ' ');
+};
 
 function renderChannelEvidence(channel = {}) {
   const videos = channel.videos || [];
   const published = videos.filter(item => item.publicationStatus === 'public_published');
   $('#refresh-channel-evidence').disabled = !channel.channelId;
   $('#channel-evidence').innerHTML = channel.channelId ? `
-    <p><b>Local creator identity: ${intelText(ui.state?.profile?.channel_name)}</b> · ${intelText(ui.state?.profile?.editorialMetadata?.identityBinding?.status || 'Historical profile')}</p>
+    <p><b>Local creator identity: ${intelText(ui.state?.profile?.channel_name)}</b> · ${intelText(formatIdentityBinding(ui.state?.profile?.editorialMetadata?.identityBinding?.status))}</p>
     <p>Saved public name: <b>${intelText(channel.title || 'Creator-provided historical channel')}</b> · ${channel.identityVerified ? 'Public identity verified at retrieval' : 'Historical identity awaiting verification'}</p>
     <p class="freshness"><a href="https://www.youtube.com/channel/${escapeHTML(channel.channelId)}" target="_blank" rel="noopener noreferrer">${intelText(channel.channelId)}</a> · retrieved ${intelDate(channel.retrievedAt)}</p>
     <p>${published.length} currently verified public published videos in this coverage · ${ui.state?.pipeline?.length || 0} local production record(s), counted separately.</p>
@@ -52,7 +61,10 @@ window.renderIntelligence = function renderIntelligence(data) {
   const memory = Array.isArray(data.memory) ? data.memory : [];
   $('#profile-revision').textContent = `Creator profile · revision ${profile.revision ?? '—'} · ${profile.language || 'Unknown'}. Preferences are separate from measured audience results.`;
   $('#channel-editorial-label').textContent = `${profile.channel_name || 'Creator channel'} · EDITORIAL INTELLIGENCE`;
-  $('#profile-identity-status').textContent = `${profile.editorialMetadata?.identityBinding?.status || 'Historical profile; identity binding unspecified'} · weekly cadence is a creator target. Historical public metadata keeps its original name and retrieval time. Learning compares matching pillar/format/era cohorts.`;
+  const rawBinding = profile.editorialMetadata?.identityBinding?.status || '';
+  const bindingNode = $('#profile-identity-status');
+  bindingNode.dataset.bindingStatus = rawBinding;
+  bindingNode.textContent = `${formatIdentityBinding(rawBinding)} · weekly cadence is a creator target. Historical public metadata keeps its original name and retrieval time. Learning compares matching pillar/format/era cohorts.`;
   renderChannelEvidence(data.channel);
   const snapshot = JSON.stringify(recommendations);
   if ($('#home-recommendations').dataset.snapshot !== snapshot) {

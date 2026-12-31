@@ -41,6 +41,7 @@ async function flowpilotCharacterReferenceTests(){
     mark('Atomic ledger migration preserves every old scene field and receipt, adds explicit exclusive targets/FKs, and is idempotent.');
     const rollbackDb=new Database();rollbackDb.dbPath=path.join(directory,'migration-rollback.sqlite');await rollbackDb.initialize();
     try{
+      await rollbackDb.saveProductionData({id:'offline_existing_production',status:'awaiting_artwork',assets:{},timeline:{},estimatedDuration:6,priority:1});
       await rollbackDb.executeQuery('DROP TABLE flowpilot_jobs');await rollbackDb.executeQuery(legacyLedger);
       const invalid=[...old];invalid[0]='offline_invalid_legacy';invalid[4]=0;
       await rollbackDb.executeQuery('INSERT INTO flowpilot_jobs VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',invalid);

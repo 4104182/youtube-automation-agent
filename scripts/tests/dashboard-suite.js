@@ -18,6 +18,12 @@ async function serve() {
 }
 
 async function verify() {
+  // Each studio suite saves designs and needs its own initially empty workspace.
+  await verifyWorkspace(['creator-studio-regressions-browser.js']);
+  await verifyWorkspace(['creator-studio-browser.js', 'dashboard-navigation.js', 'storyboard-browser.js']);
+}
+
+async function verifyWorkspace(scripts) {
   const temp = path.join(root, 'temp');
   await fs.mkdir(temp, { recursive: true });
   const cwd = await fs.mkdtemp(path.join(temp, 'dashboard-test-'));
@@ -46,7 +52,7 @@ async function verify() {
       child.once('exit', done(code => reject(Error('Studio exited during startup: ' + code))));
     });
     if (!Number.isInteger(port)) throw Error('Missing local port');
-    for (const script of ['creator-studio-browser.js', 'dashboard-navigation.js', 'storyboard-browser.js']) {
+    for (const script of scripts) {
       const result = await promisify(execFile)(process.execPath, [path.join(__dirname, script)], {
         env: { ...process.env, STUDIO_ACCEPTANCE_URL: 'http://127.0.0.1:' + port },
         timeout: 120000

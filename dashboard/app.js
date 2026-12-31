@@ -50,6 +50,7 @@ async function api(url, options = {}, retry = true) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
     const error = new Error(data.error || response.statusText || 'Request failed');
+    error.status = response.status;
     error.data = data;
     throw error;
   }
@@ -137,9 +138,12 @@ function renderDashboard() {
     ? 'Setup required'
     : state.system.automationPaused ? 'Automation paused' : `${state.system.agents.length} agents online`;
   $('#system-dot').classList.toggle('online', state.system.initialized && !state.system.automationPaused && !state.system.setupRequired);
+  const setupReq = state.system.setupRequired;
   $('#automation-toggle').textContent = state.system.automationPaused ? 'Resume automation' : 'Pause automation';
-  $('#automation-toggle').disabled = state.system.setupRequired;
-  $('#generate-button').disabled = state.system.setupRequired;
+  $('#automation-toggle').disabled = setupReq;
+  $('#automation-toggle').title = setupReq ? 'Automation is disabled in Setup Mode. Configure credentials, set STUDIO_SETUP_MODE=false, and restart.' : '';
+  $('#generate-button').disabled = setupReq;
+  $('#generate-button').title = setupReq ? 'Video generation is disabled in Setup Mode. Configure credentials, set STUDIO_SETUP_MODE=false, and restart.' : 'Create a video';
   updateReadinessControls();
   $('#review-badge').textContent = reviews.length;
   $('#review-badge').classList.toggle('hidden', reviews.length === 0);
@@ -976,6 +980,7 @@ function populateSettings(profile = {}, settings = {}, providers = []) {
     ? `${providers.filter(provider => provider.available && provider.id !== 'slideshow').length} paid provider(s) available; local slideshow remains the final fallback.`
     : videoMapping.videoProvider === 'slideshow' ? 'Local FFmpeg slideshow is selected; no external video credentials are required.'
       : selected?.available ? `${label(selected.id)} is configured (${selected.model}).` : `${label(videoMapping.videoProvider)} credentials are not configured.`;
+  window.refreshCharCounters?.(form);
 }
 
 function updateViewTitle() {

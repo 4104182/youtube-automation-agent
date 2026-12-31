@@ -499,9 +499,13 @@
   } catch { /* ignore */ }
 
   /* ---------- 2i. Live character counters on maxlength inputs ---------- */
+  const counterUpdaters = new WeakMap();
   function attachCharCounters(root = document) {
     root.querySelectorAll('textarea[maxlength], input[maxlength]').forEach(field => {
-      if (field.dataset.counterBound === 'true') return;
+      if (field.dataset.counterBound === 'true') {
+        counterUpdaters.get(field)?.();
+        return;
+      }
       const max = Number(field.getAttribute('maxlength'));
       if (!max || max < 80) return;
       field.dataset.counterBound = 'true';
@@ -514,11 +518,13 @@
         counter.classList.toggle('near-limit', len >= max * 0.85 && len < max);
         counter.classList.toggle('at-limit', len >= max);
       };
+      counterUpdaters.set(field, update);
       field.addEventListener('input', update);
       field.insertAdjacentElement('afterend', counter);
       update();
     });
   }
+  window.refreshCharCounters = attachCharCounters;
   attachCharCounters(document);
 
   /* ---------- 2j. Studio Focus Mode, Audio Speed & Timeline Zoom ---------- */

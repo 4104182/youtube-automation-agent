@@ -8,7 +8,7 @@
    - Export Center & Free/Local Capability Matrix
    - Enhanced 8-Stage Creation Wizard Summary & Draft Save
    ============================================================ */
-/* global ui, api, escapeHTML, showToast, Blob, FileReader, Image, AudioContext, URLSearchParams, navigator */
+/* global ui, api, escapeHTML, showToast, Blob, Image, AudioContext, URLSearchParams, navigator */
 (() => {
   'use strict';
 
@@ -45,6 +45,16 @@
     // Thumbnail Studio
     thumb: {
       id: null,
+      ownerProjectId: DEFAULT_PROJECT_ID,
+      loadedProjectId: null,
+      loadSeq: 0,
+      loadFailed: false,
+      revision: 0,
+      dirty: false,
+      editSeq: 0,
+      explicitBlank: false,
+      conflict: null,
+      missingAssetIds: [],
       title: 'Episode Thumbnail',
       preset: 'youtube_16_9',
       width: 1280,
@@ -55,6 +65,7 @@
       selectedId: null,
       layers: [],
       imagesCache: new Map(),
+      loadingImages: new Map(),
       undoStack: [],
       redoStack: [],
       dragging: null,
@@ -86,6 +97,11 @@
       timingSource: 'estimated'
     },
     subs: {
+      loadedProjectId: null,
+      loading: false,
+      loadFailed: false,
+      loadError: '',
+      loadSeq: 0,
       revision: 0,
       language: 'en',
       cues: [],
@@ -258,19 +274,30 @@
     const select = $('#studio-project-select');
     if (select) {
       select.addEventListener('change', async () => {
-        const unsaved = [state.script.dirty && 'script', state.subs.dirty && 'subtitle'].filter(Boolean);
+        const unsaved = [state.script.dirty && 'script', state.subs.dirty && 'subtitle', state.thumb.dirty && 'thumbnail'].filter(Boolean);
         if (unsaved.length && !confirm(`You have unsaved ${unsaved.join(' and ')} changes. Switch project anyway?`)) {
           select.value = state.projectId;
           return;
         }
         state.projectId = select.value || DEFAULT_PROJECT_ID;
+        // Clear previous project ownership immediately so stale state can never be saved into the new project.
+        resetThumbCanvasState(state.projectId);
+        state.subs.loadedProjectId = null;
+        state.subs.loading = true;
+        state.subs.loadFailed = false;
+        state.subs.loadError = '';
+        state.subs.revision = 0;
+        state.subs.cues = [];
+        state.subs.style = defaultSubsStyle();
+        state.subs.dirty = false;
         setSaveStatus('Ready');
+        renderActiveTab();
         await loadProjectData();
       });
     }
 
     window.addEventListener('beforeunload', event => {
-      if (state.script.dirty || state.subs.dirty) {
+      if (state.script.dirty || state.subs.dirty || state.thumb.dirty) {
         event.preventDefault();
         event.returnValue = '';
       }
@@ -507,11 +534,13 @@
             <label class="button ghost small studio-file-btn">Import TXT<input type="file" id="scr-import-file" accept=".txt,.md,text/plain" hidden></label>
             <button type="button" class="button ghost small" id="scr-download">Download TXT</button>
             <span class="studio-spacer"></span>
-            <input id="scr-find" type="search" placeholder="Find…" aria-label="Find text">
-            <input id="scr-replace" type="text" placeholder="Replace…" aria-label="Replace text">
-            <button type="button" class="button secondary small" id="scr-replace-btn">Replace all</button>
+            <div class="studio-search-replace">
+              <input id="scr-find" type="search" placeholder="Find…" aria-label="Find text">
+              <input id="scr-replace" type="text" placeholder="Replace…" aria-label="Replace text">
+              <button type="button" class="button secondary small" id="scr-replace-btn">Replace all</button>
+            </div>
           </div>
-          <textarea id="scr-body" class="studio-script-textarea" dir="${escapeHTML(state.script.direction)}" placeholder="Write or paste your script here… Supports English, Urdu (اردو), Arabic (العربية), Japanese (日本語), and full Unicode formatting.">${escapeHTML(state.script.body)}</textarea>
+          <textarea id="scr-body" aria-label="Script body" class="studio-script-textarea" dir="${escapeHTML(state.script.direction)}" placeholder="Write or paste your script here… Supports English, Urdu (اردو), Arabic (العربية), Japanese (日本語), and full Unicode formatting.">${escapeHTML(state.script.body)}</textarea>
           <div class="studio-metrics-bar">
             <span><strong id="scr-words">${words.toLocaleString()}</strong> words</span>
             <span><strong id="scr-chars">${chars.toLocaleString()}</strong> chars</span>
@@ -766,31 +795,219 @@
   }
 
   // ---------- 2. Thumbnail Studio (Native Canvas) ----------
+  function thumbOwnerKey(projectId = state.projectId) {
+    return projectId === DEFAULT_PROJECT_ID ? null : projectId;
+  }
+
+  function isThumbOwnedBy(item, projectId = state.projectId) {
+    return (item?.productionId || null) === thumbOwnerKey(projectId);
+  }
+
+  function thumbImageKey(layer) {
+    if (layer?.assetId) return `asset:${layer.assetId}`;
+    return String(layer?.src || '');
+  }
+
+  function thumbImageSrc(layer) {
+    if (layer?.assetId) return `/api/studio/assets/${encodeURIComponent(layer.assetId)}/file`;
+    return String(layer?.src || '');
+  }
+
+  function markThumbDirty() {
+    state.thumb.editSeq += 1;
+    state.thumb.dirty = true;
+  }
+
   function thumbSnapshot() {
-    return JSON.stringify({ bgColor: state.thumb.bgColor, layers: state.thumb.layers, selectedId: state.thumb.selectedId });
+    return JSON.stringify({
+      bgColor: state.thumb.bgColor,
+      layers: state.thumb.layers,
+      selectedId: state.thumb.selectedId,
+      explicitBlank: state.thumb.explicitBlank
+    });
+  }
+
+  function syncThumbHistoryButtons() {
+    const undoBtn = $('#thm-undo');
+    const redoBtn = $('#thm-redo');
+    if (undoBtn) undoBtn.disabled = state.thumb.undoStack.length <= 1;
+    if (redoBtn) redoBtn.disabled = state.thumb.redoStack.length === 0;
   }
 
   function pushThumbUndo() {
     state.thumb.undoStack.push(thumbSnapshot());
     if (state.thumb.undoStack.length > 40) state.thumb.undoStack.shift();
     state.thumb.redoStack = [];
+    syncThumbHistoryButtons();
+  }
+
+  function resetThumbCanvasState(projectId = state.projectId) {
+    state.thumb.id = null;
+    state.thumb.ownerProjectId = projectId;
+    state.thumb.loadedProjectId = null;
+    state.thumb.loadFailed = false;
+    state.thumb.revision = 0;
+    state.thumb.dirty = false;
+    state.thumb.editSeq += 1;
+    state.thumb.explicitBlank = false;
+    state.thumb.conflict = null;
+    state.thumb.missingAssetIds = [];
+    state.thumb.title = 'Episode Thumbnail';
+    state.thumb.preset = 'youtube_16_9';
+    state.thumb.width = PRESETS.youtube_16_9.width;
+    state.thumb.height = PRESETS.youtube_16_9.height;
+    state.thumb.bgColor = '#13141A';
+    state.thumb.selectedId = null;
+    state.thumb.layers = [];
+    state.thumb.undoStack = [];
+    state.thumb.redoStack = [];
+    state.thumb.dragging = null;
+  }
+
+  function applyStarterThumbArt() {
+    state.thumb.id = null;
+    state.thumb.ownerProjectId = state.projectId;
+    state.thumb.revision = 0;
+    state.thumb.explicitBlank = false;
+    state.thumb.dirty = false;
+    state.thumb.conflict = null;
+    state.thumb.missingAssetIds = [];
+    state.thumb.layers = [
+      { id: 'lyr_shape_1', type: 'rect', x: 70, y: 120, w: 540, h: 480, color: '#6E56CF', opacity: 0.22, rotation: 0 },
+      { id: 'lyr_text_1', type: 'text', x: 110, y: 260, text: 'MAIN HOOK TITLE', fontSize: 82, fontWeight: '700', color: '#FAFAFA', outlineColor: '#0A0B0E', outlineWidth: 6, shadow: true, align: 'left', rotation: 0 }
+    ];
+    state.thumb.selectedId = 'lyr_text_1';
+    state.thumb.undoStack = [thumbSnapshot()];
+    state.thumb.redoStack = [];
+  }
+
+  function updateThumbMissingWarning() {
+    const el = $('#thm-missing-warning');
+    if (!el) return;
+    if (!state.thumb.missingAssetIds.length) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    el.textContent = `Missing thumbnail image asset(s): ${state.thumb.missingAssetIds.join(', ')}. Re-upload or replace before final export.`;
+  }
+
+  function ensureThumbImageLoaded(layer) {
+    if (!layer || layer.type !== 'image') return Promise.resolve(null);
+    const key = thumbImageKey(layer);
+    const src = thumbImageSrc(layer);
+    const missingLabel = layer.assetName || layer.assetId || layer.id;
+    if (!src) {
+      if (!state.thumb.missingAssetIds.includes(missingLabel)) state.thumb.missingAssetIds.push(missingLabel);
+      updateThumbMissingWarning();
+      return Promise.resolve(null);
+    }
+    const cached = state.thumb.imagesCache.get(key);
+    if (cached && cached.complete && cached.naturalWidth > 0) {
+      state.thumb.missingAssetIds = state.thumb.missingAssetIds.filter(x => x !== missingLabel);
+      return Promise.resolve(cached);
+    }
+    if (state.thumb.loadingImages.has(key)) return state.thumb.loadingImages.get(key);
+    const promise = new Promise(resolve => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        state.thumb.loadingImages.delete(key);
+        if (img.naturalWidth > 0) {
+          state.thumb.imagesCache.set(key, img);
+          state.thumb.missingAssetIds = state.thumb.missingAssetIds.filter(x => x !== missingLabel);
+          refreshThumbPreviews();
+          updateThumbMissingWarning();
+          resolve(img);
+        } else {
+          state.thumb.imagesCache.delete(key);
+          if (!state.thumb.missingAssetIds.includes(missingLabel)) state.thumb.missingAssetIds.push(missingLabel);
+          updateThumbMissingWarning();
+          resolve(null);
+        }
+      };
+      img.onerror = () => {
+        state.thumb.loadingImages.delete(key);
+        state.thumb.imagesCache.delete(key);
+        if (!state.thumb.missingAssetIds.includes(missingLabel)) state.thumb.missingAssetIds.push(missingLabel);
+        refreshThumbPreviews();
+        updateThumbMissingWarning();
+        resolve(null);
+      };
+      img.src = src;
+    });
+    state.thumb.loadingImages.set(key, promise);
+    return promise;
+  }
+
+  function applyLoadedThumb(found) {
+    state.thumb.id = found.id;
+    state.thumb.ownerProjectId = found.productionId || DEFAULT_PROJECT_ID;
+    state.thumb.revision = found.revision || 1;
+    state.thumb.title = found.title || 'Episode Thumbnail';
+    state.thumb.preset = PRESETS[found.preset] ? found.preset : 'youtube_16_9';
+    state.thumb.width = found.width || PRESETS[state.thumb.preset].width;
+    state.thumb.height = found.height || PRESETS[state.thumb.preset].height;
+    state.thumb.bgColor = found.state?.bgColor || '#13141A';
+    const rawLayers = Array.isArray(found.state?.layers) ? window.structuredClone(found.state.layers) : [];
+    state.thumb.layers = rawLayers;
+    state.thumb.explicitBlank = Boolean(found.state?.blank || rawLayers.length === 0);
+    state.thumb.selectedId = rawLayers[0]?.id || null;
+    state.thumb.dragging = null;
+    state.thumb.dirty = false;
+    state.thumb.conflict = null;
+    state.thumb.missingAssetIds = [];
+    state.thumb.undoStack = [thumbSnapshot()];
+    state.thumb.redoStack = [];
+    rawLayers.filter(l => l.type === 'image').forEach(l => { void ensureThumbImageLoaded(l); });
   }
 
   async function loadThumbnailsData() {
+    const reqSeq = ++state.thumb.loadSeq;
+    const reqProjectId = state.projectId;
+    state.thumb.loadFailed = false;
     try {
       const res = await api('/api/studio/thumbnails');
-      state.thumb.savedList = Array.isArray(res.result) ? res.result : [];
+      if (reqSeq !== state.thumb.loadSeq || state.projectId !== reqProjectId) return;
+      const list = Array.isArray(res.result) ? res.result : [];
+      state.thumb.savedList = list;
+      state.thumb.loadedProjectId = reqProjectId;
+      const owned = list.filter(t => isThumbOwnedBy(t, reqProjectId));
+      if (state.thumb.id && state.thumb.ownerProjectId !== reqProjectId) {
+        resetThumbCanvasState(reqProjectId);
+      }
+      if (!state.thumb.id && !state.thumb.dirty && !state.thumb.explicitBlank && state.thumb.layers.length === 0) {
+        if (owned.length > 0) applyLoadedThumb(owned[0]);
+        else applyStarterThumbArt();
+      } else if (state.thumb.id && !state.thumb.dirty) {
+        const match = owned.find(t => t.id === state.thumb.id);
+        if (match && match.revision !== state.thumb.revision) applyLoadedThumb(match);
+      }
     } catch {
+      if (reqSeq !== state.thumb.loadSeq || state.projectId !== reqProjectId) return;
+      state.thumb.loadFailed = true;
       state.thumb.savedList = [];
+      if (!state.thumb.id && !state.thumb.dirty && !state.thumb.explicitBlank && state.thumb.layers.length === 0) {
+        applyStarterThumbArt();
+      }
     }
-    if (!state.thumb.layers.length) {
-      state.thumb.layers = [
-        { id: 'lyr_shape_1', type: 'rect', x: 70, y: 120, w: 540, h: 480, color: '#6E56CF', opacity: 0.22, rotation: 0 },
-        { id: 'lyr_text_1', type: 'text', x: 110, y: 260, text: 'MAIN HOOK TITLE', fontSize: 82, fontWeight: '700', color: '#FAFAFA', outlineColor: '#0A0B0E', outlineWidth: 6, shadow: true, align: 'left', rotation: 0 }
-      ];
-      state.thumb.selectedId = 'lyr_text_1';
-      state.thumb.undoStack = [thumbSnapshot()];
-    }
+    if (state.activeTab === 'thumbnails') renderThumbPanel();
+  }
+
+  function serializeThumbLayers() {
+    return state.thumb.layers.map(l => {
+      if (l.type === 'image') {
+        const clean = { ...l };
+        if (clean.assetId) {
+          clean.src = `/api/studio/assets/${encodeURIComponent(clean.assetId)}/file`;
+        } else if (typeof clean.src === 'string' && /^\s*data:/i.test(clean.src)) {
+          delete clean.src;
+        }
+        return clean;
+      }
+      return { ...l };
+    });
   }
 
   function drawThumbCanvas(canvas, showGuides = false) {
@@ -806,12 +1023,26 @@
       const cx = (lyr.x || 0) + (lyr.w || 0) / 2;
       const cy = (lyr.y || 0) + (lyr.h || 0) / 2;
       if (lyr.type === 'image') {
-        const img = state.thumb.imagesCache.get(lyr.src);
-        if (img && img.complete) {
+        const img = state.thumb.imagesCache.get(thumbImageKey(lyr));
+        if (img && img.complete && img.naturalWidth > 0) {
           ctx.translate(cx, cy);
           ctx.rotate(((lyr.rotation || 0) * Math.PI) / 180);
           const zoom = lyr.zoom || 1;
           ctx.drawImage(img, -(lyr.w * zoom) / 2, -(lyr.h * zoom) / 2, lyr.w * zoom, lyr.h * zoom);
+        } else if (showGuides) {
+          ctx.translate(cx, cy);
+          ctx.rotate(((lyr.rotation || 0) * Math.PI) / 180);
+          const w = lyr.w || 240;
+          const h = lyr.h || 160;
+          ctx.strokeStyle = '#EF4444';
+          ctx.lineWidth = 4;
+          ctx.setLineDash([10, 8]);
+          ctx.strokeRect(-w / 2, -h / 2, w, h);
+          ctx.fillStyle = '#FCA5A5';
+          ctx.font = '600 22px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Missing image asset', 0, 0);
         }
       } else if (lyr.type === 'rect') {
         ctx.translate(cx, cy);
@@ -876,7 +1107,26 @@
     const panel = $('#studio-panel-thumbnails');
     if (!panel) return;
     const sel = state.thumb.layers.find(l => l.id === state.thumb.selectedId);
+    const ownedList = state.thumb.savedList.filter(t => isThumbOwnedBy(t, state.projectId));
+    const otherList = state.thumb.savedList.filter(t => !isThumbOwnedBy(t, state.projectId));
+    const missingText = state.thumb.missingAssetIds.length
+      ? `Missing thumbnail image asset(s): ${state.thumb.missingAssetIds.join(', ')}. Re-upload or replace before final export.`
+      : '';
+    const conflictHTML = state.thumb.conflict
+      ? `<div id="thm-conflict-banner" class="callout" role="alert">
+          <p>${escapeHTML(state.thumb.conflict.message)} Your local edits have been preserved.</p>
+          <div class="inline-actions">
+            <button type="button" class="button secondary small" id="thm-conflict-reload">Reload latest</button>
+            <button type="button" class="button primary small" id="thm-conflict-copy">Save as copy</button>
+          </div>
+        </div>`
+      : '';
+    const ownerBadge = state.thumb.id
+      ? `v${state.thumb.revision}${state.thumb.dirty ? ' · Unsaved edits' : ''}`
+      : (state.thumb.dirty ? 'New · Unsaved edits' : 'New');
     panel.innerHTML = `
+      ${conflictHTML}
+      <div id="thm-missing-warning" class="callout${missingText ? '' : ' hidden'}" role="alert">${escapeHTML(missingText)}</div>
       <div class="studio-thumb-grid">
         <div class="panel">
           <div class="studio-toolbar">
@@ -892,9 +1142,10 @@
           <div class="studio-toolbar compact">
             <label class="inline-check">BG <input id="thm-bg" type="color" value="${escapeHTML(state.thumb.bgColor)}"></label>
             <label class="inline-check"><input id="thm-guides" type="checkbox" ${state.thumb.safeGuides ? 'checked' : ''}> Safe guides</label>
-            <button type="button" class="button ghost small" id="thm-undo">Undo</button>
-            <button type="button" class="button ghost small" id="thm-redo">Redo</button>
+            <button type="button" class="button ghost small" id="thm-undo" ${state.thumb.undoStack.length <= 1 ? 'disabled' : ''}>Undo</button>
+            <button type="button" class="button ghost small" id="thm-redo" ${state.thumb.redoStack.length === 0 ? 'disabled' : ''}>Redo</button>
             <button type="button" class="button ghost small" id="thm-reset">Reset</button>
+            <span class="status ${state.thumb.dirty ? 'warning' : 'approved'}" id="thm-rev-status">${escapeHTML(ownerBadge)}</span>
             <span class="studio-spacer"></span>
             <button type="button" class="button secondary small" id="thm-save-project">Save project</button>
             <button type="button" class="button primary small" id="thm-export-png">Export PNG</button>
@@ -916,12 +1167,12 @@
             <div class="studio-layer-list">
               ${state.thumb.layers.slice().reverse().map(l => `
                 <button type="button" class="studio-layer-item ${l.id === state.thumb.selectedId ? 'active' : ''}" data-layer-select="${escapeHTML(l.id)}">
-                  <span>${escapeHTML(l.type.toUpperCase())}</span> ${escapeHTML(l.type === 'text' ? (l.text || 'Text').slice(0, 20) : l.id)}
+                  <span>${escapeHTML(l.type.toUpperCase())}</span> ${escapeHTML(l.type === 'text' ? (l.text || 'Text').slice(0, 20) : (l.assetName || (l.type === 'rect' ? 'Rectangle' : l.type === 'circle' ? 'Circle' : l.type === 'image' ? 'Image layer' : l.id)))}
                 </button>`).join('')}
             </div>
             ${sel ? `
             <div class="studio-layer-props">
-              <div class="inline-actions">
+              <div class="studio-layer-actions">
                 <button type="button" class="button ghost small" id="lyr-up" ${state.thumb.layers.indexOf(sel) === state.thumb.layers.length - 1 ? 'disabled' : ''}>↑ Up</button>
                 <button type="button" class="button ghost small" id="lyr-down" ${state.thumb.layers.indexOf(sel) === 0 ? 'disabled' : ''}>↓ Down</button>
                 <button type="button" class="button ghost small" id="lyr-dup">Duplicate</button>
@@ -951,16 +1202,128 @@
             </div>` : ''}
           </div>
           <div class="panel">
-            <h3>Saved versions (${state.thumb.savedList.length})</h3>
+            <h3>Saved versions (${ownedList.length})</h3>
             <div class="studio-rev-list">
-              ${state.thumb.savedList.length ? state.thumb.savedList.map(t => `<button type="button" class="studio-para-item" data-thm-load="${escapeHTML(t.id)}"><span>v${t.revision}</span>${escapeHTML(t.title)} (${escapeHTML(t.preset)})</button>`).join('') : '<p class="muted-copy">No saved thumbnail projects yet.</p>'}
+              ${ownedList.length ? ownedList.map(t => `<button type="button" class="studio-para-item ${t.id === state.thumb.id ? 'active' : ''}" data-thm-load="${escapeHTML(t.id)}"><span>v${t.revision}</span>${escapeHTML(t.title)} (${escapeHTML(t.preset)})</button>`).join('') : '<p class="muted-copy">No saved thumbnail projects for this project yet.</p>'}
             </div>
+            ${otherList.length ? `
+              <h4>Other projects (${otherList.length})</h4>
+              <p class="muted-copy">Copy a thumbnail into this project to reuse it without modifying the original.</p>
+              <div class="studio-rev-list">
+                ${otherList.map(t => `<div class="studio-rev-item"><strong>${escapeHTML(t.title)}</strong> <small>v${t.revision} · ${escapeHTML(t.productionId || 'Standalone')}</small><button type="button" class="button ghost small" data-thm-copy="${escapeHTML(t.id)}">Copy to this project</button></div>`).join('')}
+              </div>` : ''}
           </div>
         </aside>
       </div>`;
 
     const canvas = $('#thumb-canvas');
     refreshThumbPreviews();
+    state.thumb.layers.filter(l => l.type === 'image').forEach(l => {
+      if (!state.thumb.imagesCache.has(thumbImageKey(l))) void ensureThumbImageLoaded(l);
+    });
+
+    const editLayers = change => {
+      if (!state.thumb.undoStack.length) state.thumb.undoStack.push(thumbSnapshot());
+      else state.thumb.undoStack.splice(-1, 1, thumbSnapshot());
+      change();
+      markThumbDirty();
+      pushThumbUndo();
+      renderThumbPanel();
+    };
+
+    const saveThumbnail = async ({ asCopy = false } = {}) => {
+      const reqProjectId = state.projectId;
+      const reqOwner = thumbOwnerKey(reqProjectId);
+      const reqId = asCopy ? null : state.thumb.id;
+      const reqBaseRev = asCopy ? 0 : state.thumb.revision;
+      const saveEditSeq = state.thumb.editSeq;
+      const layersPayload = serializeThumbLayers();
+      const titlePayload = asCopy && !/\(copy\)$/i.test(state.thumb.title)
+        ? `${state.thumb.title} (copy)`
+        : state.thumb.title;
+      try {
+        const res = await api('/api/studio/thumbnails', {
+          method: 'POST',
+          body: JSON.stringify({
+            id: reqId,
+            baseRevision: reqBaseRev,
+            productionId: reqOwner,
+            title: titlePayload,
+            preset: state.thumb.preset,
+            state: {
+              bgColor: state.thumb.bgColor,
+              layers: layersPayload,
+              blank: layersPayload.length === 0
+            }
+          })
+        });
+        if (state.projectId !== reqProjectId) return;
+        const saved = res.result;
+        state.thumb.id = saved.id;
+        state.thumb.ownerProjectId = reqProjectId;
+        state.thumb.revision = saved.revision;
+        state.thumb.title = saved.title;
+        state.thumb.conflict = null;
+        state.thumb.explicitBlank = layersPayload.length === 0;
+        if (state.thumb.editSeq === saveEditSeq) state.thumb.dirty = false;
+        const idx = state.thumb.savedList.findIndex(t => t.id === saved.id);
+        if (idx >= 0) state.thumb.savedList[idx] = saved;
+        else state.thumb.savedList.unshift(saved);
+        showToast(`Saved thumbnail project v${saved.revision}.`);
+        renderThumbPanel();
+        if (asCopy) {
+          const refreshSeq = ++state.thumb.loadSeq;
+          api('/api/studio/thumbnails').then(listRes => {
+            if (refreshSeq !== state.thumb.loadSeq || state.projectId !== reqProjectId) return;
+            state.thumb.savedList = Array.isArray(listRes.result) ? listRes.result : state.thumb.savedList;
+            renderThumbPanel();
+          }).catch(() => {});
+        }
+      } catch (err) {
+        if (state.projectId !== reqProjectId) return;
+        if (err.status === 409 || ['revision_conflict', 'ownership_mismatch', 'revision_required'].includes(err.data?.code)) {
+          state.thumb.conflict = {
+            message: err.message,
+            currentRevision: err.data?.currentRevision ?? null,
+            code: err.data?.code || 'revision_conflict'
+          };
+          showToast(err.message, 'error');
+          renderThumbPanel();
+          const refreshSeq = ++state.thumb.loadSeq;
+          api('/api/studio/thumbnails').then(listRes => {
+            if (refreshSeq !== state.thumb.loadSeq || state.projectId !== reqProjectId) return;
+            state.thumb.savedList = Array.isArray(listRes.result) ? listRes.result : state.thumb.savedList;
+            renderThumbPanel();
+          }).catch(() => {});
+          return;
+        }
+        showToast(err.message, 'error');
+      }
+    };
+
+    $('#thm-conflict-reload')?.addEventListener('click', async () => {
+      if (state.thumb.dirty && !confirm('Discard your local thumbnail edits and reload the latest saved version?')) return;
+      const targetId = state.thumb.id;
+      const reqSeq = ++state.thumb.loadSeq;
+      const reqProjectId = state.projectId;
+      try {
+        const res = await api('/api/studio/thumbnails');
+        if (reqSeq !== state.thumb.loadSeq || state.projectId !== reqProjectId) return;
+        state.thumb.savedList = Array.isArray(res.result) ? res.result : [];
+        const latest = state.thumb.savedList.find(t => t.id === targetId && isThumbOwnedBy(t, reqProjectId));
+        if (latest) {
+          applyLoadedThumb(latest);
+          showToast(`Reloaded thumbnail v${latest.revision}.`);
+        } else {
+          state.thumb.conflict = null;
+          showToast('Thumbnail was not found in this project. You can save as a copy.', 'warning');
+        }
+        renderThumbPanel();
+      } catch (err) {
+        showToast(err.message || 'Could not reload thumbnail.', 'error');
+      }
+    });
+    $('#thm-conflict-copy')?.addEventListener('click', () => saveThumbnail({ asCopy: true }));
 
     // Pointer drag to reposition
     canvas.addEventListener('pointerdown', e => {
@@ -968,7 +1331,12 @@
       const rect = canvas.getBoundingClientRect();
       const sx = canvas.width / rect.width;
       const sy = canvas.height / rect.height;
-      state.thumb.dragging = { pointerId: e.pointerId, sx: (e.clientX - rect.left) * sx - (sel.x || 0), sy: (e.clientY - rect.top) * sy - (sel.y || 0) };
+      state.thumb.dragging = {
+        pointerId: e.pointerId,
+        sx: (e.clientX - rect.left) * sx - (sel.x || 0),
+        sy: (e.clientY - rect.top) * sy - (sel.y || 0),
+        moved: false
+      };
       canvas.setPointerCapture?.(e.pointerId);
     });
     canvas.addEventListener('pointermove', e => {
@@ -978,74 +1346,113 @@
       const sy = canvas.height / rect.height;
       sel.x = Math.round((e.clientX - rect.left) * sx - state.thumb.dragging.sx);
       sel.y = Math.round((e.clientY - rect.top) * sy - state.thumb.dragging.sy);
+      state.thumb.dragging.moved = true;
       refreshThumbPreviews();
     });
     const endDrag = e => {
       if (state.thumb.dragging?.pointerId !== e.pointerId) return;
+      const moved = state.thumb.dragging.moved;
       state.thumb.dragging = null;
+      if (moved) markThumbDirty();
       pushThumbUndo();
     };
     canvas.addEventListener('pointerup', endDrag);
     canvas.addEventListener('pointercancel', endDrag);
     canvas.addEventListener('lostpointercapture', endDrag);
 
-    $('#thm-title').addEventListener('input', e => { state.thumb.title = e.target.value; });
+    $('#thm-title').addEventListener('input', e => { state.thumb.title = e.target.value; markThumbDirty(); });
     $('#thm-preset').addEventListener('change', e => {
       state.thumb.preset = e.target.value;
       const p = PRESETS[state.thumb.preset] || PRESETS.youtube_16_9;
       state.thumb.width = p.width;
       state.thumb.height = p.height;
+      markThumbDirty();
       refreshThumbPreviews();
     });
-    $('#thm-bg').addEventListener('input', e => { state.thumb.bgColor = e.target.value; refreshThumbPreviews(); });
+    $('#thm-bg').addEventListener('input', e => {
+      state.thumb.bgColor = e.target.value;
+      markThumbDirty();
+      refreshThumbPreviews();
+    });
+    $('#thm-bg').addEventListener('change', () => {
+      pushThumbUndo();
+    });
     $('#thm-guides').addEventListener('change', e => { state.thumb.safeGuides = e.target.checked; refreshThumbPreviews(); });
-    $('#thm-add-text').addEventListener('click', () => {
-      const id = `lyr_t_${Date.now().toString(36)}`;
+    $('#thm-add-text').addEventListener('click', () => editLayers(() => {
+      const id = `lyr_t_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       state.thumb.layers.push({ id, type: 'text', x: 100, y: 120, text: 'NEW TEXT', fontSize: 64, fontWeight: '800', color: '#FFFFFF', outlineColor: '#000000', outlineWidth: 5, shadow: true, align: 'left', rotation: 0 });
       state.thumb.selectedId = id;
-      pushThumbUndo();
-      renderThumbPanel();
-    });
-    $('#thm-add-rect').addEventListener('click', () => {
-      const id = `lyr_r_${Date.now().toString(36)}`;
+      state.thumb.explicitBlank = false;
+    }));
+    $('#thm-add-rect').addEventListener('click', () => editLayers(() => {
+      const id = `lyr_r_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       state.thumb.layers.push({ id, type: 'rect', x: 140, y: 140, w: 320, h: 180, color: '#6E56CF', opacity: 0.75, rotation: 0 });
       state.thumb.selectedId = id;
-      pushThumbUndo();
-      renderThumbPanel();
-    });
-    $('#thm-add-circle').addEventListener('click', () => {
-      const id = `lyr_c_${Date.now().toString(36)}`;
+      state.thumb.explicitBlank = false;
+    }));
+    $('#thm-add-circle').addEventListener('click', () => editLayers(() => {
+      const id = `lyr_c_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`;
       state.thumb.layers.push({ id, type: 'circle', x: 300, y: 160, w: 220, h: 220, color: '#F59E0B', opacity: 0.85, rotation: 0 });
       state.thumb.selectedId = id;
-      pushThumbUndo();
-      renderThumbPanel();
-    });
-    $('#thm-img-upload').addEventListener('change', e => {
+      state.thumb.explicitBlank = false;
+    }));
+    $('#thm-img-upload').addEventListener('change', async e => {
       const file = e.target.files?.[0];
+      e.target.value = '';
       if (!file) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        const img = new Image();
-        img.onload = () => {
-          const src = reader.result;
-          state.thumb.imagesCache.set(src, img);
-          pushThumbUndo();
-          const scale = Math.min(state.thumb.width / img.width, state.thumb.height / img.height, 1);
-          const id = `lyr_i_${Date.now().toString(36)}`;
-          state.thumb.layers.push({ id, type: 'image', src, x: 0, y: 0, w: Math.round(img.width * scale), h: Math.round(img.height * scale), zoom: 1, opacity: 1, rotation: 0 });
-          state.thumb.selectedId = id;
-          renderThumbPanel();
+      const reqProjectId = state.projectId;
+      try {
+        const res = await apiRaw('/api/studio/assets/upload', 'POST', file, {
+          'Content-Type': file.type || 'application/octet-stream',
+          'x-asset-kind': 'image',
+          'x-file-name': encodeURIComponent(file.name),
+          'x-asset-name': encodeURIComponent(file.name),
+          'x-production-id': reqProjectId
+        });
+        if (state.projectId !== reqProjectId) return;
+        const uploaded = res.result;
+        const layer = {
+          id: `lyr_i_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 5)}`,
+          type: 'image',
+          assetId: uploaded.id,
+          assetName: uploaded.name || file.name,
+          src: uploaded.url,
+          x: 0,
+          y: 0,
+          w: uploaded.width || 400,
+          h: uploaded.height || 300,
+          zoom: 1,
+          opacity: 1,
+          rotation: 0
         };
-        img.src = reader.result;
-      };
-      reader.readAsDataURL(file);
+        const img = await ensureThumbImageLoaded(layer);
+        if (state.projectId !== reqProjectId) return;
+        if (!img) {
+          showToast('Image uploaded, but failed to load preview pixels.', 'warning');
+          return;
+        }
+        const scale = Math.min(state.thumb.width / img.naturalWidth, state.thumb.height / img.naturalHeight, 1);
+        layer.w = Math.max(20, Math.round(img.naturalWidth * scale));
+        layer.h = Math.max(20, Math.round(img.naturalHeight * scale));
+        editLayers(() => {
+          state.thumb.layers.push(layer);
+          state.thumb.selectedId = layer.id;
+          state.thumb.explicitBlank = false;
+        });
+        showToast(`Uploaded and added ${file.name}.`);
+      } catch (err) {
+        showToast(err.message || 'Image upload failed.', 'error');
+      }
     });
     $('#thm-undo').addEventListener('click', () => {
       if (state.thumb.undoStack.length <= 1) return;
       state.thumb.redoStack.push(state.thumb.undoStack.pop());
       const snap = JSON.parse(state.thumb.undoStack[state.thumb.undoStack.length - 1]);
-      state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      state.thumb.bgColor = snap.bgColor;
+      state.thumb.layers = snap.layers;
       state.thumb.selectedId = snap.selectedId ?? snap.layers[0]?.id ?? null;
+      state.thumb.explicitBlank = Boolean(snap.explicitBlank ?? (snap.layers.length === 0));
+      markThumbDirty();
       renderThumbPanel();
     });
     $('#thm-redo').addEventListener('click', () => {
@@ -1053,36 +1460,30 @@
       const raw = state.thumb.redoStack.pop();
       state.thumb.undoStack.push(raw);
       const snap = JSON.parse(raw);
-      state.thumb.bgColor = snap.bgColor; state.thumb.layers = snap.layers;
+      state.thumb.bgColor = snap.bgColor;
+      state.thumb.layers = snap.layers;
       state.thumb.selectedId = snap.selectedId ?? snap.layers[0]?.id ?? null;
+      state.thumb.explicitBlank = Boolean(snap.explicitBlank ?? (snap.layers.length === 0));
+      markThumbDirty();
       renderThumbPanel();
     });
     $('#thm-reset').addEventListener('click', () => {
       if (!confirm('Reset canvas to blank background?')) return;
-      pushThumbUndo();
-      state.thumb.layers = [];
-      state.thumb.selectedId = null;
-      renderThumbPanel();
+      editLayers(() => {
+        state.thumb.layers = [];
+        state.thumb.selectedId = null;
+        state.thumb.explicitBlank = true;
+      });
     });
-    $('#thm-save-project').addEventListener('click', async () => {
-      try {
-        const res = await api('/api/studio/thumbnails', {
-          method: 'POST',
-          body: JSON.stringify({
-            id: state.thumb.id,
-            productionId: state.projectId === DEFAULT_PROJECT_ID ? null : state.projectId,
-            title: state.thumb.title,
-            preset: state.thumb.preset,
-            state: { bgColor: state.thumb.bgColor, layers: state.thumb.layers.map(l => ({ ...l, src: l.type === 'image' ? undefined : undefined })) }
-          })
-        });
-        state.thumb.id = res.result.id;
-        await loadThumbnailsData();
-        showToast(`Saved thumbnail project v${res.result.revision}.`);
-        renderThumbPanel();
-      } catch (err) { showToast(err.message, 'error'); }
-    });
+    $('#thm-save-project').addEventListener('click', () => saveThumbnail());
     const doExport = async fmt => {
+      const imageLayers = state.thumb.layers.filter(l => l.type === 'image');
+      if (imageLayers.length) {
+        const loaded = await Promise.all(imageLayers.map(l => ensureThumbImageLoaded(l)));
+        if (loaded.some(img => !img || !img.complete || img.naturalWidth <= 0)) {
+          showToast('Warning: one or more image assets are missing and could not be rendered into the export.', 'warning');
+        }
+      }
       drawThumbCanvas(canvas, false);
       const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
       canvas.toBlob(async blob => {
@@ -1094,10 +1495,16 @@
         a.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
         try {
-          if (state.thumb.id) {
-            await apiRaw(`/api/studio/thumbnails/${encodeURIComponent(state.thumb.id)}/export`, 'POST', blob, { 'Content-Type': mime, 'x-export-format': fmt });
+          if (state.thumb.id && state.thumb.ownerProjectId === state.projectId) {
+            await apiRaw(`/api/studio/thumbnails/${encodeURIComponent(state.thumb.id)}/export`, 'POST', blob, {
+              'Content-Type': mime,
+              'x-export-format': fmt,
+              'x-production-id': state.projectId
+            });
           }
-          showToast(`Exported thumbnail ${fmt.toUpperCase()}.`);
+          if (!state.thumb.missingAssetIds.length) {
+            showToast(`Exported thumbnail ${fmt.toUpperCase()}.`);
+          }
         } catch { showToast(`Downloaded ${fmt.toUpperCase()} locally.`); }
         drawThumbCanvas(canvas, true);
       }, mime, 0.92);
@@ -1112,25 +1519,42 @@
       btn.addEventListener('click', () => {
         const found = state.thumb.savedList.find(t => t.id === btn.dataset.thmLoad);
         if (!found) return;
-        state.thumb.id = found.id; state.thumb.title = found.title; state.thumb.preset = found.preset;
-        state.thumb.width = found.width; state.thumb.height = found.height;
+        if (!isThumbOwnedBy(found, state.projectId)) {
+          showToast('This thumbnail belongs to another project. Use Copy to this project to reuse it.', 'warning');
+          return;
+        }
+        if (state.thumb.dirty && !confirm('Discard unsaved thumbnail changes and load this saved version?')) return;
+        applyLoadedThumb(found);
+        renderThumbPanel();
+      });
+    });
+    panel.querySelectorAll('[data-thm-copy]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const found = state.thumb.savedList.find(t => t.id === btn.dataset.thmCopy);
+        if (!found) return;
+        if (state.thumb.dirty && !confirm('Discard unsaved thumbnail changes and copy this thumbnail into the current project?')) return;
+        state.thumb.id = null;
+        state.thumb.ownerProjectId = state.projectId;
+        state.thumb.revision = 0;
+        state.thumb.title = `${found.title || 'Thumbnail'} (copy)`;
+        state.thumb.preset = PRESETS[found.preset] ? found.preset : 'youtube_16_9';
+        state.thumb.width = found.width || PRESETS[state.thumb.preset].width;
+        state.thumb.height = found.height || PRESETS[state.thumb.preset].height;
         state.thumb.bgColor = found.state?.bgColor || '#13141A';
         state.thumb.layers = Array.isArray(found.state?.layers) ? window.structuredClone(found.state.layers) : [];
+        state.thumb.explicitBlank = Boolean(found.state?.blank || state.thumb.layers.length === 0);
         state.thumb.selectedId = state.thumb.layers[0]?.id || null;
-        state.thumb.dragging = null;
-        state.thumb.undoStack = [];
-        pushThumbUndo();
+        state.thumb.conflict = null;
+        state.thumb.missingAssetIds = [];
+        markThumbDirty();
+        state.thumb.undoStack = [thumbSnapshot()];
+        state.thumb.redoStack = [];
+        state.thumb.layers.filter(l => l.type === 'image').forEach(l => { void ensureThumbImageLoaded(l); });
+        showToast('Copied thumbnail into current project. Save project to keep it.');
         renderThumbPanel();
       });
     });
     if (sel) {
-      const editLayers = change => {
-        // Selection and property edits can change the current snapshot without adding a step.
-        state.thumb.undoStack.splice(-1, 1, thumbSnapshot());
-        change();
-        pushThumbUndo();
-        renderThumbPanel();
-      };
       const moveLayer = offset => {
         const layers = state.thumb.layers;
         const from = layers.indexOf(sel);
@@ -1140,28 +1564,52 @@
           [layers[from], layers[to]] = [layers[to], layers[from]];
         });
       };
+      const onLayerPropInput = apply => {
+        apply();
+        markThumbDirty();
+        refreshThumbPreviews();
+      };
+      const onLayerPropCommit = () => {
+        pushThumbUndo();
+      };
       $('#lyr-up')?.addEventListener('click', () => moveLayer(1));
       $('#lyr-down')?.addEventListener('click', () => moveLayer(-1));
-      $('#lyr-dup')?.addEventListener('click', () => {
-        pushThumbUndo();
-        const copy = { ...sel, id: `lyr_dup_${Date.now().toString(36)}`, x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 };
-        state.thumb.layers.push(copy); state.thumb.selectedId = copy.id; renderThumbPanel();
-      });
+      $('#lyr-dup')?.addEventListener('click', () => editLayers(() => {
+        const copy = {
+          ...window.structuredClone(sel),
+          id: `lyr_dup_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+          x: (sel.x || 0) + 30,
+          y: (sel.y || 0) + 30
+        };
+        state.thumb.layers.push(copy);
+        state.thumb.selectedId = copy.id;
+        state.thumb.explicitBlank = false;
+      }));
       $('#lyr-del')?.addEventListener('click', () => editLayers(() => {
         state.thumb.layers = state.thumb.layers.filter(l => l.id !== sel.id);
         state.thumb.selectedId = state.thumb.layers[0]?.id || null;
+        state.thumb.explicitBlank = state.thumb.layers.length === 0;
       }));
-      $('#lyr-text')?.addEventListener('input', e => { sel.text = e.target.value; refreshThumbPreviews(); });
-      $('#lyr-size')?.addEventListener('input', e => { sel.fontSize = Number(e.target.value); refreshThumbPreviews(); });
-      $('#lyr-weight')?.addEventListener('change', e => { sel.fontWeight = e.target.value; refreshThumbPreviews(); });
-      $('#lyr-color')?.addEventListener('input', e => { sel.color = e.target.value; refreshThumbPreviews(); });
-      $('#lyr-outline')?.addEventListener('input', e => { sel.outlineWidth = Number(e.target.value); refreshThumbPreviews(); });
-      $('#lyr-shadow')?.addEventListener('change', e => { sel.shadow = e.target.checked; refreshThumbPreviews(); });
-      $('#lyr-opacity')?.addEventListener('input', e => { sel.opacity = Number(e.target.value); refreshThumbPreviews(); });
-      $('#lyr-w')?.addEventListener('input', e => { sel.w = Number(e.target.value); refreshThumbPreviews(); });
-      $('#lyr-h')?.addEventListener('input', e => { sel.h = Number(e.target.value); refreshThumbPreviews(); });
-      $('#lyr-rot')?.addEventListener('input', e => { sel.rotation = Number(e.target.value); refreshThumbPreviews(); });
-      $('#lyr-zoom')?.addEventListener('input', e => { sel.zoom = Number(e.target.value); refreshThumbPreviews(); });
+      $('#lyr-text')?.addEventListener('input', e => onLayerPropInput(() => { sel.text = e.target.value; }));
+      $('#lyr-text')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-size')?.addEventListener('input', e => onLayerPropInput(() => { sel.fontSize = Number(e.target.value); }));
+      $('#lyr-size')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-weight')?.addEventListener('change', e => { onLayerPropInput(() => { sel.fontWeight = e.target.value; }); onLayerPropCommit(); });
+      $('#lyr-color')?.addEventListener('input', e => onLayerPropInput(() => { sel.color = e.target.value; }));
+      $('#lyr-color')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-outline')?.addEventListener('input', e => onLayerPropInput(() => { sel.outlineWidth = Number(e.target.value); }));
+      $('#lyr-outline')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-shadow')?.addEventListener('change', e => { onLayerPropInput(() => { sel.shadow = e.target.checked; }); onLayerPropCommit(); });
+      $('#lyr-opacity')?.addEventListener('input', e => onLayerPropInput(() => { sel.opacity = Number(e.target.value); }));
+      $('#lyr-opacity')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-w')?.addEventListener('input', e => onLayerPropInput(() => { sel.w = Number(e.target.value); }));
+      $('#lyr-w')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-h')?.addEventListener('input', e => onLayerPropInput(() => { sel.h = Number(e.target.value); }));
+      $('#lyr-h')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-rot')?.addEventListener('input', e => onLayerPropInput(() => { sel.rotation = Number(e.target.value); }));
+      $('#lyr-rot')?.addEventListener('change', onLayerPropCommit);
+      $('#lyr-zoom')?.addEventListener('input', e => onLayerPropInput(() => { sel.zoom = Number(e.target.value); }));
+      $('#lyr-zoom')?.addEventListener('change', onLayerPropCommit);
     }
   }
 
@@ -1310,28 +1758,54 @@
     state.subs.dirty = true;
   }
 
+  function isSubsLoaded() {
+    return state.subs.loadedProjectId === state.projectId && !state.subs.loading && !state.subs.loadFailed;
+  }
+
   async function loadSubtitlesData() {
+    const reqSeq = ++state.subs.loadSeq;
     const requestedProjectId = state.projectId;
-    try {
-      const res = await api(`/api/studio/projects/${encodeURIComponent(requestedProjectId)}/subtitles`);
-      if (state.projectId !== requestedProjectId) return;
-      const d = res.result || {};
-      state.subs.revision = d.revision || 0;
-      state.subs.language = d.language || 'en';
-      state.subs.cues = Array.isArray(d.cues) ? d.cues : [];
-      state.subs.style = d.style || defaultSubsStyle();
-      state.subs.dirty = false;
-      state.subs.editSeq += 1;
-      state.audio.timingSource = d.timingSource || 'estimated';
-    } catch {
-      if (state.projectId !== requestedProjectId) return;
+    state.subs.loading = true;
+    state.subs.loadFailed = false;
+    state.subs.loadError = '';
+    if (state.subs.loadedProjectId !== requestedProjectId) {
+      state.subs.loadedProjectId = null;
       state.subs.revision = 0;
       state.subs.language = 'en';
       state.subs.cues = [];
       state.subs.style = defaultSubsStyle();
       state.subs.dirty = false;
       state.subs.editSeq += 1;
+      if (state.activeTab === 'audio') renderAudioSubsPanel();
     }
+    try {
+      const res = await api(`/api/studio/projects/${encodeURIComponent(requestedProjectId)}/subtitles`);
+      if (reqSeq !== state.subs.loadSeq || state.projectId !== requestedProjectId) return;
+      const d = res.result;
+      if (!Array.isArray(d?.cues) || !Number.isSafeInteger(d.revision) || d.revision < 0) {
+        throw new Error('Incomplete subtitle document');
+      }
+      state.subs.revision = d.revision;
+      state.subs.language = d.language || 'en';
+      state.subs.cues = d.cues;
+      state.subs.style = d.style || defaultSubsStyle();
+      state.subs.dirty = false;
+      state.subs.loadedProjectId = requestedProjectId;
+      state.subs.loading = false;
+      state.subs.loadFailed = false;
+      state.subs.editSeq += 1;
+      state.audio.timingSource = d.timingSource || 'estimated';
+    } catch (err) {
+      if (reqSeq !== state.subs.loadSeq || state.projectId !== requestedProjectId) return;
+      state.subs.loadedProjectId = null;
+      state.subs.loading = false;
+      state.subs.loadFailed = true;
+      state.subs.loadError = err?.message || 'Subtitles could not be loaded.';
+      state.subs.cues = [];
+      state.subs.dirty = false;
+      state.subs.editSeq += 1;
+    }
+    if (state.activeTab === 'audio') renderAudioSubsPanel();
   }
 
   const cueSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -1342,35 +1816,73 @@
     return sides.length ? `Cannot read the ${sides.join(' and ')} time. Use HH:MM:SS.mmm, such as 00:01:05.500.` : '';
   }
 
+  function cueTimingBlockingError(c) {
+    const draftErr = cueTimeError(c);
+    if (draftErr) return draftErr;
+    const start = Number(c?.start);
+    const end = Number(c?.end);
+    if (!Number.isFinite(start) || !Number.isFinite(end)) {
+      return 'invalid timestamps: start and end must be finite numbers.';
+    }
+    if (start < 0 || end < 0) {
+      return 'invalid timestamps: timestamps cannot be negative.';
+    }
+    if (end < start) {
+      return 'invalid timestamps: end time must be after start time (reversed).';
+    }
+    if (end === start) {
+      return 'invalid timestamps: end time must be after start time (equal).';
+    }
+    if (Math.round(end * 1000) <= Math.round(start * 1000)) {
+      return 'invalid timestamps: timestamps collapse to the same millisecond in SRT/VTT export.';
+    }
+    return '';
+  }
+
   function cueTimeInput(c, side, idx) {
     const draft = c[`${side}Draft`];
     const invalid = draft === undefined ? '' : ` aria-invalid="true" aria-describedby="cue-error-${idx}"`;
     return `<input type="text" value="${escapeHTML(draft ?? fmtTs(c[side]))}" data-cue-${side}="${escapeHTML(c.id)}" aria-label="Cue ${side}"${invalid}>`;
   }
 
-  // Stops an action that would use the old time of a cue while its field shows something else.
+  // Stops an action that would save or export unreadable, reversed, equal, negative, nonfinite, or collapsed timestamps.
   function blockedByCueTime(cues = state.subs.cues) {
-    const cue = cues.find(cueTimeError);
+    const cue = cues.find(c => Boolean(cueTimingBlockingError(c)));
     if (!cue) return false;
     const idx = state.subs.cues.indexOf(cue);
-    showToast(`Subtitle cue ${idx + 1}: ${cueTimeError(cue)}`, 'error');
-    $(`#studio-panel-audio [aria-describedby="cue-error-${idx}"]`)?.focus();
+    const err = cueTimingBlockingError(cue);
+    showToast(`Subtitle cue ${idx + 1}: ${err}`, 'error');
+    const target = $(`#studio-panel-audio [aria-describedby="cue-error-${idx}"]`)
+      || $(`#studio-panel-audio [data-cue-end="${cue.id}"]`)
+      || $(`#studio-panel-audio [data-cue-start="${cue.id}"]`);
+    target?.focus();
     return true;
   }
 
   function validateLocalCues(cues) {
     const issues = [];
-    const sorted = [...cues].sort((a, b) => a.start - b.start);
-    let furthestEnd = -Infinity;
-    sorted.forEach((c, i) => {
-      if (cueTimeError(c) || !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start) {
-        issues.push({ cueId: c.id, type: 'invalid', msg: `Cue ${i + 1}: invalid timestamps` });
+    const valid = [];
+    cues.forEach((c, i) => {
+      const blocking = cueTimingBlockingError(c);
+      if (blocking) {
+        issues.push({
+          cueId: c.id,
+          index: i,
+          severity: 'error',
+          type: 'invalid',
+          msg: `Cue ${i + 1}: invalid timestamps${cueTimeError(c) ? '' : ` (${blocking.replace(/^invalid timestamps:\s*/i, '')})`}`
+        });
       } else {
-        const cps = Array.from(cueSegmenter.segment(String(c.text || '').replace(/\s+/g, ''))).length / (c.end - c.start);
-        if (cps > 22) issues.push({ cueId: c.id, type: 'cps', msg: `Cue ${i + 1}: ${cps.toFixed(1)} cps` });
-        if (c.start < furthestEnd - 0.001) issues.push({ cueId: c.id, type: 'overlap', msg: `Cue ${i + 1}: overlaps an earlier cue` });
-        furthestEnd = Math.max(furthestEnd, c.end);
+        valid.push({ cue: c, index: i, start: Number(c.start), end: Number(c.end) });
       }
+    });
+    const sorted = [...valid].sort((a, b) => a.start - b.start);
+    let furthestEnd = -Infinity;
+    sorted.forEach(({ cue: c, index: i, start, end }) => {
+      const cps = Array.from(cueSegmenter.segment(String(c.text || '').replace(/\s+/g, ''))).length / (end - start);
+      if (cps > 22) issues.push({ cueId: c.id, index: i, severity: 'warning', type: 'cps', msg: `Cue ${i + 1}: ${cps.toFixed(1)} cps` });
+      if (start < furthestEnd - 0.001) issues.push({ cueId: c.id, index: i, severity: 'warning', type: 'overlap', msg: `Cue ${i + 1}: overlaps an earlier cue` });
+      furthestEnd = Math.max(furthestEnd, end);
     });
     return issues;
   }
@@ -1381,22 +1893,31 @@
     const editor = panel.querySelectorAll('.panel')[1];
     if (!editor) return;
     const issues = validateLocalCues(state.subs.cues);
+    const errors = issues.filter(i => i.severity === 'error');
+    const warnings = issues.filter(i => i.severity === 'warning');
     const badge = editor.querySelector('.panel-heading .status');
     if (badge) {
-      badge.className = `status ${issues.length ? 'warning' : 'approved'}`;
-      badge.textContent = issues.length ? `${issues.length} timing issue(s)` : 'Valid timing';
+      badge.className = `status ${errors.length ? 'failed' : (warnings.length ? 'warning' : 'approved')}`;
+      badge.textContent = issues.length
+        ? (errors.length ? `${errors.length} timing issue(s)${warnings.length ? ` · ${warnings.length} warning(s)` : ''}` : `${warnings.length} timing issue(s) (warning)`)
+        : 'Valid timing';
     }
-    let callout = editor.querySelector('.callout');
-    if (!issues.length) {
-      callout?.remove();
-      return;
+    editor.querySelectorAll('.sub-diag-callout').forEach(el => el.remove());
+    const cueList = editor.querySelector('.studio-cue-list');
+    if (errors.length && cueList) {
+      const errBox = document.createElement('div');
+      errBox.className = 'callout sub-diag-callout';
+      errBox.setAttribute('role', 'alert');
+      errBox.textContent = errors.slice(0, 4).map(i => i.msg).join(' · ');
+      cueList.before(errBox);
     }
-    if (!callout) {
-      callout = document.createElement('div');
-      callout.className = 'callout';
-      editor.querySelector('.studio-cue-list')?.before(callout);
+    if (warnings.length && cueList) {
+      const warnBox = document.createElement('div');
+      warnBox.className = 'callout sub-diag-callout';
+      warnBox.setAttribute('role', 'status');
+      warnBox.textContent = `Warning (nonblocking): ${warnings.slice(0, 4).map(i => i.msg).join(' · ')}`;
+      cueList.before(warnBox);
     }
-    callout.textContent = issues.slice(0, 4).map(i => i.msg).join(' · ');
   }
 
   function drawWaveform(canvas, peaks, progress = 0) {
@@ -1406,10 +1927,28 @@
     const h = canvas.height = 92;
     ctx.clearRect(0, 0, w, h);
     if (!peaks || !peaks.length) {
-      ctx.fillStyle = 'rgba(161,161,170,0.45)';
+      ctx.fillStyle = 'rgba(161,161,170,0.68)';
       ctx.font = '12px Inter, sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('Import or select an audio file to decode real waveform peaks', w / 2, h / 2 + 4);
+      ctx.textBaseline = 'middle';
+      const msg = 'Import or select an audio file to decode real waveform peaks';
+      const maxTextW = Math.max(120, w - 24);
+      const words = msg.split(' ');
+      const lines = [];
+      let line = '';
+      for (const word of words) {
+        const test = line ? `${line} ${word}` : word;
+        if (ctx.measureText(test).width > maxTextW && line) {
+          lines.push(line);
+          line = word;
+        } else {
+          line = test;
+        }
+      }
+      if (line) lines.push(line);
+      const lh = 16;
+      const startY = h / 2 - ((lines.length - 1) * lh) / 2;
+      lines.forEach((txt, i) => ctx.fillText(txt, w / 2, startY + i * lh));
       return;
     }
     const barW = Math.max(2, w / peaks.length);
@@ -1434,37 +1973,27 @@
     const panel = $('#studio-panel-audio');
     if (!panel) return;
     const audioAssets = state.assets.items.filter(a => a.kind === 'audio' || a.kind === 'voiceover' || a.mimeType.startsWith('audio/'));
-    const issues = validateLocalCues(state.subs.cues);
-    const activeCue = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime < c.end);
-    panel.innerHTML = `
-      <div class="panel">
-        <div class="panel-heading">
-          <div><p class="eyebrow">Voiceover &amp; narration</p><h3>Audio Preview &amp; Decoded Waveform</h3></div>
-          <span class="status ${state.audio.timingSource === 'measured' ? 'approved' : 'warning'}">${state.audio.timingSource === 'measured' ? 'Measured alignment' : 'Estimated timing'}</span>
-        </div>
-        <div class="studio-toolbar">
-          <select id="aud-select" aria-label="Select audio asset">
-            <option value="">Select uploaded audio…</option>
-            ${audioAssets.map(a => `<option value="${escapeHTML(a.id)}" ${state.audio.assetId === a.id ? 'selected' : ''}>${escapeHTML(a.name)}</option>`).join('')}
-          </select>
-          <label class="button secondary small studio-file-btn">Import local audio<input id="aud-local-file" type="file" accept="audio/*" hidden></label>
-          <select id="aud-rate" aria-label="Playback speed">
-            ${[0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}" ${state.audio.rate === r ? 'selected' : ''}>${r}×</option>`).join('')}
-          </select>
-          <label class="inline-check">Vol <input id="aud-vol" type="range" min="0" max="1" step="0.05" value="${state.audio.volume}"></label>
-        </div>
-        <audio id="studio-audio-el" controls ${state.audio.url ? `src="${escapeHTML(state.audio.url)}"` : ''} class="studio-audio-player"></audio>
-        <div class="studio-waveform-wrap">
-          <canvas id="studio-waveform" aria-label="Audio waveform"></canvas>
-          <div id="studio-sub-live" class="studio-sub-live">${escapeHTML(activeCue?.text || 'Live subtitle preview synced to playback')}</div>
-        </div>
-        <small class="muted-copy">Waveform source: ${escapeHTML(state.audio.peakSource)}. Amber lines mark subtitle cue boundaries. Windows System.Speech alignment stays preserved on Windows.</small>
-      </div>
-      <div class="panel">
-        <div class="panel-heading">
-          <div><p class="eyebrow">SRT &amp; WebVTT</p><h3>Subtitle Editor (${state.subs.cues.length} cues)</h3></div>
-          <span class="status ${issues.length ? 'warning' : 'approved'}">${issues.length ? `${issues.length} timing issue(s)` : 'Valid timing'}</span>
-        </div>
+    const subsLoaded = isSubsLoaded();
+    const issues = subsLoaded ? validateLocalCues(state.subs.cues) : [];
+    const errors = issues.filter(i => i.severity === 'error');
+    const warnings = issues.filter(i => i.severity === 'warning');
+    const activeCue = subsLoaded ? state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime < c.end) : null;
+    const subsBadgeClass = !subsLoaded
+      ? (state.subs.loadFailed ? 'failed' : 'unverified')
+      : (errors.length ? 'failed' : (warnings.length ? 'warning' : 'approved'));
+    const subsBadgeLabel = !subsLoaded
+      ? (state.subs.loadFailed ? 'Not loaded' : 'Loading…')
+      : (issues.length
+        ? (errors.length ? `${errors.length} timing issue(s)${warnings.length ? ` · ${warnings.length} warning(s)` : ''}` : `${warnings.length} timing issue(s) (warning)`)
+        : 'Valid timing');
+    const subsBodyHTML = !subsLoaded
+      ? (state.subs.loadFailed
+        ? `<div class="callout" role="alert">
+            <p>Subtitles for this project could not be loaded (${escapeHTML(state.subs.loadError || 'request failed')}). Existing subtitles have not been changed.</p>
+            <button type="button" class="button secondary small" id="sub-load-retry">Try again</button>
+          </div>`
+        : '<p class="callout" role="status">Loading subtitles…</p>')
+      : `
         <div class="studio-toolbar">
           <button type="button" class="button secondary small" id="sub-add">+ Add cue</button>
           <button type="button" class="button ghost small" id="sub-offset-btn">Offset +0.5s</button>
@@ -1481,7 +2010,8 @@
           <label class="inline-check">BG <input id="sub-style-bg" type="color" value="${escapeHTML(state.subs.style.backgroundColor || '#000000')}"></label>
           <small class="muted-copy">Appearance applies to WebVTT/local preview only (plain SRT omits styling).</small>
         </div>
-        ${issues.length ? `<div class="callout">${issues.slice(0, 4).map(i => escapeHTML(i.msg)).join(' · ')}</div>` : ''}
+        ${errors.length ? `<div class="callout sub-diag-callout" role="alert">${errors.slice(0, 4).map(i => escapeHTML(i.msg)).join(' · ')}</div>` : ''}
+        ${warnings.length ? `<div class="callout sub-diag-callout" role="status">Warning (nonblocking): ${warnings.slice(0, 4).map(i => escapeHTML(i.msg)).join(' · ')}</div>` : ''}
         <div class="studio-cue-list">
           ${state.subs.cues.length ? state.subs.cues.map((c, idx) => `
             <div class="studio-cue-row ${activeCue?.id === c.id ? 'is-active' : ''}">
@@ -1492,9 +2022,39 @@
               <button type="button" class="button ghost small" data-cue-split="${escapeHTML(c.id)}" title="Split cue">Split</button>
               <button type="button" class="button ghost small" data-cue-merge="${idx}" title="Merge with next">Merge</button>
               <button type="button" class="button ghost small danger-text" data-cue-del="${escapeHTML(c.id)}" title="Delete cue">×</button>
-              <small class="cue-error danger-text" id="cue-error-${idx}" role="alert">${cueTimeError(c)}</small>
+              <small class="cue-error danger-text" id="cue-error-${idx}" role="alert">${escapeHTML(cueTimingBlockingError(c))}</small>
             </div>`).join('') : '<p class="empty">No subtitle cues yet. Add a cue or import an SRT/WebVTT file.</p>'}
+        </div>`;
+    panel.innerHTML = `
+      <div class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">Voiceover &amp; narration</p><h3>Audio Preview &amp; Decoded Waveform</h3></div>
+          <span class="status ${state.audio.timingSource === 'measured' ? 'approved' : 'warning'}">${state.audio.timingSource === 'measured' ? 'Measured alignment' : 'Estimated timing'}</span>
         </div>
+        <div class="studio-toolbar">
+          <select id="aud-select" aria-label="Select audio asset">
+            <option value="">Select uploaded audio…</option>
+            ${audioAssets.map(a => `<option value="${escapeHTML(a.id)}" ${state.audio.assetId === a.id ? 'selected' : ''}>${escapeHTML(a.name)}</option>`).join('')}
+          </select>
+          <label class="button secondary small studio-file-btn">Import local audio<input id="aud-local-file" type="file" accept="audio/*" hidden></label>
+          <select id="aud-rate" aria-label="Playback speed">
+            ${[0.75, 1, 1.25, 1.5, 2].map(r => `<option value="${r}" ${state.audio.rate === r ? 'selected' : ''}>${r}×</option>`).join('')}
+          </select>
+          <label class="inline-check">Vol <input id="aud-vol" type="range" min="0" max="1" step="0.05" value="${state.audio.volume}" aria-label="Audio volume"></label>
+        </div>
+        <audio id="studio-audio-el" controls ${state.audio.url ? `src="${escapeHTML(state.audio.url)}"` : ''} class="studio-audio-player"></audio>
+        <div class="studio-waveform-wrap">
+          <canvas id="studio-waveform" aria-label="Audio waveform"></canvas>
+          <div id="studio-sub-live" class="studio-sub-live ${activeCue?.text ? '' : 'is-placeholder'}">${escapeHTML(activeCue?.text || 'Live subtitle preview synced to playback')}</div>
+        </div>
+        <small class="muted-copy">Waveform source: ${escapeHTML(state.audio.peakSource)}. Amber lines mark subtitle cue boundaries. Windows System.Speech alignment stays preserved on Windows.</small>
+      </div>
+      <div class="panel">
+        <div class="panel-heading">
+          <div><p class="eyebrow">SRT &amp; WebVTT</p><h3>Subtitle Editor (${subsLoaded ? state.subs.cues.length : '—'} cues)</h3></div>
+          <span class="status ${subsBadgeClass}">${escapeHTML(subsBadgeLabel)}</span>
+        </div>
+        ${subsBodyHTML}
       </div>`;
 
     const audioEl = $('#studio-audio-el');
@@ -1509,7 +2069,10 @@
       drawWaveform(wfCanvas, state.audio.peaks, state.audio.duration ? state.audio.currentTime / state.audio.duration : 0);
       const live = state.subs.cues.find(c => state.audio.currentTime >= c.start && state.audio.currentTime < c.end);
       const liveEl = $('#studio-sub-live');
-      if (liveEl) liveEl.textContent = live?.text || 'Live subtitle preview synced to playback';
+      if (liveEl) {
+        liveEl.classList.toggle('is-placeholder', !live?.text);
+        liveEl.textContent = live?.text || 'Live subtitle preview synced to playback';
+      }
     });
     wfCanvas.addEventListener('click', e => {
       if (!audioEl.duration) return;
@@ -1558,6 +2121,14 @@
       renderAudioSubsPanel();
     });
 
+    if (!subsLoaded) {
+      $('#sub-load-retry')?.addEventListener('click', async () => {
+        await loadSubtitlesData();
+        $('#sub-add, #sub-load-retry')?.focus();
+      });
+      return;
+    }
+
     $('#sub-add').addEventListener('click', () => {
       const last = state.subs.cues[state.subs.cues.length - 1];
       const start = last ? last.end + 0.1 : 0;
@@ -1595,9 +2166,11 @@
       renderAudioSubsPanel();
     });
     $('#sub-export-srt').addEventListener('click', () => {
+      if (!isSubsLoaded()) return showToast('Subtitles are not loaded yet. Wait or retry before exporting.', 'error');
       if (!blockedByCueTime()) downloadText(`${state.projectId}.srt`, formatSRT(state.subs.cues));
     });
     $('#sub-export-vtt').addEventListener('click', () => {
+      if (!isSubsLoaded()) return showToast('Subtitles are not loaded yet. Wait or retry before exporting.', 'error');
       if (!blockedByCueTime()) downloadText(`${state.projectId}.vtt`, formatVTT(state.subs.cues, state.subs.style), 'text/vtt;charset=utf-8');
     });
     const preview = $('#studio-sub-live');
@@ -1624,6 +2197,7 @@
       applyStyle();
     });
     $('#sub-save-btn').addEventListener('click', async () => {
+      if (!isSubsLoaded()) return showToast('Subtitles are not loaded yet. Wait or retry before saving.', 'error');
       if (blockedByCueTime()) return;
       const projectId = state.projectId;
       const saveSeq = state.subs.editSeq;
@@ -1659,7 +2233,8 @@
           inp.removeAttribute('aria-describedby');
         }
         markSubsDirty();
-        $(`#cue-error-${idx}`).textContent = cueTimeError(c);
+        const errEl = $(`#cue-error-${idx}`);
+        if (errEl) errEl.textContent = cueTimingBlockingError(c);
         refreshCueDiagnostics();
       });
     });
@@ -1779,7 +2354,13 @@
     panel.querySelectorAll('[data-exp-run]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const exportKind = btn.dataset.expRun;
-        if (exportKind.startsWith('subtitles_') && blockedByCueTime()) return;
+        if (exportKind.startsWith('subtitles_')) {
+          if (!isSubsLoaded()) {
+            showToast('Subtitles are not loaded yet. Load the subtitles in Audio & Subtitles before exporting.', 'error');
+            return;
+          }
+          if (blockedByCueTime()) return;
+        }
         try {
           const payload = {
             exportKind,
@@ -1787,8 +2368,8 @@
             preset: $('#exp-preset').value,
             // Without it the server exports the saved script of the project.
             body: isScriptLoaded() ? state.script.body : undefined,
-            cues: state.subs.cues,
-            style: state.subs.style
+            cues: exportKind.startsWith('subtitles_') ? state.subs.cues : undefined,
+            style: exportKind.startsWith('subtitles_') ? state.subs.style : undefined
           };
           const res = await api('/api/studio/exports', { method: 'POST', body: JSON.stringify(payload) });
           await loadExportsData();
@@ -1846,6 +2427,19 @@
     if (!form) return;
     const summary = $('#wizard-summary');
     const pathInput = form.querySelector('input[name="creationPath"]');
+    const banner = $('#wizard-draft-banner');
+    let draftCheckSeq = 0;
+    let offeredDraft = null;
+
+    const setWizardPath = value => {
+      const next = String(value || 'topic');
+      if (pathInput) pathInput.value = next;
+      $$('[data-wizard-path]').forEach(b => {
+        const active = b.dataset.wizardPath === next;
+        b.classList.toggle('active', active);
+        b.setAttribute('aria-pressed', String(active));
+      });
+    };
 
     const updateSummary = () => {
       if (!summary) return;
@@ -1868,10 +2462,127 @@
         </ul>`;
     };
 
+    const renderDraftBanner = () => {
+      if (!banner) return;
+      if (!offeredDraft) {
+        banner.classList.add('hidden');
+        banner.replaceChildren();
+        return;
+      }
+      const { sourceLabel, updatedAt } = offeredDraft;
+      const when = updatedAt ? new Date(updatedAt).toLocaleString() : 'earlier';
+      banner.classList.remove('hidden');
+      banner.innerHTML = `
+        <span>Saved ${escapeHTML(sourceLabel)} wizard draft from ${escapeHTML(when)}.</span>
+        <div class="inline-actions">
+          <button type="button" class="button secondary small" id="wizard-draft-resume">Resume draft</button>
+          <button type="button" class="button ghost small" id="wizard-draft-discard">Discard draft</button>
+        </div>`;
+      $('#wizard-draft-resume')?.addEventListener('click', () => {
+        if (!offeredDraft) return;
+        const payload = offeredDraft.payload || {};
+        draftCheckSeq += 1;
+        setWizardPath(payload.creationPath || 'topic');
+        for (const [key, value] of Object.entries(payload)) {
+          if (key === 'savedAt' || key === 'creationPath') continue;
+          const field = form.elements.namedItem(key);
+          if (!field || typeof field.value !== 'string') continue;
+          if (field.tagName === 'SELECT') {
+            if (Array.from(field.options).some(opt => opt.value === String(value ?? ''))) {
+              field.value = String(value);
+            }
+          } else {
+            field.value = String(value ?? '');
+          }
+        }
+        updateSummary();
+        offeredDraft = null;
+        renderDraftBanner();
+        showToast('Draft restored. Review details before starting generation.');
+      });
+      $('#wizard-draft-discard')?.addEventListener('click', async () => {
+        draftCheckSeq += 1;
+        const hadLocal = Boolean(offeredDraft?.hasLocal);
+        const hadServer = Boolean(offeredDraft?.hasServer);
+        offeredDraft = null;
+        renderDraftBanner();
+        if (hadLocal) safeStorageRemove('yaa_wizard_incomplete_draft');
+        let serverDeleteFailed = false;
+        if (hadServer) {
+          try {
+            await api('/api/studio/drafts/wizard_latest', { method: 'DELETE' });
+          } catch {
+            serverDeleteFailed = true;
+          }
+        }
+        if (serverDeleteFailed) {
+          showToast('Local draft discarded, but server draft could not be deleted.', 'warning');
+        } else {
+          showToast('Saved wizard draft discarded.');
+        }
+      });
+    };
+
+    const draftTimeMs = raw => {
+      const t = Date.parse(raw || '');
+      return Number.isFinite(t) ? t : 0;
+    };
+
+    const checkWizardDraft = async () => {
+      const reqSeq = ++draftCheckSeq;
+      const localRaw = safeStorageGet('yaa_wizard_incomplete_draft');
+      const localPayload = localRaw && typeof localRaw === 'object' && !Array.isArray(localRaw) ? localRaw : null;
+      let serverDraft = null;
+      try {
+        const res = await api('/api/studio/drafts/wizard_latest');
+        if (reqSeq !== draftCheckSeq) return;
+        const result = res?.result;
+        if (result && result.payload && typeof result.payload === 'object' && !Array.isArray(result.payload)) {
+          serverDraft = result;
+        }
+      } catch {
+        if (reqSeq !== draftCheckSeq) return;
+        serverDraft = null;
+      }
+      if (!localPayload && !serverDraft) {
+        offeredDraft = null;
+        renderDraftBanner();
+        return;
+      }
+      if (localPayload && serverDraft) {
+        const localMs = draftTimeMs(localPayload.savedAt);
+        const serverMs = draftTimeMs(serverDraft.updatedAt);
+        const useServer = serverMs > localMs;
+        offeredDraft = {
+          payload: useServer ? serverDraft.payload : localPayload,
+          updatedAt: useServer ? serverDraft.updatedAt : localPayload.savedAt,
+          sourceLabel: 'local and server',
+          hasLocal: true,
+          hasServer: true
+        };
+      } else if (serverDraft) {
+        offeredDraft = {
+          payload: serverDraft.payload,
+          updatedAt: serverDraft.updatedAt,
+          sourceLabel: 'server',
+          hasLocal: false,
+          hasServer: true
+        };
+      } else {
+        offeredDraft = {
+          payload: localPayload,
+          updatedAt: localPayload.savedAt,
+          sourceLabel: 'local browser',
+          hasLocal: true,
+          hasServer: false
+        };
+      }
+      renderDraftBanner();
+    };
+
     $$('[data-wizard-path]').forEach(btn => {
       btn.addEventListener('click', () => {
-        $$('[data-wizard-path]').forEach(b => b.classList.toggle('active', b === btn));
-        if (pathInput) pathInput.value = btn.dataset.wizardPath;
+        setWizardPath(btn.dataset.wizardPath);
         updateSummary();
       });
     });
@@ -1879,9 +2590,14 @@
     form.addEventListener('input', updateSummary);
     updateSummary();
 
+    $('#generate-button')?.addEventListener('click', () => { void checkWizardDraft(); });
+    void checkWizardDraft();
+
     $('#wizard-save-draft')?.addEventListener('click', async () => {
+      draftCheckSeq += 1;
       const data = Object.fromEntries(new FormData(form).entries());
-      const savedLocally = safeStorageSet('yaa_wizard_incomplete_draft', { ...data, savedAt: new Date().toISOString() });
+      const savedAt = new Date().toISOString();
+      const savedLocally = safeStorageSet('yaa_wizard_incomplete_draft', { ...data, savedAt });
       try {
         await api('/api/studio/drafts/wizard_latest', { method: 'PUT', body: JSON.stringify({ payload: data }) });
         showToast('Incomplete video draft saved.');

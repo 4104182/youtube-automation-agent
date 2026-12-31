@@ -15,6 +15,9 @@ function registerCreatorStudioAPI(studio, protect) {
       const body = { error: status >= 500 ? 'Internal studio error' : error.message };
       if (error.currentRevision !== undefined) body.currentRevision = error.currentRevision;
       if (error.linkedProductions !== undefined) body.linkedProductions = error.linkedProductions;
+      if (error.code !== undefined) body.code = error.code;
+      if (error.ownerProductionId !== undefined) body.ownerProductionId = error.ownerProductionId;
+      if (error.issues !== undefined) body.issues = error.issues;
       return res.status(status).json(body);
     }
   };
@@ -67,13 +70,15 @@ function registerCreatorStudioAPI(studio, protect) {
   studio.app.get(`${base}/assets/:assetId/waveform`, handle(req => service.computeWaveform(req.params.assetId, req.query.bins)));
 
   // Thumbnail Studio
-  studio.app.get(`${base}/thumbnails`, handle(() => service.listThumbnails()));
-  studio.app.post(`${base}/thumbnails`, protect, handle(req => service.saveThumbnailProject(req.body)));
+  studio.app.get(`${base}/thumbnails`, handle(req => service.listThumbnails(req.query)));
+  studio.app.post(`${base}/thumbnails`, protect, handle(req => service.saveThumbnailProject(req.body, { requireBaseRevision: true })));
   studio.app.post(
     `${base}/thumbnails/:id/export`,
     protect,
     express.raw({ type: ['image/png', 'image/jpeg', 'application/octet-stream'], limit: '30mb' }),
-    handle(req => service.exportThumbnailImage(req.params.id, req.body, req.get('x-export-format') || 'png'))
+    handle(req => service.exportThumbnailImage(req.params.id, req.body, req.get('x-export-format') || 'png', {
+      productionId: req.get('x-production-id')
+    }))
   );
 
   // Subtitle Editor
