@@ -5,6 +5,16 @@ const chalk = require('chalk');
 const http = require('http');
 const { URL } = require('url');
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[ch]);
+}
+
 class ModernAuth {
   constructor() {
     this.credentialsPath = path.join(__dirname, 'config', 'credentials.json');
@@ -58,15 +68,16 @@ class ModernAuth {
       console.log(chalk.cyan('🔗 Please visit this URL to authorize:'));
       console.log(chalk.blue(authUrl));
 
-      // Best effort: open the URL in the default browser
-      const { exec } = require('child_process');
+      // Best effort: open the URL in the default browser without invoking a shell
+      const { execFile } = require('child_process');
       const openCommands = {
-        win32: `start "" "${authUrl}"`,
-        darwin: `open "${authUrl}"`,
-        linux: `xdg-open "${authUrl}"`
+        win32: ['cmd.exe', ['/c', 'start', '""', authUrl]],
+        darwin: ['open', [authUrl]],
+        linux: ['xdg-open', [authUrl]]
       };
       if (openCommands[process.platform]) {
-        exec(openCommands[process.platform], () => {});
+        const [cmd, args] = openCommands[process.platform];
+        execFile(cmd, args, { windowsHide: true }, () => {});
       }
       console.log(chalk.yellow(`\n⚡ A temporary server is running on port ${redirect.port}`));
       console.log(chalk.yellow('After authorization, you\'ll be redirected automatically.'));
@@ -118,10 +129,10 @@ class ModernAuth {
         const error = url.searchParams.get('error');
         
         if (error) {
-          res.writeHead(400, { 'Content-Type': 'text/html' });
+          res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
           res.end(`
             <h1>❌ Authorization Error</h1>
-            <p>${error}</p>
+            <p>${escapeHtml(error)}</p>
             <p>You can close this window.</p>
           `);
           this.rejectAuth(new Error(`Authorization error: ${error}`));
@@ -137,7 +148,7 @@ class ModernAuth {
             fs.writeFileSync(this.tokensPath, JSON.stringify(tokenData, null, 2), { mode: 0o600 });
             fs.chmodSync(this.tokensPath, 0o600);
             
-            res.writeHead(200, { 'Content-Type': 'text/html' });
+            res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(`
               <html>
                 <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
@@ -154,16 +165,16 @@ class ModernAuth {
             this.resolveAuth(tokens);
             
           } catch (tokenError) {
-            res.writeHead(500, { 'Content-Type': 'text/html' });
+            res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(`
               <h1>❌ Token Exchange Failed</h1>
-              <p>${tokenError.message}</p>
+              <p>${escapeHtml(tokenError?.message || tokenError)}</p>
             `);
             this.rejectAuth(tokenError);
           }
         }
       } else {
-        res.writeHead(200, { 'Content-Type': 'text/html' });
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(`
           <html>
             <body style="font-family: Arial, sans-serif; text-align: center; padding: 50px;">
@@ -261,4 +272,4 @@ if (require.main === module) {
   runAuth();
 }
 
-module.exports = { ModernAuth };
+module.exports = { ModernAuth, escapeHtml };
