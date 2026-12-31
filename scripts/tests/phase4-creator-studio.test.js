@@ -321,6 +321,41 @@ test('WebVTT omits invalid font sizes and empty style blocks', () => {
   assert.equal(formatSRT(cues), '1\n00:00:00,000 --> 00:00:01,000\nExample\n');
 });
 
+test('subtitle exports require positive cue intervals and allow reading speed warnings', async t => {
+  const ctx = await makeIsolatedStudio('export-times');
+  t.after(() => ctx.cleanup());
+  // Keep input order different from timestamp order so the error identifies the cue in the editor.
+  const first = { start: 5, end: 6, text: 'Later' };
+  const kinds = ['subtitles_srt', 'subtitles_vtt'];
+  for (const exportKind of kinds) {
+    for (const end of [1, 2, 2.0004]) {
+      const cues = [first, { start: 2, end, text: 'Earlier' }];
+      await assert.rejects(ctx.service.createExport({ exportKind, cues }),
+        { status: 400, message: /Cue 2.*end.*after.*start/i });
+    }
+  }
+  for (const start of [null, '', -0.0001, 'bad']) {
+    const cues = [{ start, end: 1, text: 'Missing or invalid start' }];
+    await assert.rejects(ctx.service.createExport({ exportKind: 'subtitles_srt', cues }), { status: 400, message: /Cue 1/i });
+  }
+  await ctx.service.saveSubtitles('saved', { cues: [{ start: 3, end: 3, text: 'Saved cue' }] });
+  await assert.rejects(ctx.service.createExport({ exportKind: 'subtitles_vtt', productionId: 'saved' }),
+    { status: 400, message: /Cue 1/i });
+  assert.deepEqual(await ctx.service.listExports(), []);
+  assert.deepEqual(await fsp.readdir(ctx.service.exportsDir), []);
+
+  for (const exportKind of kinds) {
+    const cues = [first, { start: 2, end: 2.001, text: 'Fast' }];
+    const result = await ctx.service.createExport({ exportKind, cues });
+    assert.equal(result.verification.verified, true);
+    assert.equal(result.verification.issues, 1);
+    const row = await ctx.service.getExportRow(result.id);
+    const text = await fsp.readFile(path.join(ctx.service.exportsDir, row.relative_path), 'utf8');
+    const separator = exportKind === 'subtitles_srt' ? ',' : '.';
+    assert.ok(text.includes(`00:00:02${separator}000 --> 00:00:02${separator}001`));
+  }
+});
+
 test('oversized subtitles leave the prior revision intact', async t => {
   const ctx = await makeIsolatedStudio('cue-limit');
   t.after(() => ctx.cleanup());

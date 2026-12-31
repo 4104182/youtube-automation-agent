@@ -125,9 +125,18 @@ function parseTimestamp(value) {
   return hrs * 3600 + mins * 60 + secs + ms / 1000;
 }
 
-function formatTimestamp(seconds, separator = '.') {
+function timestampMilliseconds(seconds) {
   const safe = Math.max(0, Number(seconds) || 0);
-  const totalMs = Math.round(safe * 1000);
+  return Math.round(safe * 1000);
+}
+
+function exportTimeMs(seconds) {
+  if (typeof seconds !== 'number' && !(typeof seconds === 'string' && seconds.trim())) return NaN;
+  return Number(seconds) >= 0 ? timestampMilliseconds(seconds) : NaN;
+}
+
+function formatTimestamp(seconds, separator = '.') {
+  const totalMs = timestampMilliseconds(seconds);
   const hrs = Math.floor(totalMs / 3600000);
   const mins = Math.floor((totalMs % 3600000) / 60000);
   const secs = Math.floor((totalMs % 60000) / 1000);
@@ -826,6 +835,17 @@ class CreatorStudioService {
       const subDoc = productionId ? await this.getSubtitles(productionId) : { cues: [], style: {} };
       const cues = Array.isArray(input.cues) ? input.cues : subDoc.cues;
       if (!cues.length) throw httpError(400, 'No subtitle cues available to export');
+      // Check the actual file precision in editor order. validateCues sorts by start time.
+      for (const [i, cue] of cues.entries()) {
+        const start = exportTimeMs(cue?.start);
+        const end = exportTimeMs(cue?.end);
+        if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end)) {
+          throw httpError(400, `Cue ${i + 1} needs valid, nonnegative start and end times.`);
+        }
+        if (end <= start) {
+          throw httpError(400, `Cue ${i + 1} must end after its start at millisecond precision.`);
+        }
+      }
       const formatted = kind === 'subtitles_srt' ? formatSRT(cues) : formatVTT(cues, input.style || subDoc.style);
       contentBuf = Buffer.from(formatted, 'utf8');
       fileName = `${sanitizeFileName(productionId || 'subtitles')}.${kind === 'subtitles_srt' ? 'srt' : 'vtt'}`;
