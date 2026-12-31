@@ -87,7 +87,9 @@
       language: 'en',
       cues: [],
       style: { fontSize: 28, textColor: '#FFFFFF', backgroundColor: '#000000', outline: true, position: 'bottom', align: 'center' },
-      search: ''
+      search: '',
+      dirty: false,
+      editSeq: 0
     },
     exports: []
   };
@@ -253,7 +255,8 @@
     const select = $('#studio-project-select');
     if (select) {
       select.addEventListener('change', async () => {
-        if (state.script.dirty && !confirm('You have unsaved script changes. Switch project anyway?')) {
+        const unsaved = [state.script.dirty && 'script', state.subs.dirty && 'subtitle'].filter(Boolean);
+        if (unsaved.length && !confirm(`You have unsaved ${unsaved.join(' and ')} changes. Switch project anyway?`)) {
           select.value = state.projectId;
           return;
         }
@@ -263,7 +266,7 @@
     }
 
     window.addEventListener('beforeunload', event => {
-      if (state.script.dirty) {
+      if (state.script.dirty || state.subs.dirty) {
         event.preventDefault();
         event.returnValue = '';
       }
@@ -1224,17 +1227,36 @@
   }
 
   // ---------- 4. Audio & Subtitles Workspace ----------
+  function defaultSubsStyle() {
+    return { fontSize: 28, textColor: '#FFFFFF', backgroundColor: '#000000', outline: true, position: 'bottom', align: 'center' };
+  }
+
+  function markSubsDirty() {
+    state.subs.editSeq += 1;
+    state.subs.dirty = true;
+  }
+
   async function loadSubtitlesData() {
+    const requestedProjectId = state.projectId;
     try {
-      const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`);
+      const res = await api(`/api/studio/projects/${encodeURIComponent(requestedProjectId)}/subtitles`);
+      if (state.projectId !== requestedProjectId) return;
       const d = res.result || {};
       state.subs.revision = d.revision || 0;
       state.subs.language = d.language || 'en';
       state.subs.cues = Array.isArray(d.cues) ? d.cues : [];
-      state.subs.style = d.style || state.subs.style;
+      state.subs.style = d.style || defaultSubsStyle();
+      state.subs.dirty = false;
+      state.subs.editSeq += 1;
       state.audio.timingSource = d.timingSource || 'estimated';
     } catch {
+      if (state.projectId !== requestedProjectId) return;
+      state.subs.revision = 0;
+      state.subs.language = 'en';
       state.subs.cues = [];
+      state.subs.style = defaultSubsStyle();
+      state.subs.dirty = false;
+      state.subs.editSeq += 1;
     }
   }
 
@@ -1466,14 +1488,17 @@
       const last = state.subs.cues[state.subs.cues.length - 1];
       const start = last ? last.end + 0.1 : 0;
       state.subs.cues.push({ id: `cue_${Date.now().toString(36)}`, start, end: start + 3, text: 'New subtitle line' });
+      markSubsDirty();
       renderAudioSubsPanel();
     });
     const shiftAll = delta => {
+      if (!state.subs.cues.length) return;
       const blocked = state.subs.cues.findIndex(c => c.start + delta < 0 || c.end + delta < 0);
       if (blocked >= 0) return showToast(`Cue ${blocked + 1} would move before zero. No cues were shifted.`, 'warning');
       state.subs.cues = state.subs.cues.map(c => ({ ...c, start: c.start + delta, end: c.end + delta }));
+      markSubsDirty();
       renderAudioSubsPanel();
-      if (state.subs.cues.length) showToast(`Shifted all cues by ${delta} seconds.`);
+      showToast(`Shifted all cues by ${delta} seconds.`);
     };
     $('#sub-offset-btn').addEventListener('click', () => shiftAll(0.5));
     $('#sub-offset-neg').addEventListener('click', () => shiftAll(-0.5));
@@ -1491,6 +1516,7 @@
       if (invalidBlock && cues.length) return showToast(`Invalid subtitle block ${invalidBlock}. Current subtitles kept.`, 'error');
       if (!cues.length) return showToast('No subtitle cues found. Current subtitles kept.', 'error');
       state.subs.cues = cues;
+      markSubsDirty();
       showToast(`Imported ${cues.length} subtitle cues.`);
       renderAudioSubsPanel();
     });
@@ -1510,53 +1536,74 @@
     applyStyle();
     $('#sub-style-size').addEventListener('input', e => {
       state.subs.style.fontSize = subtitleFontSize(e.target.value);
+      markSubsDirty();
       applyStyle();
     });
     $('#sub-style-color').addEventListener('input', e => {
       state.subs.style.textColor = e.target.value;
+      markSubsDirty();
       applyStyle();
     });
     $('#sub-style-bg').addEventListener('input', e => {
       state.subs.style.backgroundColor = e.target.value;
+      markSubsDirty();
       applyStyle();
     });
     $('#sub-save-btn').addEventListener('click', async () => {
       if (blockedByCueTime()) return;
+      const projectId = state.projectId;
+      const saveSeq = state.subs.editSeq;
       try {
-        const saved = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
+        const saved = await api(`/api/studio/projects/${encodeURIComponent(projectId)}/subtitles`, {
           method: 'PUT',
           body: JSON.stringify({ baseRevision: state.subs.revision, language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
         });
+        if (state.projectId !== projectId) return;
         state.subs.revision = saved.result.revision;
+        if (state.subs.editSeq === saveSeq) state.subs.dirty = false;
         showToast('Subtitles saved.');
       } catch (err) { showToast(err.message, 'error'); }
     });
-    panel.querySelectorAll('[data-cue-start], [data-cue-end]').forEach(inp => inp.addEventListener('change', () => {
-      const side = inp.dataset.cueStart === undefined ? 'end' : 'start';
-      const idx = state.subs.cues.findIndex(x => x.id === (inp.dataset.cueStart ?? inp.dataset.cueEnd));
-      if (idx < 0) return;
-      const c = state.subs.cues[idx];
-      const val = parseTs(inp.value);
-      if (val === null) {
-        c[`${side}Draft`] = inp.value;
-        inp.setAttribute('aria-invalid', 'true');
-        inp.setAttribute('aria-describedby', `cue-error-${idx}`);
-      } else {
-        c[side] = val;
-        delete c[`${side}Draft`];
-        inp.removeAttribute('aria-invalid');
-        inp.removeAttribute('aria-describedby');
-      }
-      $(`#cue-error-${idx}`).textContent = cueTimeError(c);
-      refreshCueDiagnostics();
-    }));
+    panel.querySelectorAll('[data-cue-start], [data-cue-end]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        markSubsDirty();
+      });
+      inp.addEventListener('change', () => {
+        const side = inp.dataset.cueStart === undefined ? 'end' : 'start';
+        const idx = state.subs.cues.findIndex(x => x.id === (inp.dataset.cueStart ?? inp.dataset.cueEnd));
+        if (idx < 0) return;
+        const c = state.subs.cues[idx];
+        const val = parseTs(inp.value);
+        if (val === null) {
+          c[`${side}Draft`] = inp.value;
+          inp.setAttribute('aria-invalid', 'true');
+          inp.setAttribute('aria-describedby', `cue-error-${idx}`);
+        } else {
+          c[side] = val;
+          delete c[`${side}Draft`];
+          inp.removeAttribute('aria-invalid');
+          inp.removeAttribute('aria-describedby');
+        }
+        markSubsDirty();
+        $(`#cue-error-${idx}`).textContent = cueTimeError(c);
+        refreshCueDiagnostics();
+      });
+    });
     panel.querySelectorAll('[data-cue-text]').forEach(inp => inp.addEventListener('input', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueText);
-      if (c) c.text = inp.value;
+      if (c) {
+        c.text = inp.value;
+        markSubsDirty();
+      }
       refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-del]').forEach(btn => btn.addEventListener('click', () => {
-      state.subs.cues = state.subs.cues.filter(x => x.id !== btn.dataset.cueDel); renderAudioSubsPanel();
+      const next = state.subs.cues.filter(x => x.id !== btn.dataset.cueDel);
+      if (next.length !== state.subs.cues.length) {
+        state.subs.cues = next;
+        markSubsDirty();
+      }
+      renderAudioSubsPanel();
     }));
     panel.querySelectorAll('[data-cue-split]').forEach(btn => btn.addEventListener('click', () => {
       const idx = state.subs.cues.findIndex(x => x.id === btn.dataset.cueSplit);
@@ -1577,6 +1624,7 @@
         { id: `${c.id}_a`, start: c.start, end: mid, text: words.slice(0, half).join(' ') },
         { id: `${c.id}_b`, start: mid, end: c.end, text: words.slice(half).join(' ') }
       );
+      markSubsDirty();
       renderAudioSubsPanel();
     }));
     panel.querySelectorAll('[data-cue-merge]').forEach(btn => btn.addEventListener('click', () => {
@@ -1590,6 +1638,7 @@
         end: Math.max(a.end, b.end),
         text: `${a.text} ${b.text}`.trim(),
       });
+      markSubsDirty();
       renderAudioSubsPanel();
     }));
   }

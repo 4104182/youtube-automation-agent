@@ -542,6 +542,130 @@ async function checkUnreadableCueTime(page) {
   assert.match(await readFile(await vtt.path(), 'utf8'), /\n00:00:01\.250 --> 00:00:02\.750.*\nFirst line\n/);
 }
 
+async function checkSubtitleUnsavedProjectSwitch(page) {
+  await page.route('**/api/studio/projects', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      success: true,
+      result: [{ id: 'sub_proj_b', title: 'Subtitle Project B' }]
+    })
+  }));
+  await page.reload();
+  await page.click('[data-studio-tab="audio"]');
+  await page.waitForSelector('#studio-project-select option[value="sub_proj_b"]', { state: 'attached' });
+
+  const select = page.locator('#studio-project-select');
+  const cueText = page.locator('[data-cue-text]');
+  const cueStart = page.locator('[data-cue-start]');
+  const cueEnd = page.locator('[data-cue-end]');
+  const toast = page.locator('#toast');
+  const beforeUnloadAllowed = () => page.evaluate(() => window.dispatchEvent(new window.Event('beforeunload', { cancelable: true })));
+  const switchTo = async (projectId, expectedCueCount) => {
+    await Promise.all([
+      page.waitForResponse(r => r.url().includes(`/api/studio/projects/${projectId}/subtitles`) && r.request().method() === 'GET'),
+      select.selectOption(projectId)
+    ]);
+    await page.waitForFunction(count => document.querySelectorAll('[data-cue-text]').length === count, expectedCueCount);
+  };
+
+  let nextDialogAction = 'dismiss';
+  const dialogs = [];
+  const onDialog = async dialog => {
+    dialogs.push({ type: dialog.type(), message: dialog.message() });
+    if (nextDialogAction === 'accept') await dialog.accept();
+    else await dialog.dismiss();
+  };
+  page.on('dialog', onDialog);
+  try {
+    // Clean subtitles start unguarded.
+    assert.equal(await cueText.count(), 0);
+    assert.equal(await beforeUnloadAllowed(), true);
+
+    // Adding a cue and editing text/timing guards project switch and beforeunload.
+    await page.click('#sub-add');
+    await cueText.fill('Unsaved');
+    await cueStart.fill('00:00:01.250');
+    await cueStart.blur();
+    await cueEnd.fill('00:00:04.500');
+    await cueEnd.blur();
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    // Cancelling project switch keeps text, timing, selection, and protection.
+    nextDialogAction = 'dismiss';
+    await select.selectOption('sub_proj_b');
+    assert.equal(dialogs.length, 1);
+    assert.equal(dialogs[0].type, 'confirm');
+    assert.match(dialogs[0].message, /unsaved subtitle changes/i);
+    assert.equal(await select.inputValue(), 'local_workspace');
+    assert.equal(await cueText.count(), 1);
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+    assert.equal(await cueStart.inputValue(), '00:00:01.250');
+    assert.equal(await cueEnd.inputValue(), '00:00:04.500');
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    // A failed save retains protection.
+    const failPut = '**/api/studio/projects/local_workspace/subtitles';
+    await page.route(failPut, route => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Subtitle save failed' })
+      });
+    });
+    await page.click('#sub-save-btn');
+    await toast.filter({ hasText: 'Subtitle save failed' }).waitFor();
+    await page.unroute(failPut);
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    await select.selectOption('sub_proj_b');
+    assert.equal(dialogs.length, 2);
+    assert.equal(await select.inputValue(), 'local_workspace');
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+
+    // A successful save clears protection and allows switching without confirmation.
+    const saveReq = page.waitForResponse(r => r.url().endsWith('/projects/local_workspace/subtitles') && r.request().method() === 'PUT');
+    await page.click('#sub-save-btn');
+    assert.ok((await saveReq).ok());
+    await toast.filter({ hasText: 'Subtitles saved.' }).waitFor();
+    assert.equal(await beforeUnloadAllowed(), true);
+
+    await switchTo('sub_proj_b', 0);
+    assert.equal(dialogs.length, 2);
+    assert.equal(await select.inputValue(), 'sub_proj_b');
+
+    // Returning to local_workspace keeps saved text and timing.
+    await switchTo('local_workspace', 1);
+    assert.equal(dialogs.length, 2);
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+    assert.equal(await cueStart.inputValue(), '00:00:01.250');
+    assert.equal(await cueEnd.inputValue(), '00:00:04.500');
+
+    // Explicit discard switches projects and drops unsaved edits.
+    await cueText.fill('Discard me');
+    await cueEnd.fill('00:00:05.000');
+    await cueEnd.blur();
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    nextDialogAction = 'accept';
+    await switchTo('sub_proj_b', 0);
+    assert.equal(dialogs.length, 3);
+    assert.match(dialogs[2].message, /unsaved subtitle changes/i);
+    assert.equal(await select.inputValue(), 'sub_proj_b');
+    assert.equal(await beforeUnloadAllowed(), true);
+
+    await switchTo('local_workspace', 1);
+    assert.equal(dialogs.length, 3);
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+    assert.equal(await cueStart.inputValue(), '00:00:01.250');
+    assert.equal(await cueEnd.inputValue(), '00:00:04.500');
+  } finally {
+    page.off('dialog', onDialog);
+    await page.unroute('**/api/studio/projects');
+  }
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -574,7 +698,7 @@ async function check() {
     }
     // Chromium can suppress the 11th rapid download in one tab. Isolate
     // subtitle scenarios while still downloading and reading every export.
-    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle]) {
+    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle, checkSubtitleUnsavedProjectSwitch]) {
       const audioPage = await browser.newPage();
       audioPage.on('pageerror', e => errors.push(e.message));
       try {
