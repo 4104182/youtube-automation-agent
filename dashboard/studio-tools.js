@@ -85,15 +85,7 @@
       volume: 1,
       timingSource: 'estimated'
     },
-    subs: {
-      revision: 0,
-      language: 'en',
-      cues: [],
-      style: { fontSize: 28, textColor: '#FFFFFF', backgroundColor: '#000000', outline: true, position: 'bottom', align: 'center' },
-      search: '',
-      dirty: false,
-      editSeq: 0
-    },
+    subs: newSubtitleState(DEFAULT_PROJECT_ID),
     exports: []
   };
 
@@ -1310,28 +1302,49 @@
     state.subs.dirty = true;
   }
 
+  function newSubtitleState(projectId) {
+    return {
+      projectId, status: 'loading', revision: 0, language: 'en', cues: [],
+      style: defaultSubsStyle(), dirty: false, editSeq: 0
+    };
+  }
+
+  function subtitlesReady() {
+    return state.subs.projectId === state.projectId && state.subs.status === 'ready';
+  }
+
   async function loadSubtitlesData() {
-    const requestedProjectId = state.projectId;
+    // Each read owns one editor, even if we switch away and back to the same project.
+    const subs = newSubtitleState(state.projectId);
+    state.subs = subs;
+    state.audio.timingSource = 'estimated';
+    if (state.activeTab === 'audio') renderAudioSubsPanel();
     try {
-      const res = await api(`/api/studio/projects/${encodeURIComponent(requestedProjectId)}/subtitles`);
-      if (state.projectId !== requestedProjectId) return;
-      const d = res.result || {};
-      state.subs.revision = d.revision || 0;
-      state.subs.language = d.language || 'en';
-      state.subs.cues = Array.isArray(d.cues) ? d.cues : [];
-      state.subs.style = d.style || defaultSubsStyle();
-      state.subs.dirty = false;
-      state.subs.editSeq += 1;
+      const res = await api(`/api/studio/projects/${encodeURIComponent(subs.projectId)}/subtitles`);
+      if (state.subs !== subs || state.projectId !== subs.projectId) return;
+      const d = res.result;
+      if (!Array.isArray(d?.cues) || !Number.isSafeInteger(d.revision) || d.revision < 0) {
+        throw new Error('Incomplete subtitle document');
+      }
+      subs.revision = d.revision;
+      subs.language = d.language || 'en';
+      subs.cues = d.cues;
+      subs.style = d.style || defaultSubsStyle();
       state.audio.timingSource = d.timingSource || 'estimated';
+      subs.status = 'ready';
     } catch {
-      if (state.projectId !== requestedProjectId) return;
-      state.subs.revision = 0;
-      state.subs.language = 'en';
-      state.subs.cues = [];
-      state.subs.style = defaultSubsStyle();
-      state.subs.dirty = false;
-      state.subs.editSeq += 1;
+      subs.status = 'failed';
     }
+    return subs;
+  }
+
+  function subtitleLoadNotice() {
+    if (state.subs.status !== 'failed') return '<p class="callout" role="status">Loading subtitles…</p>';
+    return `
+      <div class="callout" role="alert">
+        <p>Could not load subtitles for this project. Try again to edit or save captions.</p>
+        <button type="button" class="button secondary small" id="sub-load-retry">Try again</button>
+      </div>`;
   }
 
   const cueSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
@@ -1460,6 +1473,7 @@
         </div>
         <small class="muted-copy">Waveform source: ${escapeHTML(state.audio.peakSource)}. Amber lines mark subtitle cue boundaries. Windows System.Speech alignment stays preserved on Windows.</small>
       </div>
+      ${subtitlesReady() ? `
       <div class="panel">
         <div class="panel-heading">
           <div><p class="eyebrow">SRT &amp; WebVTT</p><h3>Subtitle Editor (${state.subs.cues.length} cues)</h3></div>
@@ -1495,7 +1509,7 @@
               <small class="cue-error danger-text" id="cue-error-${idx}" role="alert">${cueTimeError(c)}</small>
             </div>`).join('') : '<p class="empty">No subtitle cues yet. Add a cue or import an SRT/WebVTT file.</p>'}
         </div>
-      </div>`;
+      </div>` : subtitleLoadNotice()}`;
 
     const audioEl = $('#studio-audio-el');
     const wfCanvas = $('#studio-waveform');
@@ -1558,6 +1572,17 @@
       renderAudioSubsPanel();
     });
 
+    const subs = state.subs;
+    if (!subtitlesReady()) {
+      $('#sub-load-retry')?.addEventListener('click', async () => {
+        const loaded = await loadSubtitlesData();
+        if (state.subs !== loaded || state.activeTab !== 'audio') return;
+        renderAudioSubsPanel();
+        $('#sub-load-retry, #sub-add')?.focus();
+      });
+      return;
+    }
+
     $('#sub-add').addEventListener('click', () => {
       const last = state.subs.cues[state.subs.cues.length - 1];
       const start = last ? last.end + 0.1 : 0;
@@ -1586,6 +1611,7 @@
       } catch {
         return showToast('Could not read the file as UTF-8. Current subtitles kept.', 'error');
       }
+      if (state.subs !== subs) return;
       const { cues, invalidBlock } = parseSubsText(text);
       if (invalidBlock && cues.length) return showToast(`Invalid subtitle block ${invalidBlock}. Current subtitles kept.`, 'error');
       if (!cues.length) return showToast('No subtitle cues found. Current subtitles kept.', 'error');
@@ -1624,7 +1650,7 @@
       applyStyle();
     });
     $('#sub-save-btn').addEventListener('click', async () => {
-      if (blockedByCueTime()) return;
+      if (state.subs !== subs || !subtitlesReady() || blockedByCueTime()) return;
       const projectId = state.projectId;
       const saveSeq = state.subs.editSeq;
       try {
@@ -1632,7 +1658,7 @@
           method: 'PUT',
           body: JSON.stringify({ baseRevision: state.subs.revision, language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
         });
-        if (state.projectId !== projectId) return;
+        if (state.projectId !== projectId || state.subs !== subs) return;
         state.subs.revision = saved.result.revision;
         if (state.subs.editSeq === saveSeq) state.subs.dirty = false;
         showToast('Subtitles saved.');
@@ -1779,7 +1805,10 @@
     panel.querySelectorAll('[data-exp-run]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const exportKind = btn.dataset.expRun;
-        if (exportKind.startsWith('subtitles_') && blockedByCueTime()) return;
+        if (exportKind.startsWith('subtitles_')) {
+          if (!subtitlesReady()) return showToast('Load the subtitles in Audio & Subtitles before exporting.', 'warning');
+          if (blockedByCueTime()) return;
+        }
         try {
           const payload = {
             exportKind,
@@ -1787,8 +1816,8 @@
             preset: $('#exp-preset').value,
             // Without it the server exports the saved script of the project.
             body: isScriptLoaded() ? state.script.body : undefined,
-            cues: state.subs.cues,
-            style: state.subs.style
+            cues: subtitlesReady() ? state.subs.cues : undefined,
+            style: subtitlesReady() ? state.subs.style : undefined
           };
           const res = await api('/api/studio/exports', { method: 'POST', body: JSON.stringify(payload) });
           await loadExportsData();

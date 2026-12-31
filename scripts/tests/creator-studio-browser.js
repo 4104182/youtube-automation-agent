@@ -784,6 +784,85 @@ async function checkUnreadableCueTime(page) {
   assert.match(await readFile(await vtt.path(), 'utf8'), /\n00:00:01\.250 --> 00:00:02\.750.*\nFirst line\n/);
 }
 
+async function checkFailedSubtitleLoad(page) {
+  const select = page.locator('#studio-project-select');
+  const caption = page.locator('[data-cue-text]');
+  const retry = page.locator('#sub-load-retry');
+  const saves = [];
+  let fail = true;
+  let gate;
+  await page.route('**/api/studio/projects', route => route.fulfill({
+    json: { result: [{ id: 'saved_captions', title: 'Saved captions' }, { id: 'empty_captions', title: 'Empty captions' }] }
+  }));
+  await page.route('**/api/studio/projects/saved_captions/subtitles', async route => {
+    if (route.request().method() === 'PUT') {
+      saves.push(route.request().postDataJSON());
+      return route.fulfill({ json: { result: { revision: 8 } } });
+    }
+    await gate;
+    if (fail) return route.fulfill({ status: 503, json: { error: 'Subtitles unavailable' } });
+    await route.fulfill({ json: { result: {
+      revision: 7, language: 'fr', cues: [{ id: 'saved', start: 0, end: 2, text: 'Bonjour' }]
+    } } });
+  });
+  await page.reload();
+  await page.click('[data-studio-tab="audio"]');
+  await page.locator('#sub-add').waitFor();
+
+  const previousSave = await page.locator('#sub-save-btn').elementHandle();
+  const failed = page.waitForResponse(r => r.url().endsWith('/saved_captions/subtitles') && r.status() === 503);
+  await select.selectOption('saved_captions');
+  await failed;
+  await page.locator('#sub-load-retry, #sub-save-btn').first().waitFor();
+  assert.equal(await page.locator('#sub-save-btn').count(), 0, 'a failed read must not offer to save an empty document');
+  assert.equal(await page.locator('#sub-add, #sub-import-file').count(), 0);
+  await retry.waitFor();
+  assert.ok(await page.isEnabled('#aud-rate'));
+  await previousSave.evaluate(button => button.click());
+  await page.click('[data-studio-tab="exports"]');
+  await page.click('[data-exp-run="subtitles_srt"]');
+  await page.locator('#toast').filter({ hasText: 'Load the subtitles' }).waitFor();
+  await page.click('[data-studio-tab="audio"]');
+  const failedAgain = page.waitForResponse(r => r.url().endsWith('/saved_captions/subtitles') && r.status() === 503);
+  await retry.click();
+  await failedAgain;
+  await retry.waitFor();
+  assert.equal(saves.length, 0);
+
+  fail = false;
+  await retry.click();
+  await caption.waitFor();
+  assert.equal(await caption.inputValue(), 'Bonjour');
+  await caption.fill('Bonjour !');
+  await page.click('#sub-save-btn');
+  await page.locator('#toast').filter({ hasText: 'Subtitles saved.' }).waitFor();
+  assert.equal(saves.length, 1);
+  assert.equal(saves[0].baseRevision, 7);
+  assert.equal(saves[0].language, 'fr');
+  assert.equal(saves[0].cues[0].text, 'Bonjour !');
+
+  // A real empty document is editable. A late reply for another project cannot replace it.
+  await select.selectOption('empty_captions');
+  await page.locator('#studio-panel-audio .empty').filter({ hasText: 'No subtitle cues' }).waitFor();
+  assert.ok(await page.isEnabled('#sub-save-btn'));
+  let release;
+  gate = new Promise(resolve => { release = resolve; });
+  const pending = page.waitForRequest(r => r.url().endsWith('/saved_captions/subtitles'));
+  await select.selectOption('saved_captions');
+  await pending;
+  assert.equal(await page.locator('#sub-save-btn').count(), 0);
+  await select.selectOption('empty_captions');
+  await page.click('#sub-add');
+  await caption.fill('Keep this edit');
+  const late = page.waitForResponse(r => r.url().endsWith('/saved_captions/subtitles'));
+  release();
+  await (await late).finished();
+  await page.click('[data-studio-tab="exports"]');
+  await page.click('[data-studio-tab="audio"]');
+  assert.equal(await caption.inputValue(), 'Keep this edit');
+  assert.equal(saves.length, 1);
+}
+
 async function checkSubtitleUnsavedProjectSwitch(page) {
   await page.route('**/api/studio/projects', route => route.fulfill({
     status: 200,
@@ -965,7 +1044,7 @@ async function check() {
     await failedPage.close();
     // Chromium can suppress the 11th rapid download in one tab. Isolate
     // subtitle scenarios while still downloading and reading every export.
-    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle, checkSubtitleUnsavedProjectSwitch]) {
+    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle, checkFailedSubtitleLoad, checkSubtitleUnsavedProjectSwitch]) {
       const audioPage = await browser.newPage();
       audioPage.on('pageerror', e => errors.push(e.message));
       try {
