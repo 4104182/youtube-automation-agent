@@ -36,6 +36,7 @@
       redoStack: [],
       dirty: false,
       saveTimer: null,
+      pendingDraft: null,
       compareRev: null,
       recoveryDraft: null
     },
@@ -258,6 +259,7 @@
           return;
         }
         state.projectId = select.value || DEFAULT_PROJECT_ID;
+        setSaveStatus('Ready');
         await loadProjectData();
       });
     }
@@ -326,6 +328,8 @@
 
   // ---------- 1. Script Studio ----------
   async function loadScriptData() {
+    // Loading replaces the script, so an edit that still waits for its autosave is saved first.
+    savePendingDraft();
     try {
       const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`);
       const data = res.result || {};
@@ -355,37 +359,36 @@
   }
 
   function scheduleScriptAutosave() {
+    const { title, body, language, direction, paceWpm, baseRevision } = state.script;
     state.script.dirty = true;
     setSaveStatus('Unsaved changes', 'warning');
     clearTimeout(state.script.saveTimer);
-    state.script.saveTimer = setTimeout(async () => {
-      const savedLocally = safeStorageSet(`yaa_script_draft_${state.projectId}`, {
-        title: state.script.title,
-        body: state.script.body,
-        language: state.script.language,
-        direction: state.script.direction,
-        paceWpm: state.script.paceWpm,
-        baseRevision: state.script.baseRevision,
-        updatedAt: new Date().toISOString()
+    // Copied now, because another project can be open when the timer runs.
+    state.script.pendingDraft = { projectId: state.projectId, baseRevision, payload: { title, body, language, direction, paceWpm } };
+    state.script.saveTimer = setTimeout(savePendingDraft, 900);
+  }
+
+  async function savePendingDraft() {
+    const draft = state.script.pendingDraft;
+    if (!draft) return;
+    clearTimeout(state.script.saveTimer);
+    state.script.pendingDraft = null;
+    const { projectId, baseRevision, payload } = draft;
+    const report = (label, kind) => { if (state.projectId === projectId) setSaveStatus(label, kind); };
+    const savedLocally = safeStorageSet(`yaa_script_draft_${projectId}`, { ...payload, baseRevision, updatedAt: new Date().toISOString() });
+    report('Saving draft…', 'unverified');
+    try {
+      await api(`/api/studio/drafts/${encodeURIComponent(`script_${projectId}`)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ productionId: projectId, baseRevision, payload })
       });
-      setSaveStatus('Saving draft…', 'unverified');
-      try {
-        await api(`/api/studio/drafts/${encodeURIComponent(`script_${state.projectId}`)}`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            productionId: state.projectId,
-            baseRevision: state.script.baseRevision,
-            payload: { title: state.script.title, body: state.script.body, language: state.script.language, direction: state.script.direction, paceWpm: state.script.paceWpm }
-          })
-        });
-        // Only the browser copy is offered again after a reload.
-        if (savedLocally) setSaveStatus(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
-        else setSaveStatus('Saved on the server, not in this browser', 'warning');
-      } catch {
-        if (savedLocally) setSaveStatus('Saved locally in browser', 'warning');
-        else setSaveStatus('Not saved. Copy or download the script.', 'failed');
-      }
-    }, 900);
+      // Only the browser copy is offered again after a reload.
+      if (savedLocally) report(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
+      else report('Saved on the server, not in this browser', 'warning');
+    } catch {
+      if (savedLocally) report('Saved locally in browser', 'warning');
+      else report('Not saved. Copy or download the script.', 'failed');
+    }
   }
 
   function renderScriptPanel() {
@@ -624,6 +627,7 @@
       fullscreen.focus();
     };
     $('#scr-save-rev').addEventListener('click', async () => {
+      const included = state.script.pendingDraft;
       try {
         setSaveStatus('Saving revision…', 'unverified');
         const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`, {
@@ -640,6 +644,8 @@
           })
         });
         safeStorageRemove(`yaa_script_draft_${state.projectId}`);
+        // The revision already has this edit. A newer one is still saved as a draft.
+        if (state.script.pendingDraft === included) state.script.pendingDraft = null;
         state.script.recoveryDraft = null;
         await loadScriptData();
         setSaveStatus(`Saved rev ${res.result?.revision ?? state.script.baseRevision}`, 'passed');
