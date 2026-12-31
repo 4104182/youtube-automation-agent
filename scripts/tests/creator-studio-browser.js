@@ -8,6 +8,11 @@ async function exportSrt(page) {
   return readFile(await download.path(), 'utf8');
 }
 
+async function exportVtt(page) {
+  const [download] = await Promise.all([page.waitForEvent('download'), page.click('#sub-export-vtt')]);
+  return readFile(await download.path(), 'utf8');
+}
+
 async function checkLayerHistory(page) {
   const text = 'lyr_text_1', shape = 'lyr_shape_1';
   const layers = () => page.locator('[data-layer-select]').evaluateAll(items => items.map(el => el.dataset.layerSelect));
@@ -135,6 +140,42 @@ async function checkCueSplit(page) {
   await split.click();
   assert.equal(await exportSrt(page),
     '1\n00:00:00,000 --> 00:00:01,500\nThe last\n\n2\n00:00:01,500 --> 00:00:03,000\ntrain left\n');
+
+  const picker = page.locator('#sub-import-file');
+  const load = async (name, text, count) => {
+    await picker.setInputFiles({ name, mimeType: 'text/plain', buffer: Buffer.from(text) });
+    await page.locator('#toast').filter({ hasText: `Imported ${count} subtitle` }).waitFor();
+  };
+  const times = () => page.locator('[data-cue-start], [data-cue-end]').evaluateAll(fields => fields.map(field => field.value));
+
+  const oneMsSrt = '1\n00:00:00,000 --> 00:00:00,001\nTwo words\n';
+  await load('one-ms.srt', oneMsSrt, 1);
+  await split.click();
+  assert.equal(await cue.count(), 1);
+  assert.equal(await cue.inputValue(), 'Two words');
+  assert.match(await page.locator('#toast').innerText(), /2 ms/i);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001']);
+  assert.equal(await exportSrt(page), oneMsSrt);
+
+  const twoMsSrt = '1\n00:00:00,000 --> 00:00:00,002\nTwo words\n';
+  await load('two-ms.srt', twoMsSrt, 1);
+  await split.click();
+  assert.equal(await cue.count(), 2);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001', '00:00:00.001', '00:00:00.002']);
+
+  const expectedSplitSrt = '1\n00:00:00,000 --> 00:00:00,001\nTwo\n\n2\n00:00:00,001 --> 00:00:00,002\nwords\n';
+  const exportedSrt = await exportSrt(page);
+  assert.equal(exportedSrt, expectedSplitSrt);
+  await load('roundtrip.srt', exportedSrt, 2);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001', '00:00:00.001', '00:00:00.002']);
+  assert.equal(await exportSrt(page), expectedSplitSrt);
+
+  const exportedVtt = await exportVtt(page);
+  assert.match(exportedVtt, /00:00:00\.000 --> 00:00:00\.001/);
+  assert.match(exportedVtt, /00:00:00\.001 --> 00:00:00\.002/);
+  await load('roundtrip.vtt', exportedVtt, 2);
+  assert.deepEqual(await times(), ['00:00:00.000', '00:00:00.001', '00:00:00.001', '00:00:00.002']);
+  assert.equal(await exportSrt(page), expectedSplitSrt);
 }
 
 async function checkCueImport(page) {
@@ -167,6 +208,11 @@ async function checkCueImport(page) {
   assert.deepEqual(await selection(), [2, 6]);
   assert.equal(await exportSrt(page), before);
 
+  await upload('mixed.srt', draft.replace('00:00:02,000 -->', 'invalid -->'));
+  await page.locator('#toast').filter({ hasText: /block 2|Imported 1 subtitle/i }).waitFor();
+  assert.match(await page.locator('#toast').innerText(), /block 2/i);
+  assert.equal(await exportSrt(page), before);
+
   const srt = `${prefix}\uFFFD\n`;
   await upload('captions.srt', srt);
   await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
@@ -175,7 +221,7 @@ async function checkCueImport(page) {
   await upload('empty.vtt', 'WEBVTT\n\nNOTE no cues\n');
   await page.locator('#toast').filter({ hasText: /no subtitle cues/i }).waitFor();
   assert.equal(await exportSrt(page), srt);
-  await upload('valid.vtt', 'WEBVTT\n\n00:00:07.125 --> 00:00:08.500\n日本語\n');
+  await upload('valid.vtt', 'WEBVTT\n\nNOTE editor note\n\n00:00:07.125 --> 00:00:08.500\n日本語\n');
   await page.locator('#toast').filter({ hasText: 'Imported 1 subtitle' }).waitFor();
   assert.equal(await exportSrt(page), '1\n00:00:07,125 --> 00:00:08,500\n日本語\n');
 }
@@ -248,6 +294,7 @@ async function checkSceneBreakHistory(page) {
 async function checkScriptImport(page) {
   const body = page.locator('#scr-body');
   const count = page.locator('#scr-chars');
+  const before = await body.inputValue();
   const text = 'First\n\nSecond\n日本語';
   await page.locator('#scr-import-file').setInputFiles({
     name: 'paragraphs.txt', mimeType: 'text/plain', buffer: Buffer.from('First\r\n\r\nSecond\r日本語')
@@ -255,6 +302,15 @@ async function checkScriptImport(page) {
   await page.locator('#toast').filter({ hasText: 'Imported paragraphs.txt' }).waitFor();
   assert.equal(await body.inputValue(), text);
   assert.equal(await count.textContent(), String([...text].length));
+
+  await page.click('#scr-undo');
+  assert.equal(await body.inputValue(), before);
+  await page.locator('#scr-import-file').setInputFiles({
+    name: 'invalid.txt', mimeType: 'text/plain', buffer: Buffer.from([0xff])
+  });
+  await page.locator('#toast').filter({ hasText: 'valid UTF-8' }).waitFor();
+  await page.click('#scr-redo');
+  assert.equal(await body.inputValue(), text);
 
   const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
   await page.click('#scr-save-rev');
@@ -265,6 +321,48 @@ async function checkScriptImport(page) {
   await page.locator('#toast').filter({ hasText: 'Saved script revision' }).waitFor();
   await body.fill(text + '!');
   assert.equal(await count.textContent(), String([...text].length + 1));
+}
+
+async function checkScriptRecovery(page) {
+  const title = page.locator('#scr-title');
+  const body = page.locator('#scr-body');
+  const restore = page.locator('#scr-recover-yes');
+  const savedTitle = await title.inputValue();
+  const savedBody = await body.inputValue();
+  for (const [name, text] of [['Title only', savedBody], [savedTitle, ''], [savedTitle, savedBody]]) {
+    await title.fill(name);
+    await body.fill(text);
+    await page.locator('#studio-save-status').filter({ hasText: /^Draft autosaved / }).waitFor();
+    await page.reload();
+    await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, savedBody);
+    if (name === savedTitle && text === savedBody) {
+      assert.equal(await restore.count(), 0);
+    } else {
+      assert.equal(await restore.count(), 1);
+      await restore.click();
+      assert.equal(await title.inputValue(), name);
+      assert.equal(await body.inputValue(), text);
+    }
+  }
+}
+
+async function checkRecoveryHistory(page) {
+  const body = page.locator('#scr-body');
+  const recovered = 'Recovered draft';
+  await body.fill(recovered);
+  await page.locator('#studio-save-status').filter({ hasText: /^Draft autosaved / }).waitFor();
+  await page.reload();
+  await page.locator('#scr-recover-yes').waitFor();
+  await body.fill('Stale edit');
+  await page.click('#scr-undo');
+  await page.click('#scr-recover-yes');
+  await page.click('#scr-redo');
+  assert.equal(await body.inputValue(), recovered);
+  await body.fill('New edit');
+  await page.click('#scr-undo');
+  assert.equal(await body.inputValue(), recovered);
+  await page.click('#scr-redo');
+  assert.equal(await body.inputValue(), 'New edit');
 }
 
 async function checkAutosave(page) {
@@ -347,6 +445,103 @@ async function checkCueTimingRefresh(page) {
   assert.equal(await page.locator('#studio-panel-audio .callout').count(), 0);
 }
 
+async function checkUnreadableCueTime(page) {
+  const toast = page.locator('#toast');
+  const downloads = [];
+  const requests = [];
+  const onDownload = download => downloads.push(download.suggestedFilename());
+  const onRequest = request => { if (['PUT', 'POST'].includes(request.method()) && /\/(subtitles|exports)$/.test(request.url())) requests.push(request.url()); };
+  const fixture = '1\n00:00:01,000 --> 00:00:03,000\nFirst line\n\n2\n00:00:04,000 --> 00:00:06,000\nSecond line\n';
+  const openTab = tab => page.click(`[data-studio-tab="${tab}"]`);
+
+  for (const [side, fixed, expected] of [
+    ['start', '00:00:04.500', fixture.replace('00:00:04,000', '00:00:04,500')],
+    ['end', '00:00:05.500', fixture.replace('00:00:06,000', '00:00:05,500')]
+  ]) {
+    await page.locator('#sub-import-file').setInputFiles({ name: 'times.srt', mimeType: 'text/plain', buffer: Buffer.from(fixture) });
+    await toast.filter({ hasText: 'Imported 2 subtitle' }).waitFor();
+    page.on('download', onDownload);
+    page.on('request', onRequest);
+    const field = page.locator(`[data-cue-${side}]`).nth(1);
+    const error = page.locator('.cue-error').nth(1);
+    const message = `Cannot read the ${side} time. Use HH:MM:SS.mmm, such as 00:01:05.500.`;
+    const checkBlocked = async selector => {
+      await toast.evaluate(el => { el.textContent = ''; });
+      await page.click(selector);
+      assert.equal(await toast.textContent(), `Subtitle cue 2: ${message}`, selector);
+    };
+
+    // Straight from typing to the button, so the field loses focus in the same click.
+    await field.fill('bad');
+    for (const button of ['#sub-export-srt', '#sub-export-vtt', '#sub-save-btn']) {
+      await checkBlocked(button);
+      assert.equal(await field.evaluate(el => el === document.activeElement), true, `${button} should lead back to the field`);
+    }
+    assert.equal(await field.inputValue(), 'bad');
+    assert.equal(await field.getAttribute('aria-invalid'), 'true');
+    assert.equal(await field.getAttribute('aria-describedby'), await error.getAttribute('id'));
+    assert.equal(await error.innerText(), message);
+    assert.equal(await page.locator('#studio-panel-audio [aria-invalid]').count(), 1);
+    assert.match(await page.locator('#studio-panel-audio .callout').innerText(), /Cue 2: invalid timestamps/);
+    await page.setViewportSize({ width: 390, height: 844 });
+    assert.ok(await error.evaluate(el => el.getBoundingClientRect().right <= window.innerWidth), 'the error should fit on a phone');
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // Split and merge would drop the field, and the old time would come back unnoticed.
+    await checkBlocked('.studio-cue-row:nth-child(2) [data-cue-split]');
+    await checkBlocked('.studio-cue-row:nth-child(1) [data-cue-merge]');
+    assert.equal(await page.locator('.studio-cue-row').count(), 2);
+
+    await openTab('exports');
+    await checkBlocked('[data-exp-run="subtitles_srt"]');
+    await checkBlocked('[data-exp-run="subtitles_vtt"]');
+    await openTab('audio');
+    assert.equal(await field.inputValue(), 'bad', 'a new render should keep the typed text');
+    assert.equal(await error.innerText(), message);
+
+    assert.deepEqual([downloads, requests], [[], []]);
+    page.off('download', onDownload);
+    page.off('request', onRequest);
+
+    await field.fill(fixed);
+    await field.blur();
+    assert.equal(await field.getAttribute('aria-invalid'), null);
+    assert.equal(await field.getAttribute('aria-describedby'), null);
+    assert.equal(await error.textContent(), '');
+    assert.equal(await page.locator('#studio-panel-audio .callout').count(), 0);
+    assert.equal(await exportSrt(page), expected);
+  }
+
+  // Correcting one of two unreadable fields leaves the other one flagged, and both exports stay blocked until it is fixed too.
+  const start = page.locator('[data-cue-start]').first();
+  const end = page.locator('[data-cue-end]').first();
+  const error = page.locator('.cue-error').first();
+  await start.fill('one');
+  await end.fill('two');
+  await end.blur();
+  assert.match(await error.innerText(), /^Cannot read the start and end time\./);
+  await start.fill('00:00:01.250');
+  await start.blur();
+  assert.equal(await start.getAttribute('aria-invalid'), null);
+  assert.equal(await end.getAttribute('aria-invalid'), 'true');
+  assert.equal(await end.inputValue(), 'two');
+  assert.match(await error.innerText(), /^Cannot read the end time\./);
+  page.on('download', onDownload);
+  for (const button of ['#sub-export-srt', '#sub-export-vtt']) {
+    await toast.evaluate(el => { el.textContent = ''; });
+    await page.click(button);
+    assert.match(await toast.textContent(), /^Subtitle cue 1: Cannot read the end time\./, button);
+  }
+  assert.deepEqual(downloads, []);
+  page.off('download', onDownload);
+  await end.fill('00:00:02.750');
+  await end.blur();
+  assert.equal(await page.locator('#studio-panel-audio [aria-invalid]').count(), 0);
+  assert.match(await exportSrt(page), /^1\n00:00:01,250 --> 00:00:02,750\nFirst line\n/);
+  const [vtt] = await Promise.all([page.waitForEvent('download'), page.click('#sub-export-vtt')]);
+  assert.match(await readFile(await vtt.path(), 'utf8'), /\n00:00:01\.250 --> 00:00:02\.750.*\nFirst line\n/);
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -364,7 +559,9 @@ async function check() {
     assert.ok((await saved).ok());
     await page.reload();
     await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
+    await checkScriptRecovery(page);
     await checkScriptImport(page);
+    await checkRecoveryHistory(page);
     await checkAutosave(page);
     for (const tab of ['script','thumbnails','assets','audio','exports','free']) {
       await page.click('[data-studio-tab="' + tab + '"]');
@@ -377,7 +574,7 @@ async function check() {
     }
     // Chromium can suppress the 11th rapid download in one tab. Isolate
     // subtitle scenarios while still downloading and reading every export.
-    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkLiveSubtitleStyle]) {
+    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle]) {
       const audioPage = await browser.newPage();
       audioPage.on('pageerror', e => errors.push(e.message));
       try {

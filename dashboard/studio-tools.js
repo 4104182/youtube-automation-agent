@@ -152,24 +152,25 @@
   }
 
   function parseSubsText(raw) {
+    const isVtt = /^WEBVTT\b/i.test(String(raw || '').trimStart());
     const text = String(raw || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n').replace(/^WEBVTT[^\n]*\n+/i, '').trim();
-    if (!text) return [];
+    if (!text) return { cues: [] };
     const out = [];
-    for (const block of text.split(/\n{2,}/)) {
+    let invalidBlock;
+    for (const [index, block] of text.split(/\n{2,}/).entries()) {
       const lines = block.split('\n').map(l => l.trimEnd());
-      if (!lines.length || /^NOTE\b/i.test(lines[0])) continue;
+      if (isVtt && /^(?:NOTE(?:[ \t]|$)|STYLE$|REGION$)/.test(lines[0])) continue;
       const ti = lines[0].includes('-->') ? 0 : (lines[1]?.includes('-->') ? 1 : -1);
-      if (ti < 0) continue;
-      const m = lines[ti].match(/^([0-9:,.]+)\s*-->\s*([0-9:,.]+)/);
-      if (!m) continue;
+      const m = lines[ti]?.match(/^([0-9:,.]+)\s*-->\s*([0-9:,.]+)(?:\s|$)/);
+      if (!m) { invalidBlock ??= index + 1; continue; }
       const start = parseTs(m[1]);
       const end = parseTs(m[2]);
       const body = lines.slice(ti + 1).join('\n').trim();
       if (start !== null && end !== null && body) {
         out.push({ id: `cue_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, start, end, text: body });
-      }
+      } else invalidBlock ??= index + 1;
     }
-    return out;
+    return { cues: out, invalidBlock };
   }
 
   function formatSRT(cues) {
@@ -346,7 +347,7 @@
     }
     // Check local crash-recovery draft
     const localDraft = safeStorageGet(`yaa_script_draft_${state.projectId}`);
-    if (localDraft && localDraft.body !== state.script.body && localDraft.body) {
+    if (localDraft && (localDraft.title !== state.script.title || localDraft.body !== state.script.body)) {
       state.script.recoveryDraft = localDraft;
     } else {
       state.script.recoveryDraft = null;
@@ -591,9 +592,7 @@
         return;
       }
       textarea.value = text.normalize('NFC');
-      state.script.body = textarea.value;
-      updateCounts();
-      scheduleScriptAutosave();
+      textarea.dispatchEvent(new window.Event('input', { bubbles: true }));
       showToast(`Imported ${file.name}.`);
     });
     $('#scr-replace-btn').addEventListener('click', () => {
@@ -675,6 +674,8 @@
       if (!d) return;
       state.script.title = d.title || '';
       state.script.body = d.body || '';
+      state.script.undoStack = [state.script.body];
+      state.script.redoStack = [];
       state.script.recoveryDraft = null;
       state.script.dirty = true;
       renderScriptPanel();
@@ -1239,12 +1240,34 @@
 
   const cueSegmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
+  // A start or end that parseTs cannot read stays on the cue as startDraft or endDraft until it is corrected.
+  function cueTimeError(c) {
+    const sides = ['start', 'end'].filter(side => c[`${side}Draft`] !== undefined);
+    return sides.length ? `Cannot read the ${sides.join(' and ')} time. Use HH:MM:SS.mmm, such as 00:01:05.500.` : '';
+  }
+
+  function cueTimeInput(c, side, idx) {
+    const draft = c[`${side}Draft`];
+    const invalid = draft === undefined ? '' : ` aria-invalid="true" aria-describedby="cue-error-${idx}"`;
+    return `<input type="text" value="${escapeHTML(draft ?? fmtTs(c[side]))}" data-cue-${side}="${escapeHTML(c.id)}" aria-label="Cue ${side}"${invalid}>`;
+  }
+
+  // Stops an action that would use the old time of a cue while its field shows something else.
+  function blockedByCueTime(cues = state.subs.cues) {
+    const cue = cues.find(cueTimeError);
+    if (!cue) return false;
+    const idx = state.subs.cues.indexOf(cue);
+    showToast(`Subtitle cue ${idx + 1}: ${cueTimeError(cue)}`, 'error');
+    $(`#studio-panel-audio [aria-describedby="cue-error-${idx}"]`)?.focus();
+    return true;
+  }
+
   function validateLocalCues(cues) {
     const issues = [];
     const sorted = [...cues].sort((a, b) => a.start - b.start);
     let furthestEnd = -Infinity;
     sorted.forEach((c, i) => {
-      if (!Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start) {
+      if (cueTimeError(c) || !Number.isFinite(c.start) || !Number.isFinite(c.end) || c.start < 0 || c.end <= c.start) {
         issues.push({ cueId: c.id, type: 'invalid', msg: `Cue ${i + 1}: invalid timestamps` });
       } else {
         const cps = Array.from(cueSegmenter.segment(String(c.text || '').replace(/\s+/g, ''))).length / (c.end - c.start);
@@ -1367,12 +1390,13 @@
           ${state.subs.cues.length ? state.subs.cues.map((c, idx) => `
             <div class="studio-cue-row ${activeCue?.id === c.id ? 'is-active' : ''}">
               <span class="cue-num">${idx + 1}</span>
-              <input type="text" value="${fmtTs(c.start)}" data-cue-start="${escapeHTML(c.id)}" aria-label="Cue start">
-              <input type="text" value="${fmtTs(c.end)}" data-cue-end="${escapeHTML(c.id)}" aria-label="Cue end">
+              ${cueTimeInput(c, 'start', idx)}
+              ${cueTimeInput(c, 'end', idx)}
               <textarea rows="1" dir="auto" data-cue-text="${escapeHTML(c.id)}" aria-label="Cue text">${escapeHTML(c.text)}</textarea>
               <button type="button" class="button ghost small" data-cue-split="${escapeHTML(c.id)}" title="Split cue">Split</button>
               <button type="button" class="button ghost small" data-cue-merge="${idx}" title="Merge with next">Merge</button>
               <button type="button" class="button ghost small danger-text" data-cue-del="${escapeHTML(c.id)}" title="Delete cue">×</button>
+              <small class="cue-error danger-text" id="cue-error-${idx}" role="alert">${cueTimeError(c)}</small>
             </div>`).join('') : '<p class="empty">No subtitle cues yet. Add a cue or import an SRT/WebVTT file.</p>'}
         </div>
       </div>`;
@@ -1463,14 +1487,19 @@
       } catch {
         return showToast('Could not read the file as UTF-8. Current subtitles kept.', 'error');
       }
-      const cues = parseSubsText(text);
+      const { cues, invalidBlock } = parseSubsText(text);
+      if (invalidBlock && cues.length) return showToast(`Invalid subtitle block ${invalidBlock}. Current subtitles kept.`, 'error');
       if (!cues.length) return showToast('No subtitle cues found. Current subtitles kept.', 'error');
       state.subs.cues = cues;
       showToast(`Imported ${cues.length} subtitle cues.`);
       renderAudioSubsPanel();
     });
-    $('#sub-export-srt').addEventListener('click', () => downloadText(`${state.projectId}.srt`, formatSRT(state.subs.cues)));
-    $('#sub-export-vtt').addEventListener('click', () => downloadText(`${state.projectId}.vtt`, formatVTT(state.subs.cues, state.subs.style), 'text/vtt;charset=utf-8'));
+    $('#sub-export-srt').addEventListener('click', () => {
+      if (!blockedByCueTime()) downloadText(`${state.projectId}.srt`, formatSRT(state.subs.cues));
+    });
+    $('#sub-export-vtt').addEventListener('click', () => {
+      if (!blockedByCueTime()) downloadText(`${state.projectId}.vtt`, formatVTT(state.subs.cues, state.subs.style), 'text/vtt;charset=utf-8');
+    });
     const preview = $('#studio-sub-live');
     const applyStyle = () => {
       const { fontSize, textColor, backgroundColor } = state.subs.style;
@@ -1492,6 +1521,7 @@
       applyStyle();
     });
     $('#sub-save-btn').addEventListener('click', async () => {
+      if (blockedByCueTime()) return;
       try {
         const saved = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
           method: 'PUT',
@@ -1501,14 +1531,23 @@
         showToast('Subtitles saved.');
       } catch (err) { showToast(err.message, 'error'); }
     });
-    panel.querySelectorAll('[data-cue-start]').forEach(inp => inp.addEventListener('change', () => {
-      const c = state.subs.cues.find(x => x.id === inp.dataset.cueStart);
-      const val = parseTs(inp.value); if (c && val !== null) c.start = val;
-      refreshCueDiagnostics();
-    }));
-    panel.querySelectorAll('[data-cue-end]').forEach(inp => inp.addEventListener('change', () => {
-      const c = state.subs.cues.find(x => x.id === inp.dataset.cueEnd);
-      const val = parseTs(inp.value); if (c && val !== null) c.end = val;
+    panel.querySelectorAll('[data-cue-start], [data-cue-end]').forEach(inp => inp.addEventListener('change', () => {
+      const side = inp.dataset.cueStart === undefined ? 'end' : 'start';
+      const idx = state.subs.cues.findIndex(x => x.id === (inp.dataset.cueStart ?? inp.dataset.cueEnd));
+      if (idx < 0) return;
+      const c = state.subs.cues[idx];
+      const val = parseTs(inp.value);
+      if (val === null) {
+        c[`${side}Draft`] = inp.value;
+        inp.setAttribute('aria-invalid', 'true');
+        inp.setAttribute('aria-describedby', `cue-error-${idx}`);
+      } else {
+        c[side] = val;
+        delete c[`${side}Draft`];
+        inp.removeAttribute('aria-invalid');
+        inp.removeAttribute('aria-describedby');
+      }
+      $(`#cue-error-${idx}`).textContent = cueTimeError(c);
       refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-text]').forEach(inp => inp.addEventListener('input', () => {
@@ -1523,9 +1562,16 @@
       const idx = state.subs.cues.findIndex(x => x.id === btn.dataset.cueSplit);
       if (idx < 0) return;
       const c = state.subs.cues[idx];
+      if (blockedByCueTime([c])) return;
       const words = c.text.trim().split(/\s+/);
       if (words.length < 2) return showToast('To split a cue, enter at least two words separated by a space.', 'warning');
-      const mid = (c.start + c.end) / 2;
+      const startMs = Math.round(Math.max(0, Number(c.start) || 0) * 1000);
+      const endMs = Math.round(Math.max(0, Number(c.end) || 0) * 1000);
+      const midMs = Math.floor((startMs + endMs) / 2);
+      if (!(midMs > startMs && midMs < endMs)) {
+        return showToast('To split a cue, its duration must be at least 2 ms so both halves have positive length.', 'warning');
+      }
+      const mid = midMs / 1000;
       const half = Math.ceil(words.length / 2);
       state.subs.cues.splice(idx, 1,
         { id: `${c.id}_a`, start: c.start, end: mid, text: words.slice(0, half).join(' ') },
@@ -1537,6 +1583,7 @@
       const idx = Number(btn.dataset.cueMerge);
       if (idx >= state.subs.cues.length - 1) return;
       const a = state.subs.cues[idx], b = state.subs.cues[idx + 1];
+      if (blockedByCueTime([a, b])) return;
       state.subs.cues.splice(idx, 2, {
         id: a.id,
         start: Math.min(a.start, b.start),
@@ -1609,6 +1656,7 @@
     panel.querySelectorAll('[data-exp-run]').forEach(btn => {
       btn.addEventListener('click', async () => {
         const exportKind = btn.dataset.expRun;
+        if (exportKind.startsWith('subtitles_') && blockedByCueTime()) return;
         try {
           const payload = {
             exportKind,

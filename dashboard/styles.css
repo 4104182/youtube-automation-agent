@@ -2504,6 +2504,9 @@ body.studio-focus-mode #content-dialog {
 }
 .studio-cue-row.is-active { border-color: var(--accent); background: var(--accent-soft, rgba(110,86,207,0.14)); }
 .studio-cue-row input { font-family: var(--font-mono); font-size: 11px; padding: 5px 6px; }
+.studio-cue-row input[aria-invalid="true"] { border-color: var(--red-hot); }
+.cue-error { grid-column: 1 / -1; }
+.cue-error:empty { display: none; }
 .studio-cue-row textarea { padding: 6px 8px; font-size: 13px; min-height: 34px; resize: vertical; }
 .cue-num { font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-align: center; }
 
