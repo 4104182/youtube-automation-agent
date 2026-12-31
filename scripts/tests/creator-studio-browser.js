@@ -346,6 +346,41 @@ async function checkScriptRecovery(page) {
   }
 }
 
+async function checkRecoverySettings(page) {
+  const body = page.locator('#scr-body');
+  const language = page.locator('#scr-lang');
+  const direction = page.locator('#scr-dir');
+  const pace = page.locator('#scr-pace');
+  await language.selectOption('ur');
+  await direction.selectOption('rtl');
+  await pace.selectOption('110');
+  await body.fill('یہ ایک مثال ہے '.repeat(10));
+  const estimate = await page.locator('#scr-est').textContent();
+  await page.locator('#studio-save-status').filter({ hasText: /^Draft autosaved / }).waitFor();
+  await page.reload();
+  await page.click('#scr-recover-yes');
+  assert.equal(await language.inputValue(), 'ur');
+  assert.equal(await direction.inputValue(), 'rtl');
+  assert.equal(await body.getAttribute('dir'), 'rtl');
+  assert.equal(await pace.inputValue(), '110');
+  assert.equal(await page.locator('#scr-est').textContent(), estimate);
+
+  const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
+  await page.click('#scr-save-rev');
+  const response = await saved;
+  assert.ok(response.ok());
+  const payload = response.request().postDataJSON();
+  assert.deepEqual([payload.language, payload.direction, payload.paceWpm], ['ur', 'rtl', 110]);
+  await page.locator('#toast').filter({ hasText: 'Saved script revision' }).waitFor();
+
+  await page.evaluate(() => localStorage.setItem('yaa_script_draft_local_workspace', JSON.stringify({ body: 'Older draft' })));
+  await page.reload();
+  await page.click('#scr-recover-yes');
+  assert.equal(await language.inputValue(), 'en');
+  assert.equal(await direction.inputValue(), 'auto');
+  assert.equal(await pace.inputValue(), '150');
+}
+
 async function checkRecoveryHistory(page) {
   const body = page.locator('#scr-body');
   const recovered = 'Recovered draft';
@@ -407,6 +442,87 @@ async function checkAutosave(page) {
   await page.locator('#scr-body').fill(original);
   await status.filter({ hasText: /^Draft autosaved / }).waitFor();
   assert.doesNotMatch(await status.innerText(), /Not saved/);
+}
+
+async function checkAutosaveProjectSwitch(page) {
+  const body = page.locator('#scr-body');
+  const status = page.locator('#studio-save-status');
+  const select = page.locator('#studio-project-select');
+  const autosaved = () => status.filter({ hasText: /^Draft autosaved / }).waitFor();
+  const stored = id => page.evaluate(name => JSON.parse(window.localStorage.getItem(name)), `yaa_script_draft_${id}`);
+  const showsScript = text => page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
+  // Longer than the autosave delay, to see that nothing more is written.
+  const settle = () => page.waitForTimeout(1300);
+
+  await body.waitFor();
+  const saved = await page.evaluate(async () => (await window.fetch('/api/studio/projects/local_workspace/scripts')).json());
+  const savedBody = saved.result.revisions[0].body;
+  const revision = { ...saved.result.revisions[0], title: 'Project B', body: 'Project B' };
+  await page.route('**/api/studio/projects', route => route.fulfill({ json: { result: [{ id: 'project_b', title: 'Project B' }] } }));
+  await page.route('**/api/studio/projects/project_b/scripts', route => route.fulfill({ json: { result: { ...saved.result, revisions: [revision] } } }));
+  const recoveryB = { title: 'Project B', body: 'B unsaved', updatedAt: new Date().toISOString() };
+  await page.evaluate(draft => window.localStorage.setItem('yaa_script_draft_project_b', JSON.stringify(draft)), recoveryB);
+  await page.reload();
+  await page.locator('#studio-project-select option[value="project_b"]').waitFor({ state: 'attached' });
+  await showsScript(savedBody);
+
+  const puts = [];
+  page.on('request', request => {
+    if (request.method() === 'PUT' && request.url().includes('/drafts/')) {
+      const { productionId, payload } = request.postDataJSON();
+      puts.push([decodeURIComponent(request.url().split('/').pop()), productionId, payload.body]);
+    }
+  });
+  const switchTo = async (id, accept) => {
+    page.once('dialog', dialog => (accept ? dialog.accept() : dialog.dismiss()));
+    await select.selectOption(id);
+  };
+
+  // Staying keeps the edit and its autosave.
+  await body.fill('A stays');
+  await switchTo('project_b', false);
+  assert.equal(await select.inputValue(), 'local_workspace');
+  await autosaved();
+  assert.equal(await body.inputValue(), 'A stays');
+  assert.equal((await stored('local_workspace')).body, 'A stays');
+
+  // Leaving within the autosave delay keeps the edit in A and leaves B alone.
+  await body.fill('A leaves');
+  await switchTo('project_b', true);
+  await showsScript('Project B');
+  await settle();
+  assert.deepEqual(await stored('project_b'), recoveryB);
+  assert.equal((await stored('local_workspace')).body, 'A leaves');
+  assert.deepEqual(puts, [
+    ['script_local_workspace', 'local_workspace', 'A stays'],
+    ['script_local_workspace', 'local_workspace', 'A leaves']
+  ]);
+  assert.equal(await status.innerText(), 'Ready');
+  assert.equal(await page.locator('#scr-recover-yes').count(), 1);
+
+  await body.fill('B edited');
+  await autosaved();
+  assert.equal((await stored('project_b')).body, 'B edited');
+  assert.deepEqual(puts.at(-1), ['script_project_b', 'project_b', 'B edited']);
+
+  await switchTo('local_workspace', true);
+  await showsScript(savedBody);
+  await page.click('#scr-recover-yes');
+  assert.equal(await body.inputValue(), 'A leaves');
+
+  // Opening Creator Tools again loads the script too.
+  await body.fill('A reopened');
+  await page.evaluate(() => window.renderStudioTools());
+  await settle();
+  assert.equal((await stored('local_workspace')).body, 'A reopened');
+
+  // A revision that already has the edit leaves no draft behind.
+  await body.fill('A saved');
+  await page.click('#scr-save-rev');
+  await status.filter({ hasText: /^Saved rev / }).waitFor();
+  await settle();
+  assert.equal(await stored('local_workspace'), null);
+  assert.equal(await page.locator('#scr-recover-yes').count(), 0);
 }
 
 async function checkCueTimingRefresh(page) {
@@ -542,6 +658,130 @@ async function checkUnreadableCueTime(page) {
   assert.match(await readFile(await vtt.path(), 'utf8'), /\n00:00:01\.250 --> 00:00:02\.750.*\nFirst line\n/);
 }
 
+async function checkSubtitleUnsavedProjectSwitch(page) {
+  await page.route('**/api/studio/projects', route => route.fulfill({
+    status: 200,
+    contentType: 'application/json',
+    body: JSON.stringify({
+      success: true,
+      result: [{ id: 'sub_proj_b', title: 'Subtitle Project B' }]
+    })
+  }));
+  await page.reload();
+  await page.click('[data-studio-tab="audio"]');
+  await page.waitForSelector('#studio-project-select option[value="sub_proj_b"]', { state: 'attached' });
+
+  const select = page.locator('#studio-project-select');
+  const cueText = page.locator('[data-cue-text]');
+  const cueStart = page.locator('[data-cue-start]');
+  const cueEnd = page.locator('[data-cue-end]');
+  const toast = page.locator('#toast');
+  const beforeUnloadAllowed = () => page.evaluate(() => window.dispatchEvent(new window.Event('beforeunload', { cancelable: true })));
+  const switchTo = async (projectId, expectedCueCount) => {
+    await Promise.all([
+      page.waitForResponse(r => r.url().includes(`/api/studio/projects/${projectId}/subtitles`) && r.request().method() === 'GET'),
+      select.selectOption(projectId)
+    ]);
+    await page.waitForFunction(count => document.querySelectorAll('[data-cue-text]').length === count, expectedCueCount);
+  };
+
+  let nextDialogAction = 'dismiss';
+  const dialogs = [];
+  const onDialog = async dialog => {
+    dialogs.push({ type: dialog.type(), message: dialog.message() });
+    if (nextDialogAction === 'accept') await dialog.accept();
+    else await dialog.dismiss();
+  };
+  page.on('dialog', onDialog);
+  try {
+    // Clean subtitles start unguarded.
+    assert.equal(await cueText.count(), 0);
+    assert.equal(await beforeUnloadAllowed(), true);
+
+    // Adding a cue and editing text/timing guards project switch and beforeunload.
+    await page.click('#sub-add');
+    await cueText.fill('Unsaved');
+    await cueStart.fill('00:00:01.250');
+    await cueStart.blur();
+    await cueEnd.fill('00:00:04.500');
+    await cueEnd.blur();
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    // Cancelling project switch keeps text, timing, selection, and protection.
+    nextDialogAction = 'dismiss';
+    await select.selectOption('sub_proj_b');
+    assert.equal(dialogs.length, 1);
+    assert.equal(dialogs[0].type, 'confirm');
+    assert.match(dialogs[0].message, /unsaved subtitle changes/i);
+    assert.equal(await select.inputValue(), 'local_workspace');
+    assert.equal(await cueText.count(), 1);
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+    assert.equal(await cueStart.inputValue(), '00:00:01.250');
+    assert.equal(await cueEnd.inputValue(), '00:00:04.500');
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    // A failed save retains protection.
+    const failPut = '**/api/studio/projects/local_workspace/subtitles';
+    await page.route(failPut, route => {
+      if (route.request().method() !== 'PUT') return route.continue();
+      return route.fulfill({
+        status: 500,
+        contentType: 'application/json',
+        body: JSON.stringify({ error: 'Subtitle save failed' })
+      });
+    });
+    await page.click('#sub-save-btn');
+    await toast.filter({ hasText: 'Subtitle save failed' }).waitFor();
+    await page.unroute(failPut);
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    await select.selectOption('sub_proj_b');
+    assert.equal(dialogs.length, 2);
+    assert.equal(await select.inputValue(), 'local_workspace');
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+
+    // A successful save clears protection and allows switching without confirmation.
+    const saveReq = page.waitForResponse(r => r.url().endsWith('/projects/local_workspace/subtitles') && r.request().method() === 'PUT');
+    await page.click('#sub-save-btn');
+    assert.ok((await saveReq).ok());
+    await toast.filter({ hasText: 'Subtitles saved.' }).waitFor();
+    assert.equal(await beforeUnloadAllowed(), true);
+
+    await switchTo('sub_proj_b', 0);
+    assert.equal(dialogs.length, 2);
+    assert.equal(await select.inputValue(), 'sub_proj_b');
+
+    // Returning to local_workspace keeps saved text and timing.
+    await switchTo('local_workspace', 1);
+    assert.equal(dialogs.length, 2);
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+    assert.equal(await cueStart.inputValue(), '00:00:01.250');
+    assert.equal(await cueEnd.inputValue(), '00:00:04.500');
+
+    // Explicit discard switches projects and drops unsaved edits.
+    await cueText.fill('Discard me');
+    await cueEnd.fill('00:00:05.000');
+    await cueEnd.blur();
+    assert.equal(await beforeUnloadAllowed(), false);
+
+    nextDialogAction = 'accept';
+    await switchTo('sub_proj_b', 0);
+    assert.equal(dialogs.length, 3);
+    assert.match(dialogs[2].message, /unsaved subtitle changes/i);
+    assert.equal(await select.inputValue(), 'sub_proj_b');
+    assert.equal(await beforeUnloadAllowed(), true);
+
+    await switchTo('local_workspace', 1);
+    assert.equal(dialogs.length, 3);
+    assert.equal(await cueText.inputValue(), 'Unsaved');
+    assert.equal(await cueStart.inputValue(), '00:00:01.250');
+    assert.equal(await cueEnd.inputValue(), '00:00:04.500');
+  } finally {
+    page.off('dialog', onDialog);
+    await page.unroute('**/api/studio/projects');
+  }
+}
+
 async function check() {
   const origin = process.env.STUDIO_ACCEPTANCE_URL;
   assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
@@ -553,13 +793,28 @@ async function check() {
     await page.goto(origin + '/#studio');
     await checkSceneBreakHistory(page);
     const text = 'Example مثال 日本語';
-    await page.locator('#scr-body').fill(text);
+    const body = page.locator('#scr-body');
+    await body.fill('First version');
+    let release;
+    const gate = new Promise(resolve => { release = resolve; });
+    await page.route('**/api/studio/projects/*/scripts', async route => {
+      await gate;
+      await route.continue();
+    }, { times: 1 });
+    const pending = page.waitForRequest(r => r.url().endsWith('/scripts') && r.method() === 'POST');
+    await page.click('#scr-save-rev');
+    await pending;
+    await body.fill(text);
+    release();
+    await page.locator('#toast').filter({ hasText: 'Saved script revision' }).waitFor();
+    assert.equal(await body.inputValue(), text);
     const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
     await page.click('#scr-save-rev');
     assert.ok((await saved).ok());
     await page.reload();
     await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
     await checkScriptRecovery(page);
+    await checkRecoverySettings(page);
     await checkScriptImport(page);
     await checkRecoveryHistory(page);
     await checkAutosave(page);
@@ -572,9 +827,14 @@ async function check() {
       }
       if (tab === 'audio') await checkCueSplit(page);
     }
+    const switchPage = await browser.newPage();
+    switchPage.on('pageerror', e => errors.push(e.message));
+    await switchPage.goto(origin + '/#studio');
+    await checkAutosaveProjectSwitch(switchPage);
+    await switchPage.close();
     // Chromium can suppress the 11th rapid download in one tab. Isolate
     // subtitle scenarios while still downloading and reading every export.
-    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle]) {
+    for (const scenario of [checkCueImport, checkCueOffsets, checkCuePlayback, checkCueTimingRefresh, checkUnreadableCueTime, checkLiveSubtitleStyle, checkSubtitleUnsavedProjectSwitch]) {
       const audioPage = await browser.newPage();
       audioPage.on('pageerror', e => errors.push(e.message));
       try {

@@ -36,6 +36,7 @@
       redoStack: [],
       dirty: false,
       saveTimer: null,
+      pendingDraft: null,
       compareRev: null,
       recoveryDraft: null
     },
@@ -87,7 +88,9 @@
       language: 'en',
       cues: [],
       style: { fontSize: 28, textColor: '#FFFFFF', backgroundColor: '#000000', outline: true, position: 'bottom', align: 'center' },
-      search: ''
+      search: '',
+      dirty: false,
+      editSeq: 0
     },
     exports: []
   };
@@ -253,17 +256,19 @@
     const select = $('#studio-project-select');
     if (select) {
       select.addEventListener('change', async () => {
-        if (state.script.dirty && !confirm('You have unsaved script changes. Switch project anyway?')) {
+        const unsaved = [state.script.dirty && 'script', state.subs.dirty && 'subtitle'].filter(Boolean);
+        if (unsaved.length && !confirm(`You have unsaved ${unsaved.join(' and ')} changes. Switch project anyway?`)) {
           select.value = state.projectId;
           return;
         }
         state.projectId = select.value || DEFAULT_PROJECT_ID;
+        setSaveStatus('Ready');
         await loadProjectData();
       });
     }
 
     window.addEventListener('beforeunload', event => {
-      if (state.script.dirty) {
+      if (state.script.dirty || state.subs.dirty) {
         event.preventDefault();
         event.returnValue = '';
       }
@@ -325,7 +330,21 @@
   }
 
   // ---------- 1. Script Studio ----------
+  function applyScriptRevision(latest) {
+    state.script.title = latest?.title || '';
+    state.script.body = latest?.body || '';
+    state.script.language = latest?.language || 'en';
+    state.script.direction = latest?.direction || 'auto';
+    state.script.paceWpm = latest?.paceWpm || 150;
+    state.script.dirty = false;
+    state.script.compareRev = null;
+    state.script.undoStack = [state.script.body];
+    state.script.redoStack = [];
+  }
+
   async function loadScriptData() {
+    // Loading replaces the script, so an edit that still waits for its autosave is saved first.
+    savePendingDraft();
     try {
       const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`);
       const data = res.result || {};
@@ -333,15 +352,7 @@
       state.script.baseRevision = data.latestRevision || 0;
       state.script.approvedRevision = data.approvedRevision || null;
       const latest = state.script.revisions[0] || data.legacySeed;
-      state.script.title = latest?.title || '';
-      state.script.body = latest?.body || '';
-      state.script.language = latest?.language || 'en';
-      state.script.direction = latest?.direction || 'auto';
-      state.script.paceWpm = latest?.paceWpm || 150;
-      state.script.dirty = false;
-      state.script.compareRev = null;
-      state.script.undoStack = [state.script.body];
-      state.script.redoStack = [];
+      applyScriptRevision(latest);
     } catch {
       state.script.revisions = [];
     }
@@ -355,37 +366,36 @@
   }
 
   function scheduleScriptAutosave() {
+    const { title, body, language, direction, paceWpm, baseRevision } = state.script;
     state.script.dirty = true;
     setSaveStatus('Unsaved changes', 'warning');
     clearTimeout(state.script.saveTimer);
-    state.script.saveTimer = setTimeout(async () => {
-      const savedLocally = safeStorageSet(`yaa_script_draft_${state.projectId}`, {
-        title: state.script.title,
-        body: state.script.body,
-        language: state.script.language,
-        direction: state.script.direction,
-        paceWpm: state.script.paceWpm,
-        baseRevision: state.script.baseRevision,
-        updatedAt: new Date().toISOString()
+    // Copied now, because another project can be open when the timer runs.
+    state.script.pendingDraft = { projectId: state.projectId, baseRevision, payload: { title, body, language, direction, paceWpm } };
+    state.script.saveTimer = setTimeout(savePendingDraft, 900);
+  }
+
+  async function savePendingDraft() {
+    const draft = state.script.pendingDraft;
+    if (!draft) return;
+    clearTimeout(state.script.saveTimer);
+    state.script.pendingDraft = null;
+    const { projectId, baseRevision, payload } = draft;
+    const report = (label, kind) => { if (state.projectId === projectId) setSaveStatus(label, kind); };
+    const savedLocally = safeStorageSet(`yaa_script_draft_${projectId}`, { ...payload, baseRevision, updatedAt: new Date().toISOString() });
+    report('Saving draft…', 'unverified');
+    try {
+      await api(`/api/studio/drafts/${encodeURIComponent(`script_${projectId}`)}`, {
+        method: 'PUT',
+        body: JSON.stringify({ productionId: projectId, baseRevision, payload })
       });
-      setSaveStatus('Saving draft…', 'unverified');
-      try {
-        await api(`/api/studio/drafts/${encodeURIComponent(`script_${state.projectId}`)}`, {
-          method: 'PUT',
-          body: JSON.stringify({
-            productionId: state.projectId,
-            baseRevision: state.script.baseRevision,
-            payload: { title: state.script.title, body: state.script.body, language: state.script.language, direction: state.script.direction, paceWpm: state.script.paceWpm }
-          })
-        });
-        // Only the browser copy is offered again after a reload.
-        if (savedLocally) setSaveStatus(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
-        else setSaveStatus('Saved on the server, not in this browser', 'warning');
-      } catch {
-        if (savedLocally) setSaveStatus('Saved locally in browser', 'warning');
-        else setSaveStatus('Not saved. Copy or download the script.', 'failed');
-      }
-    }, 900);
+      // Only the browser copy is offered again after a reload.
+      if (savedLocally) report(`Draft autosaved ${new Date().toLocaleTimeString()}`, 'passed');
+      else report('Saved on the server, not in this browser', 'warning');
+    } catch {
+      if (savedLocally) report('Saved locally in browser', 'warning');
+      else report('Not saved. Copy or download the script.', 'failed');
+    }
   }
 
   function renderScriptPanel() {
@@ -624,24 +634,37 @@
       fullscreen.focus();
     };
     $('#scr-save-rev').addEventListener('click', async () => {
+      const included = state.script.pendingDraft;
       try {
+        const projectId = state.projectId;
+        const { title, body, language, direction, paceWpm } = state.script;
+        const submitted = { title, body, language, direction, paceWpm };
+        const note = $('#scr-note').value;
         setSaveStatus('Saving revision…', 'unverified');
         const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`, {
           method: 'POST',
           body: JSON.stringify({
-            title: state.script.title,
-            body: state.script.body,
-            language: state.script.language,
-            direction: state.script.direction,
-            paceWpm: state.script.paceWpm,
+            ...submitted,
             baseRevision: state.script.baseRevision,
-            authorNote: $('#scr-note').value,
+            authorNote: note,
             isDraft: true
           })
         });
+        if (projectId !== state.projectId) return;
+        const saved = res.result;
+        state.script.revisions.unshift(saved);
+        state.script.baseRevision = saved.revision;
+        if (Object.keys(submitted).some(key => state.script[key] !== submitted[key]) || $('#scr-note').value !== note) {
+          scheduleScriptAutosave();
+          showToast(`Saved script revision ${saved.revision}. Newer edits remain unsaved.`);
+          return;
+        }
+        clearTimeout(state.script.saveTimer);
         safeStorageRemove(`yaa_script_draft_${state.projectId}`);
+        // The revision already has this edit. A newer one is still saved as a draft.
+        if (state.script.pendingDraft === included) state.script.pendingDraft = null;
         state.script.recoveryDraft = null;
-        await loadScriptData();
+        applyScriptRevision(saved);
         setSaveStatus(`Saved rev ${res.result?.revision ?? state.script.baseRevision}`, 'passed');
         showToast(`Saved script revision ${res.result?.revision}.`);
         renderScriptPanel();
@@ -674,6 +697,9 @@
       if (!d) return;
       state.script.title = d.title || '';
       state.script.body = d.body || '';
+      state.script.language = ['en', 'ur', 'ar', 'ja', 'es', 'fr', 'other'].includes(d.language) ? d.language : 'en';
+      state.script.direction = ['auto', 'ltr', 'rtl'].includes(d.direction) ? d.direction : 'auto';
+      state.script.paceWpm = [110, 130, 150, 170, 190].includes(d.paceWpm) ? d.paceWpm : 150;
       state.script.undoStack = [state.script.body];
       state.script.redoStack = [];
       state.script.recoveryDraft = null;
@@ -1224,17 +1250,36 @@
   }
 
   // ---------- 4. Audio & Subtitles Workspace ----------
+  function defaultSubsStyle() {
+    return { fontSize: 28, textColor: '#FFFFFF', backgroundColor: '#000000', outline: true, position: 'bottom', align: 'center' };
+  }
+
+  function markSubsDirty() {
+    state.subs.editSeq += 1;
+    state.subs.dirty = true;
+  }
+
   async function loadSubtitlesData() {
+    const requestedProjectId = state.projectId;
     try {
-      const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`);
+      const res = await api(`/api/studio/projects/${encodeURIComponent(requestedProjectId)}/subtitles`);
+      if (state.projectId !== requestedProjectId) return;
       const d = res.result || {};
       state.subs.revision = d.revision || 0;
       state.subs.language = d.language || 'en';
       state.subs.cues = Array.isArray(d.cues) ? d.cues : [];
-      state.subs.style = d.style || state.subs.style;
+      state.subs.style = d.style || defaultSubsStyle();
+      state.subs.dirty = false;
+      state.subs.editSeq += 1;
       state.audio.timingSource = d.timingSource || 'estimated';
     } catch {
+      if (state.projectId !== requestedProjectId) return;
+      state.subs.revision = 0;
+      state.subs.language = 'en';
       state.subs.cues = [];
+      state.subs.style = defaultSubsStyle();
+      state.subs.dirty = false;
+      state.subs.editSeq += 1;
     }
   }
 
@@ -1466,14 +1511,17 @@
       const last = state.subs.cues[state.subs.cues.length - 1];
       const start = last ? last.end + 0.1 : 0;
       state.subs.cues.push({ id: `cue_${Date.now().toString(36)}`, start, end: start + 3, text: 'New subtitle line' });
+      markSubsDirty();
       renderAudioSubsPanel();
     });
     const shiftAll = delta => {
+      if (!state.subs.cues.length) return;
       const blocked = state.subs.cues.findIndex(c => c.start + delta < 0 || c.end + delta < 0);
       if (blocked >= 0) return showToast(`Cue ${blocked + 1} would move before zero. No cues were shifted.`, 'warning');
       state.subs.cues = state.subs.cues.map(c => ({ ...c, start: c.start + delta, end: c.end + delta }));
+      markSubsDirty();
       renderAudioSubsPanel();
-      if (state.subs.cues.length) showToast(`Shifted all cues by ${delta} seconds.`);
+      showToast(`Shifted all cues by ${delta} seconds.`);
     };
     $('#sub-offset-btn').addEventListener('click', () => shiftAll(0.5));
     $('#sub-offset-neg').addEventListener('click', () => shiftAll(-0.5));
@@ -1491,6 +1539,7 @@
       if (invalidBlock && cues.length) return showToast(`Invalid subtitle block ${invalidBlock}. Current subtitles kept.`, 'error');
       if (!cues.length) return showToast('No subtitle cues found. Current subtitles kept.', 'error');
       state.subs.cues = cues;
+      markSubsDirty();
       showToast(`Imported ${cues.length} subtitle cues.`);
       renderAudioSubsPanel();
     });
@@ -1510,53 +1559,74 @@
     applyStyle();
     $('#sub-style-size').addEventListener('input', e => {
       state.subs.style.fontSize = subtitleFontSize(e.target.value);
+      markSubsDirty();
       applyStyle();
     });
     $('#sub-style-color').addEventListener('input', e => {
       state.subs.style.textColor = e.target.value;
+      markSubsDirty();
       applyStyle();
     });
     $('#sub-style-bg').addEventListener('input', e => {
       state.subs.style.backgroundColor = e.target.value;
+      markSubsDirty();
       applyStyle();
     });
     $('#sub-save-btn').addEventListener('click', async () => {
       if (blockedByCueTime()) return;
+      const projectId = state.projectId;
+      const saveSeq = state.subs.editSeq;
       try {
-        const saved = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/subtitles`, {
+        const saved = await api(`/api/studio/projects/${encodeURIComponent(projectId)}/subtitles`, {
           method: 'PUT',
           body: JSON.stringify({ baseRevision: state.subs.revision, language: state.subs.language, cues: state.subs.cues, style: state.subs.style, timingSource: state.audio.timingSource })
         });
+        if (state.projectId !== projectId) return;
         state.subs.revision = saved.result.revision;
+        if (state.subs.editSeq === saveSeq) state.subs.dirty = false;
         showToast('Subtitles saved.');
       } catch (err) { showToast(err.message, 'error'); }
     });
-    panel.querySelectorAll('[data-cue-start], [data-cue-end]').forEach(inp => inp.addEventListener('change', () => {
-      const side = inp.dataset.cueStart === undefined ? 'end' : 'start';
-      const idx = state.subs.cues.findIndex(x => x.id === (inp.dataset.cueStart ?? inp.dataset.cueEnd));
-      if (idx < 0) return;
-      const c = state.subs.cues[idx];
-      const val = parseTs(inp.value);
-      if (val === null) {
-        c[`${side}Draft`] = inp.value;
-        inp.setAttribute('aria-invalid', 'true');
-        inp.setAttribute('aria-describedby', `cue-error-${idx}`);
-      } else {
-        c[side] = val;
-        delete c[`${side}Draft`];
-        inp.removeAttribute('aria-invalid');
-        inp.removeAttribute('aria-describedby');
-      }
-      $(`#cue-error-${idx}`).textContent = cueTimeError(c);
-      refreshCueDiagnostics();
-    }));
+    panel.querySelectorAll('[data-cue-start], [data-cue-end]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        markSubsDirty();
+      });
+      inp.addEventListener('change', () => {
+        const side = inp.dataset.cueStart === undefined ? 'end' : 'start';
+        const idx = state.subs.cues.findIndex(x => x.id === (inp.dataset.cueStart ?? inp.dataset.cueEnd));
+        if (idx < 0) return;
+        const c = state.subs.cues[idx];
+        const val = parseTs(inp.value);
+        if (val === null) {
+          c[`${side}Draft`] = inp.value;
+          inp.setAttribute('aria-invalid', 'true');
+          inp.setAttribute('aria-describedby', `cue-error-${idx}`);
+        } else {
+          c[side] = val;
+          delete c[`${side}Draft`];
+          inp.removeAttribute('aria-invalid');
+          inp.removeAttribute('aria-describedby');
+        }
+        markSubsDirty();
+        $(`#cue-error-${idx}`).textContent = cueTimeError(c);
+        refreshCueDiagnostics();
+      });
+    });
     panel.querySelectorAll('[data-cue-text]').forEach(inp => inp.addEventListener('input', () => {
       const c = state.subs.cues.find(x => x.id === inp.dataset.cueText);
-      if (c) c.text = inp.value;
+      if (c) {
+        c.text = inp.value;
+        markSubsDirty();
+      }
       refreshCueDiagnostics();
     }));
     panel.querySelectorAll('[data-cue-del]').forEach(btn => btn.addEventListener('click', () => {
-      state.subs.cues = state.subs.cues.filter(x => x.id !== btn.dataset.cueDel); renderAudioSubsPanel();
+      const next = state.subs.cues.filter(x => x.id !== btn.dataset.cueDel);
+      if (next.length !== state.subs.cues.length) {
+        state.subs.cues = next;
+        markSubsDirty();
+      }
+      renderAudioSubsPanel();
     }));
     panel.querySelectorAll('[data-cue-split]').forEach(btn => btn.addEventListener('click', () => {
       const idx = state.subs.cues.findIndex(x => x.id === btn.dataset.cueSplit);
@@ -1577,6 +1647,7 @@
         { id: `${c.id}_a`, start: c.start, end: mid, text: words.slice(0, half).join(' ') },
         { id: `${c.id}_b`, start: mid, end: c.end, text: words.slice(half).join(' ') }
       );
+      markSubsDirty();
       renderAudioSubsPanel();
     }));
     panel.querySelectorAll('[data-cue-merge]').forEach(btn => btn.addEventListener('click', () => {
@@ -1590,6 +1661,7 @@
         end: Math.max(a.end, b.end),
         text: `${a.text} ${b.text}`.trim(),
       });
+      markSubsDirty();
       renderAudioSubsPanel();
     }));
   }
