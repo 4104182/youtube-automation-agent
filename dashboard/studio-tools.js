@@ -325,6 +325,18 @@
   }
 
   // ---------- 1. Script Studio ----------
+  function applyScriptRevision(latest) {
+    state.script.title = latest?.title || '';
+    state.script.body = latest?.body || '';
+    state.script.language = latest?.language || 'en';
+    state.script.direction = latest?.direction || 'auto';
+    state.script.paceWpm = latest?.paceWpm || 150;
+    state.script.dirty = false;
+    state.script.compareRev = null;
+    state.script.undoStack = [state.script.body];
+    state.script.redoStack = [];
+  }
+
   async function loadScriptData() {
     try {
       const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`);
@@ -333,15 +345,7 @@
       state.script.baseRevision = data.latestRevision || 0;
       state.script.approvedRevision = data.approvedRevision || null;
       const latest = state.script.revisions[0] || data.legacySeed;
-      state.script.title = latest?.title || '';
-      state.script.body = latest?.body || '';
-      state.script.language = latest?.language || 'en';
-      state.script.direction = latest?.direction || 'auto';
-      state.script.paceWpm = latest?.paceWpm || 150;
-      state.script.dirty = false;
-      state.script.compareRev = null;
-      state.script.undoStack = [state.script.body];
-      state.script.redoStack = [];
+      applyScriptRevision(latest);
     } catch {
       state.script.revisions = [];
     }
@@ -625,23 +629,33 @@
     };
     $('#scr-save-rev').addEventListener('click', async () => {
       try {
+        const projectId = state.projectId;
+        const { title, body, language, direction, paceWpm } = state.script;
+        const submitted = { title, body, language, direction, paceWpm };
+        const note = $('#scr-note').value;
         setSaveStatus('Saving revision…', 'unverified');
         const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`, {
           method: 'POST',
           body: JSON.stringify({
-            title: state.script.title,
-            body: state.script.body,
-            language: state.script.language,
-            direction: state.script.direction,
-            paceWpm: state.script.paceWpm,
+            ...submitted,
             baseRevision: state.script.baseRevision,
-            authorNote: $('#scr-note').value,
+            authorNote: note,
             isDraft: true
           })
         });
+        if (projectId !== state.projectId) return;
+        const saved = res.result;
+        state.script.revisions.unshift(saved);
+        state.script.baseRevision = saved.revision;
+        if (Object.keys(submitted).some(key => state.script[key] !== submitted[key]) || $('#scr-note').value !== note) {
+          scheduleScriptAutosave();
+          showToast(`Saved script revision ${saved.revision}. Newer edits remain unsaved.`);
+          return;
+        }
+        clearTimeout(state.script.saveTimer);
         safeStorageRemove(`yaa_script_draft_${state.projectId}`);
         state.script.recoveryDraft = null;
-        await loadScriptData();
+        applyScriptRevision(saved);
         setSaveStatus(`Saved rev ${res.result?.revision ?? state.script.baseRevision}`, 'passed');
         showToast(`Saved script revision ${res.result?.revision}.`);
         renderScriptPanel();
