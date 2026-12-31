@@ -4,6 +4,16 @@ const fs = require('fs');
 const path = require('path');
 const chalk = require('chalk');
 
+function escapeHtml(value) {
+  return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#39;'
+  })[ch]);
+}
+
 class OAuthServer {
   constructor() {
     this.app = express();
@@ -16,12 +26,12 @@ class OAuthServer {
       const { code, error } = req.query;
       
       if (error) {
-        res.send(`<h1>❌ Authentication Error</h1><p>${error}</p>`);
+        res.status(400).send(`<h1>❌ Authentication Error</h1><p>${escapeHtml(error)}</p>`);
         return;
       }
 
       if (!code) {
-        res.send(`<h1>❌ No Authorization Code</h1><p>No authorization code received</p>`);
+        res.status(400).send(`<h1>❌ No Authorization Code</h1><p>No authorization code received</p>`);
         return;
       }
 
@@ -49,7 +59,7 @@ class OAuthServer {
         
       } catch (error) {
         console.error(chalk.red('Token exchange failed:'), error);
-        res.send(`<h1>❌ Token Exchange Failed</h1><p>${error.message}</p>`);
+        res.status(500).send(`<h1>❌ Token Exchange Failed</h1><p>${escapeHtml(error?.message || error)}</p>`);
       }
     });
 
@@ -149,4 +159,4 @@ if (require.main === module) {
   oauthServer.start();
 }
 
-module.exports = { OAuthServer };
+module.exports = { OAuthServer, escapeHtml };
