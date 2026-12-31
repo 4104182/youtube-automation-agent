@@ -26,10 +26,32 @@ async function checkLayerHistory(page) {
   const redo = () => page.click('#thm-redo');
   const initial = await pixels();
   await check([text, shape], text);
+  await page.click('#lyr-dup');
+  const [copy] = await layers();
+  const duplicated = await pixels();
+  assert.ok(duplicated !== initial, 'the offset copy should change the canvas');
+  await check([copy, text, shape], copy);
+  await undo();
+  await check([text, shape], text, initial);
+  await redo();
+  await check([copy, text, shape], copy, duplicated);
+
+  const saved = page.waitForResponse(r => r.url().endsWith('/studio/thumbnails') && r.request().method() === 'POST');
+  await page.click('#thm-save-project');
+  const [, original, restored] = (await saved).request().postDataJSON().state.layers;
+  assert.equal(restored.id, copy);
+  assert.equal(restored.x, original.x + 30);
+  assert.equal(restored.y, original.y + 30);
+  await page.locator('#toast').filter({ hasText: 'Saved thumbnail project' }).waitFor();
+  await undo();
+  await check([text, shape], text, initial);
+
   await page.click('#lyr-down');
   const behind = await pixels();
   assert.ok(behind !== initial, 'the overlapping layers should paint in reverse order');
   await check([shape, text], text);
+  await redo();
+  await check([shape, text], text, behind);
   assert.ok(await page.isDisabled('#lyr-down'));
   await page.dispatchEvent('#lyr-down', 'click');
   await undo();

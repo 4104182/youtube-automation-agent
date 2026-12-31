@@ -1142,11 +1142,11 @@
       };
       $('#lyr-up')?.addEventListener('click', () => moveLayer(1));
       $('#lyr-down')?.addEventListener('click', () => moveLayer(-1));
-      $('#lyr-dup')?.addEventListener('click', () => {
-        pushThumbUndo();
+      $('#lyr-dup')?.addEventListener('click', () => editLayers(() => {
         const copy = { ...sel, id: `lyr_dup_${Date.now().toString(36)}`, x: (sel.x || 0) + 30, y: (sel.y || 0) + 30 };
-        state.thumb.layers.push(copy); state.thumb.selectedId = copy.id; renderThumbPanel();
-      });
+        state.thumb.layers.push(copy);
+        state.thumb.selectedId = copy.id;
+      }));
       $('#lyr-del')?.addEventListener('click', () => editLayers(() => {
         state.thumb.layers = state.thumb.layers.filter(l => l.id !== sel.id);
         state.thumb.selectedId = state.thumb.layers[0]?.id || null;
