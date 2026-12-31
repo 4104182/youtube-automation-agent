@@ -674,6 +674,9 @@
       if (!d) return;
       state.script.title = d.title || '';
       state.script.body = d.body || '';
+      state.script.language = ['en', 'ur', 'ar', 'ja', 'es', 'fr', 'other'].includes(d.language) ? d.language : 'en';
+      state.script.direction = ['auto', 'ltr', 'rtl'].includes(d.direction) ? d.direction : 'auto';
+      state.script.paceWpm = [110, 130, 150, 170, 190].includes(d.paceWpm) ? d.paceWpm : 150;
       state.script.undoStack = [state.script.body];
       state.script.redoStack = [];
       state.script.recoveryDraft = null;
