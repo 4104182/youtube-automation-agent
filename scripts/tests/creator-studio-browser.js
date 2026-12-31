@@ -346,6 +346,41 @@ async function checkScriptRecovery(page) {
   }
 }
 
+async function checkRecoverySettings(page) {
+  const body = page.locator('#scr-body');
+  const language = page.locator('#scr-lang');
+  const direction = page.locator('#scr-dir');
+  const pace = page.locator('#scr-pace');
+  await language.selectOption('ur');
+  await direction.selectOption('rtl');
+  await pace.selectOption('110');
+  await body.fill('یہ ایک مثال ہے '.repeat(10));
+  const estimate = await page.locator('#scr-est').textContent();
+  await page.locator('#studio-save-status').filter({ hasText: /^Draft autosaved / }).waitFor();
+  await page.reload();
+  await page.click('#scr-recover-yes');
+  assert.equal(await language.inputValue(), 'ur');
+  assert.equal(await direction.inputValue(), 'rtl');
+  assert.equal(await body.getAttribute('dir'), 'rtl');
+  assert.equal(await pace.inputValue(), '110');
+  assert.equal(await page.locator('#scr-est').textContent(), estimate);
+
+  const saved = page.waitForResponse(r => r.url().endsWith('/scripts') && r.request().method() === 'POST');
+  await page.click('#scr-save-rev');
+  const response = await saved;
+  assert.ok(response.ok());
+  const payload = response.request().postDataJSON();
+  assert.deepEqual([payload.language, payload.direction, payload.paceWpm], ['ur', 'rtl', 110]);
+  await page.locator('#toast').filter({ hasText: 'Saved script revision' }).waitFor();
+
+  await page.evaluate(() => localStorage.setItem('yaa_script_draft_local_workspace', JSON.stringify({ body: 'Older draft' })));
+  await page.reload();
+  await page.click('#scr-recover-yes');
+  assert.equal(await language.inputValue(), 'en');
+  assert.equal(await direction.inputValue(), 'auto');
+  assert.equal(await pace.inputValue(), '150');
+}
+
 async function checkRecoveryHistory(page) {
   const body = page.locator('#scr-body');
   const recovered = 'Recovered draft';
@@ -560,6 +595,7 @@ async function check() {
     await page.reload();
     await page.waitForFunction(value => document.querySelector('#scr-body')?.value === value, text);
     await checkScriptRecovery(page);
+    await checkRecoverySettings(page);
     await checkScriptImport(page);
     await checkRecoveryHistory(page);
     await checkAutosave(page);
