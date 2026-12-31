@@ -24,6 +24,8 @@
     capabilities: null,
     // Script Studio
     script: {
+      loadedProjectId: null,
+      loadFailed: false,
       title: '',
       body: '',
       language: 'en',
@@ -342,18 +344,42 @@
     state.script.redoStack = [];
   }
 
+  function isScriptLoaded() {
+    return state.script.loadedProjectId === state.projectId;
+  }
+
   async function loadScriptData() {
     // Loading replaces the script, so an edit that still waits for its autosave is saved first.
     savePendingDraft();
+    const requestedProjectId = state.projectId;
+    state.script.loadFailed = false;
+    if (!isScriptLoaded()) {
+      // Nothing of the last project may stay in the editor while this one loads.
+      state.script.loadedProjectId = null;
+      state.script.revisions = [];
+      state.script.baseRevision = 0;
+      state.script.approvedRevision = null;
+      state.script.recoveryDraft = null;
+      applyScriptRevision(null);
+      renderScriptPanel();
+    }
     try {
-      const res = await api(`/api/studio/projects/${encodeURIComponent(state.projectId)}/scripts`);
+      const res = await api(`/api/studio/projects/${encodeURIComponent(requestedProjectId)}/scripts`);
+      if (state.projectId !== requestedProjectId) return;
       const data = res.result || {};
       state.script.revisions = data.revisions || [];
       state.script.baseRevision = data.latestRevision || 0;
       state.script.approvedRevision = data.approvedRevision || null;
       const latest = state.script.revisions[0] || data.legacySeed;
       applyScriptRevision(latest);
+      state.script.loadedProjectId = requestedProjectId;
     } catch {
+      if (state.projectId !== requestedProjectId) return;
+      if (!isScriptLoaded()) {
+        state.script.loadFailed = true;
+        setSaveStatus('Script not loaded', 'failed');
+        return;
+      }
       state.script.revisions = [];
     }
     // Check local crash-recovery draft
@@ -398,9 +424,34 @@
     }
   }
 
+  // There is no editor here, so nothing can be written to a project whose script is unknown.
+  function renderScriptNotLoaded(panel) {
+    if (!state.script.loadFailed) {
+      panel.innerHTML = '<p class="callout" role="status">Loading script…</p>';
+      return;
+    }
+    panel.innerHTML = `
+      <div class="callout" role="alert">
+        <p>The script of this project could not be loaded. It has not been changed.</p>
+        <button type="button" class="button secondary small" id="scr-load-retry">Try again</button>
+      </div>`;
+    $('#scr-load-retry').addEventListener('click', async () => {
+      state.script.loadFailed = false;
+      setSaveStatus('Ready');
+      renderScriptPanel();
+      await loadScriptData();
+      renderScriptPanel();
+      $('#scr-body, #scr-load-retry')?.focus();
+    });
+  }
+
   function renderScriptPanel() {
     const panel = $('#studio-panel-script');
     if (!panel) return;
+    if (!isScriptLoaded()) {
+      renderScriptNotLoaded(panel);
+      return;
+    }
     const words = countWords(state.script.body);
     const chars = [...state.script.body].length;
     const estSec = words > 0 ? (words / state.script.paceWpm) * 60 : 0;
@@ -650,7 +701,7 @@
             isDraft: true
           })
         });
-        if (projectId !== state.projectId) return;
+        if (projectId !== state.script.loadedProjectId) return;
         const saved = res.result;
         state.script.revisions.unshift(saved);
         state.script.baseRevision = saved.revision;
@@ -1734,7 +1785,8 @@
             exportKind,
             productionId: state.projectId,
             preset: $('#exp-preset').value,
-            body: state.script.body,
+            // Without it the server exports the saved script of the project.
+            body: isScriptLoaded() ? state.script.body : undefined,
             cues: state.subs.cues,
             style: state.subs.style
           };
