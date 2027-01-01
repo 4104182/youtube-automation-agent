@@ -38,14 +38,22 @@ function requestApiKey() {
 
 async function api(url, options = {}, retry = true) {
   const key = apiKey();
-  const response = await fetch(url, {
-    ...options,
-    headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(key ? { 'x-api-key': key } : {}),
-      ...(options.headers || {})
-    }
-  });
+  const controller = options.signal ? null : new AbortController();
+  const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
+  let response;
+  try {
+    response = await fetch(url, {
+      ...options,
+      signal: options.signal || controller.signal,
+      headers: {
+        ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+        ...(key ? { 'x-api-key': key } : {}),
+        ...(options.headers || {})
+      }
+    });
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
   if (response.status === 401 && retry && requestApiKey() !== null) return api(url, options, false);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
