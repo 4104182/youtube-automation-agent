@@ -1,7 +1,14 @@
 // Local planning only: no images, voice, provider calls, approvals or publication.
 async function prepareVisualProof(base='http://127.0.0.1:3457') {
   const request=async(route,body)=>{
-    const response=await fetch(base+route,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{});
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),30000);
+    let response;
+    try {
+      response=await fetch(base+route,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal}:{signal:controller.signal});
+    } finally {
+      clearTimeout(timer);
+    }
     const result=await response.json();if(!response.ok) throw new Error(result.error);return result.result;
   };
   const current=await request('/api/visual-production');
