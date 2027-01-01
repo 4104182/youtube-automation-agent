@@ -16,6 +16,9 @@ from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Inches, Pt, RGBColor
 
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f'non-finite JSON constant: {value}')
+
 
 def xml_value(parent, tag, **attributes):
     element = OxmlElement(tag)
@@ -76,7 +79,7 @@ def table(document, block):
 
 
 def build(source, target, root):
-    content = json.loads(source.read_text(encoding="utf-8"))
+    content = json.loads(source.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
     document = Document()
     section = document.sections[0]
     section.page_width, section.page_height = Inches(8.5), Inches(11)
@@ -187,7 +190,7 @@ def build(source, target, root):
     document.core_properties.keywords = "Creator report, system capabilities, verified progress, Roman Urdu"
     target.parent.mkdir(parents=True, exist_ok=True)
     document.save(target)
-    print(json.dumps({"docx": str(target), "planned_pages": len(content["pages"]), "missing_images": missing}))
+    print(json.dumps({"docx": str(target), "planned_pages": len(content["pages"]), "missing_images": missing}, allow_nan=False))
 
 
 if __name__ == "__main__":
