@@ -38,13 +38,16 @@ function requestApiKey() {
 
 async function api(url, options = {}, retry = true) {
   const key = apiKey();
-  const controller = options.signal ? null : new AbortController();
+  // Only reads have a time limit. Publishing, rendering, uploads and provider calls can take minutes: giving up
+  // on them would show a failure while the server is still working, and a second click would repeat the action.
+  const isRead = !options.method || options.method === 'GET';
+  const controller = isRead && !options.signal ? new AbortController() : null;
   const timer = controller ? setTimeout(() => controller.abort(), 30000) : null;
   let response;
   try {
     response = await fetch(url, {
       ...options,
-      signal: options.signal || controller.signal,
+      signal: options.signal || controller?.signal,
       headers: {
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
         ...(key ? { 'x-api-key': key } : {}),

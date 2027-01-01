@@ -237,19 +237,11 @@
 
   async function apiRaw(url, method, body, headers = {}) {
     const key = localApiKey();
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 30000);
-    let res;
-    try {
-      res = await fetch(url, {
-        method,
-        body,
-        signal: controller.signal,
-        headers: { ...(key ? { 'x-api-key': key } : {}), ...headers }
-      });
-    } finally {
-      clearTimeout(timer);
-    }
+    const res = await fetch(url, { // no timeout: this sends files, a large one can take minutes
+      method,
+      body,
+      headers: { ...(key ? { 'x-api-key': key } : {}), ...headers }
+    });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || res.statusText || 'Upload failed');
     return data;
