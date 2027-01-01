@@ -5,6 +5,16 @@ const chalk = require('chalk');
 const http = require('http');
 const { URL } = require('url');
 
+// The command that opens an address in the default browser without a shell. On Windows not cmd.exe:
+// it ends the command at the first "&", so Google would get only the first parameter of the address.
+function openUrlCommand(platform, url) {
+  return {
+    win32: ['rundll32.exe', ['url.dll,FileProtocolHandler', url]],
+    darwin: ['open', [url]],
+    linux: ['xdg-open', [url]]
+  }[platform] || null;
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;',
@@ -70,13 +80,9 @@ class ModernAuth {
 
       // Best effort: open the URL in the default browser without invoking a shell
       const { execFile } = require('child_process');
-      const openCommands = {
-        win32: ['cmd.exe', ['/c', 'start', '""', authUrl]],
-        darwin: ['open', [authUrl]],
-        linux: ['xdg-open', [authUrl]]
-      };
-      if (openCommands[process.platform]) {
-        const [cmd, args] = openCommands[process.platform];
+      const openCommand = openUrlCommand(process.platform, authUrl);
+      if (openCommand) {
+        const [cmd, args] = openCommand;
         execFile(cmd, args, { windowsHide: true }, () => {});
       }
       console.log(chalk.yellow(`\n⚡ A temporary server is running on port ${redirect.port}`));
@@ -272,4 +278,4 @@ if (require.main === module) {
   runAuth();
 }
 
-module.exports = { ModernAuth, escapeHtml };
+module.exports = { ModernAuth, escapeHtml, openUrlCommand };

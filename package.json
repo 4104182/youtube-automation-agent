@@ -26,7 +26,7 @@
     "demo:storyboard": "node scripts/docs/record-storyboard.js",
     "test:speech": "node scripts/tests/verify-installed-speech.js",
     "test:services": "node --test scripts/tests/activation-metrics.test.js scripts/tests/audience-engagement-service.test.js scripts/tests/interval-metrics.test.js scripts/tests/narration-shot-planner.test.js scripts/tests/provenance-service.test.js",
-    "test:offline": "node --test scripts/tests/offline.test.js",
+    "test:offline": "node --test scripts/tests/offline.test.js scripts/tests/c1-static-security-guards.test.js scripts/tests/dashboard-long-actions.test.js scripts/tests/open-auth-url.test.js",
     "test:dashboard": "node scripts/tests/dashboard-suite.js",
     "doctor": "node scripts/doctor.js",
     "demo:render": "node examples/render-storyboard.js",
