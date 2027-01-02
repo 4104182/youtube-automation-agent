@@ -18,6 +18,6 @@
     setTimeout(()=>{tap.cleanup();if(window.__flowpilotDownloadTap===tap)setTimeout(()=>{if(window.__flowpilotDownloadTap===tap)delete window.__flowpilotDownloadTap;},30000);},30000);
     return {armed:true};
   }
-  function read(nonce){const tap=window.__flowpilotDownloadTap;return tap?.nonce===nonce?{urls:[...tap.urls]}:{urls:[]};}
+  function read(nonce){const tap=window.__flowpilotDownloadTap;return tap&&typeof nonce==='string'&&nonce&&tap.nonce===nonce?{urls:[...tap.urls]}:{urls:[]};}
   root.FlowDownloadTap={install,read};if(typeof module==='object'&&module.exports)module.exports=root.FlowDownloadTap;
 })(globalThis);
