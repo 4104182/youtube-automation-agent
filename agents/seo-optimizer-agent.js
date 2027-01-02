@@ -154,13 +154,14 @@ Keep tags under YouTube's 500 character total guidance. Avoid fabricated statist
   }
 
   normalizeAITags(tags, strategy) {
-    const rawTags = Array.isArray(tags) ? tags : [];
-    const fallbackTags = rawTags.length > 0 ? rawTags : strategy.keywords || [];
+    const rawTags = Array.isArray(tags) ? tags.filter(tag => typeof tag === 'string') : [];
+    const strategyKeywords = Array.isArray(strategy?.keywords) ? strategy.keywords.filter(tag => typeof tag === 'string') : [];
+    const fallbackTags = rawTags.length > 0 ? rawTags : strategyKeywords;
     const uniqueTags = [];
     let totalLength = 0;
 
     for (const tag of fallbackTags) {
-      const cleaned = String(tag).trim();
+      const cleaned = tag.trim();
       if (!cleaned || uniqueTags.includes(cleaned)) continue;
       if (totalLength + cleaned.length + 1 > 500) break;
       uniqueTags.push(cleaned);
