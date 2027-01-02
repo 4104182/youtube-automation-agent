@@ -291,7 +291,7 @@ class ShortsRepurposingService {
   }
 
   async approve(productionId, clipId, input = {}) {
-    if (input.confirmed !== true) {
+    if (input?.confirmed !== true) {
       const error = new Error('Confirm the inherited evidence and Short schedule before approval');
       error.status = 409;
       error.code = 'SHORT_APPROVAL_REQUIRED';
