@@ -10,7 +10,7 @@ const execFileAsync = promisify(execFile);
 const EXPECTED_WIDTH = 1920;
 const EXPECTED_HEIGHT = 1080;
 
-async function probeVideoStream(filePath, { ffprobePath = getFFprobePath() } = {}) {
+async function probeVideoStream(filePath, { ffprobePath = getFFprobePath(), timeoutMs = 30000 } = {}) {
   const probeInput = typeof filePath === 'string' && filePath.startsWith('-') && filePath !== '-'
     ? `./${filePath}`
     : filePath;
@@ -22,13 +22,16 @@ async function probeVideoStream(filePath, { ffprobePath = getFFprobePath() } = {
       '-show_entries', 'stream=codec_type,width,height',
       '-of', 'json',
       probeInput
-    ]));
+    ], { timeout: timeoutMs, maxBuffer: 1024 * 1024 }));
   } catch (error) {
     if (error && error.code === 'ENOENT') {
       throw new Error(
         `Could not probe video stream because ffprobe (${ffprobePath}) is not available. ` +
         'Install FFmpeg/ffprobe on your PATH or set FFPROBE_PATH to your ffprobe executable.'
       );
+    }
+    if (error && (error.code === 'ETIMEDOUT' || error.killed)) {
+      throw new Error(`ffprobe timed out after ${timeoutMs}ms while inspecting ${filePath}`);
     }
     const detail = String(error?.stderr || error?.message || error).trim();
     throw new Error(`ffprobe failed while inspecting ${filePath}: ${detail}`);
