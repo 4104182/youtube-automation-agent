@@ -88,7 +88,23 @@ class VideoProvider {
 
   async downloadResult(task, outputPath) {
     if (!task.outputUrl) throw new Error(`${this.id} completed without a downloadable video`);
-    const response = await axios.get(task.outputUrl, { responseType: 'arraybuffer', timeout: 120000 });
+    let parsedUrl;
+    try {
+      parsedUrl = new URL(task.outputUrl);
+    } catch {
+      throw new Error(`${this.id} returned an invalid video URL`);
+    }
+    if (parsedUrl.protocol !== 'https:') {
+      throw new Error(`${this.id} video download URL must use HTTPS`);
+    }
+    const maxBytes = 250 * 1024 * 1024;
+    const response = await axios.get(parsedUrl.href, {
+      responseType: 'arraybuffer',
+      timeout: 120000,
+      maxRedirects: 0,
+      maxContentLength: maxBytes,
+      maxBodyLength: maxBytes
+    });
     await fs.mkdir(path.dirname(outputPath), { recursive: true });
     await fs.writeFile(outputPath, Buffer.from(response.data));
     return outputPath;
