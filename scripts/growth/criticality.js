@@ -2,13 +2,14 @@
 
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
+const EXEC_TIMEOUT_MS = 60_000;
 
 // GitHub can provide rel=next without rel=last. Let gh follow the cursor,
 // return one compact row per record and never log issue or comment bodies.
 function rows(endpoint) {
   return execFileSync('gh', ['api', '--paginate', endpoint, '--jq',
     '.[] | [.id, (.state // "comment")] | @tsv'], {
-    encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe']
+    encoding: 'utf8', maxBuffer: 32 * 1024 * 1024, stdio: ['ignore', 'pipe', 'pipe'], timeout: EXEC_TIMEOUT_MS
   });
 }
 
@@ -102,7 +103,7 @@ function runScorer(csv) {
   const { PATH, HOME, GOPATH, GOCACHE, GOMODCACHE, TMPDIR } = process.env;
   return execFileSync('go', ['run', scorer, '-column', 'score', '-'], {
     env: { PATH, HOME, GOPATH, GOCACHE, GOMODCACHE, TMPDIR },
-    input: csv, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit']
+    input: csv, encoding: 'utf8', stdio: ['pipe', 'pipe', 'inherit'], timeout: EXEC_TIMEOUT_MS
   });
 }
 
@@ -136,7 +137,7 @@ function pageLinks(headers) {
 
 function probe(endpoint) {
   const headers = execFileSync('gh', ['api', '--include', '--silent', endpoint], {
-    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']
+    encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: EXEC_TIMEOUT_MS
   });
   return pageLinks(headers);
 }
