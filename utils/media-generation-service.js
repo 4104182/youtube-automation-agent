@@ -43,10 +43,11 @@ class MediaGenerationService {
         prompt: `${script.hook?.text || script.title}. Cinematic opening shot, clear subject, intentional camera movement, no captions or on-screen text.`
       });
     }
-    for (const section of script.mainContent?.sections || []) {
+    for (const section of Array.isArray(script.mainContent?.sections) ? script.mainContent.sections : []) {
+      if (!section || typeof section !== 'object') continue;
       const detail = typeof section.content === 'string'
         ? section.content
-        : (section.items || section.steps || []).map(item => `${item.title || ''} ${item.description || ''}`).join(' ');
+        : (Array.isArray(section.items) ? section.items : Array.isArray(section.steps) ? section.steps : []).filter(item => item && typeof item === 'object').map(item => `${item.title || ''} ${item.description || ''}`).join(' ');
       prompts.push({
         label: section.title || 'Scene',
         prompt: `${section.title || ''}. ${detail}`.trim() + '. Cinematic explanatory B-roll, natural motion, coherent lighting, no captions or on-screen text.'
