@@ -196,12 +196,14 @@ class ProductionManagementAgent {
   }
 
   formatScriptForTTS(script, { preserveApprovedNarration = false } = {}) {
+    if (!script || typeof script !== 'object') return '';
     if (preserveApprovedNarration) return scriptScenes(script).map(scene => scene.scriptText).join('\n\n');
     let ttsText = '';
 
     // Explicit story-beat scenes array
     if (Array.isArray(script.scenes) && script.scenes.length > 0) {
       for (const scene of script.scenes) {
+        if (!scene || typeof scene !== 'object') continue;
         const line = String(scene.scriptText || scene.narration || '').trim();
         if (line && !line.startsWith('[')) {
           ttsText += `${line}\n\n`;
@@ -238,20 +240,23 @@ class ProductionManagementAgent {
       : (script.mainContent?.sections || []);
     if (mainSections.length) {
       mainSections.forEach((section) => {
+        if (!section || typeof section !== 'object') return;
         if (Array.isArray(section.content)) {
           section.content.forEach(line => {
             if (typeof line === 'string' && !line.startsWith('[')) {
               ttsText += `${line}\n`;
             }
           });
-        } else if (section.steps) {
+        } else if (Array.isArray(section.steps)) {
           section.steps.forEach(step => {
+            if (!step || typeof step !== 'object') return;
             const cleanTitle = String(step.title || '').replace(/^Step\s+\d+:\s*/i, '');
             ttsText += `${cleanTitle}. ${step.description}\n`;
             if (step.tip) ttsText += `${step.tip}\n`;
           });
-        } else if (section.items) {
+        } else if (Array.isArray(section.items)) {
           section.items.forEach(item => {
+            if (!item || typeof item !== 'object') return;
             ttsText += `${item.title}. ${item.description}\n`;
           });
         } else if (typeof section.content === 'string' && !section.content.startsWith('[')) {
@@ -264,7 +269,7 @@ class ProductionManagementAgent {
     
     // Add conclusion
     if (script.conclusion) {
-      (script.conclusion.recap || []).forEach(line => {
+      (Array.isArray(script.conclusion.recap) ? script.conclusion.recap : []).forEach(line => {
         if (typeof line === 'string') {
           ttsText += `${line}\n`;
         }
