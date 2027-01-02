@@ -10,6 +10,7 @@ class ActivationMetrics {
     const existing = await this.db.getSetting('setup_completed_at');
     if (existing) return existing;
 
+    const safeDetails = details && typeof details === 'object' ? details : {};
     const completedAt = new Date().toISOString();
     await this.db.setSetting(
       'setup_completed_at',
@@ -19,10 +20,10 @@ class ActivationMetrics {
     await this.db.executeQuery(
       'INSERT INTO automation_events (event_type, status, data, created_at) VALUES (?, ?, ?, ?)',
       ['activation_setup_ready', 'success', JSON.stringify({
-        hasText: Boolean(details.hasText),
-        hasMedia: Boolean(details.hasImages || details.hasTTS),
-        hasFFmpeg: Boolean(details.hasFFmpeg),
-        hasUpload: Boolean(details.hasUpload)
+        hasText: Boolean(safeDetails.hasText),
+        hasMedia: Boolean(safeDetails.hasImages || safeDetails.hasTTS),
+        hasFFmpeg: Boolean(safeDetails.hasFFmpeg),
+        hasUpload: Boolean(safeDetails.hasUpload)
       }), completedAt]
     );
     return completedAt;
