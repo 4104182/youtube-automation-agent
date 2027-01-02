@@ -50,7 +50,7 @@ class FlowPilotService {
     this.challenge={hash:hash(code),expires:this.clock()+300000,attempts:0};
     return {code,expiresAt:new Date(this.challenge.expires).toISOString()};
   }
-  async pairing() {return JSON.parse(await this.db.getSetting('flowpilot_pairing')||'null');}
+  async pairing() {try{const parsed=JSON.parse(await this.db.getSetting('flowpilot_pairing')||'null');return parsed&&typeof parsed==='object'&&!Array.isArray(parsed)?parsed:null;}catch(_error){return null;}}
   checkVersion(input) {if(input?.version!==EXTENSION_VERSION || input.adapterVersion!==ADAPTER_VERSION) error('Use audited FlowPilot Local 1.3.1 with the Studio adapter',400);}
   async pair(input,origin) {
     this.checkVersion(input);
