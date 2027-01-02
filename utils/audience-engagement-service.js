@@ -178,13 +178,30 @@ class AudienceEngagementService {
     try {
       return JSON.parse(candidate);
     } catch (_error) {
-      const match = candidate.match(/\[[\s\S]*\]|\{[\s\S]*\}/);
-      if (!match) return null;
-      try {
-        return JSON.parse(match[0]);
-      } catch (_inner) {
-        return null;
+      for (let start = 0; start < candidate.length; start += 1) {
+        const open = candidate[start];
+        if (open !== '{' && open !== '[') continue;
+        const close = open === '{' ? '}' : ']';
+        let depth = 0, inString = false, escaped = false;
+        for (let i = start; i < candidate.length; i += 1) {
+          const ch = candidate[i];
+          if (inString) {
+            if (escaped) escaped = false;
+            else if (ch === '\\') escaped = true;
+            else if (ch === '"') inString = false;
+            continue;
+          }
+          if (ch === '"') inString = true;
+          else if (ch === open) depth += 1;
+          else if (ch === close) {
+            depth -= 1;
+            if (depth === 0) {
+              try { return JSON.parse(candidate.slice(start, i + 1)); } catch (_inner) { break; }
+            }
+          }
+        }
       }
+      return null;
     }
   }
 
