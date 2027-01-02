@@ -103,7 +103,7 @@ class OperatorService {
       String(audio.silenceReason || '').trim().length >= 10 &&
       Boolean(audio.silenceConfirmedAt);
     const productionAudioReady = !audio.simulated && await this.fileExists(audio.path);
-    const scenes = production.scenes || [];
+    const scenes = Array.isArray(production.scenes) ? production.scenes.filter(scene => scene && typeof scene === 'object') : [];
     let sceneAudioReady = false;
     if (scenes.length && !manualRoute) {
       const flowpilotUnapproved = scenes.filter(scene=>scene.flowMetadata?.flowpilot && (!scene.flowMetadata.sceneApproved || !scene.flowMetadata.visualQC));
