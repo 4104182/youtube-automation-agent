@@ -183,13 +183,18 @@ class AIVideoGenerator {
         'Content-Type': 'application/json',
         'xi-api-key': this.elevenLabsApiKey
       },
-      responseType: 'stream'
+      responseType: 'stream',
+      timeout: 60000,
+      maxRedirects: 0,
+      maxContentLength: 50 * 1024 * 1024,
+      maxBodyLength: 50 * 1024 * 1024
     });
 
     const writer = require('fs').createWriteStream(outputPath);
     response.data.pipe(writer);
 
     return new Promise((resolve, reject) => {
+      response.data.on('error', err => { writer.destroy(err); reject(err); });
       writer.on('finish', () => {
         this.logger.info('ElevenLabs TTS generation complete');
         resolve(outputPath);
@@ -385,16 +390,24 @@ class AIVideoGenerator {
   }
 
   async downloadImage(url, outputPath) {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') {
+      throw new Error(`Refusing non-HTTPS image download protocol: ${parsed.protocol}`);
+    }
     const response = await axios({
       method: 'GET',
-      url: url,
-      responseType: 'stream'
+      url: parsed.href,
+      responseType: 'stream',
+      timeout: 60000,
+      maxRedirects: 0,
+      maxContentLength: 50 * 1024 * 1024
     });
 
     const writer = require('fs').createWriteStream(outputPath);
     response.data.pipe(writer);
 
     return new Promise((resolve, reject) => {
+      response.data.on('error', err => { writer.destroy(err); reject(err); });
       writer.on('finish', resolve);
       writer.on('error', reject);
     });
@@ -1040,16 +1053,24 @@ ${slides}
   }
 
   async downloadVideo(url, outputPath) {
+    const parsed = new URL(url);
+    if (parsed.protocol !== 'https:') {
+      throw new Error(`Refusing non-HTTPS video download protocol: ${parsed.protocol}`);
+    }
     const response = await axios({
       method: 'GET',
-      url: url,
-      responseType: 'stream'
+      url: parsed.href,
+      responseType: 'stream',
+      timeout: 120000,
+      maxRedirects: 0,
+      maxContentLength: 250 * 1024 * 1024
     });
 
     const writer = require('fs').createWriteStream(outputPath);
     response.data.pipe(writer);
 
     return new Promise((resolve, reject) => {
+      response.data.on('error', err => { writer.destroy(err); reject(err); });
       writer.on('finish', resolve);
       writer.on('error', reject);
     });
