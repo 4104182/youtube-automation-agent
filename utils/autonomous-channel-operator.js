@@ -218,7 +218,8 @@ class AutonomousChannelOperator {
     const run = await this.db.getOperatorRun(runId);
     if (!run) return null;
     if (!['queued', 'running', 'cancelling'].includes(run.status)) return run;
-    for (const item of run.generatedJobs) {
+    for (const item of (Array.isArray(run.generatedJobs) ? run.generatedJobs : [])) {
+      if (!item?.jobId) continue;
       const job = await this.db.getGenerationJob(item.jobId);
       if (job && ['queued', 'running'].includes(job.status)) {
         await this.db.updateGenerationJob(job.id, {
