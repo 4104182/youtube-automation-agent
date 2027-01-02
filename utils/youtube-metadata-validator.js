@@ -203,9 +203,11 @@ function parseYouTubeFeed(xml, channelId) {
       (code >= 0x10000 && code <= 0x10FFFF);
     return valid ? String.fromCodePoint(code) : reference;
   });
+  if (typeof xml !== 'string') throw new Error('Public feed channel identity did not match the requested channel.');
+  const matchesChannel = id => Boolean(id) && (id === channelId || `UC${id}` === channelId);
   const actualId = xml.match(/<yt:channelId>([^<]+)<\/yt:channelId>/)?.[1];
-  if (actualId !== channelId && `UC${actualId}` !== channelId) throw new Error('Public feed channel identity did not match the requested channel.');
-  if ([...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].some(match => match[1].match(/<yt:channelId>([^<]+)/)?.[1] !== channelId)) throw new Error('A public feed entry belongs to another channel.');
+  if (!matchesChannel(actualId)) throw new Error('Public feed channel identity did not match the requested channel.');
+  if ([...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].some(match => !matchesChannel(match[1].match(/<yt:channelId>([^<]+)<\/yt:channelId>/)?.[1]))) throw new Error('A public feed entry belongs to another channel.');
   return [...xml.matchAll(/<entry>([\s\S]*?)<\/entry>/g)].map(match => ({
     videoId: match[1].match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/)?.[1],
     title: decode(match[1].match(/<title(?:\s+type\s*=\s*(?:"text"|'text'))?\s*>([\s\S]*?)<\/title>/)?.[1] || ''),
