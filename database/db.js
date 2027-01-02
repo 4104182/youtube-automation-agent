@@ -32,7 +32,7 @@ class Database {
       this.logger.info('Initializing database...');
       
       // Ensure data directory exists
-      await fs.mkdir(path.dirname(this.dbPath), { recursive: true });
+      await fs.mkdir(path.dirname(this.dbPath), { recursive: true, mode: 0o700 });
       
       // Connect to database
       this.db = new sqlite3.Database(this.dbPath);
