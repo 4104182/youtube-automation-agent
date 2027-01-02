@@ -928,9 +928,12 @@ class AnalyticsOptimizationAgent {
   }
 
   calculateAverageScore(reports) {
-    if (!reports.length) return 0;
-    const total = reports.reduce((sum, report) => sum + report.performance.score, 0);
-    return Math.round(total / reports.length);
+    const scores = (Array.isArray(reports) ? reports : [])
+      .map(report => report?.performance?.score)
+      .filter(Number.isFinite);
+    if (!scores.length) return 0;
+    const total = scores.reduce((sum, score) => sum + score, 0);
+    return Math.round(total / scores.length);
   }
 
   generateChannelInsights(reports) {
