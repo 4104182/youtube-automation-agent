@@ -136,7 +136,7 @@ class AITextService {
     });
     if (!response.ok) throw new Error('Anthropic request failed with HTTP ' + response.status);
     const result = await response.json();
-    if (result.stop_reason !== 'end_turn' && result.stop_reason !== 'stop_sequence') {
+    if (!result || typeof result !== 'object' || (result.stop_reason !== 'end_turn' && result.stop_reason !== 'stop_sequence')) {
       throw new Error('Anthropic response was incomplete or refused');
     }
     const text = Array.isArray(result.content) ? result.content
