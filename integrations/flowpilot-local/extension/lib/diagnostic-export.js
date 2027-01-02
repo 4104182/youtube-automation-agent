@@ -153,10 +153,11 @@
       receiptAvailable:flag("receiptAvailable"),cachedReceiptPresent:flag("cachedReceiptPresent"),submissionOutcome:"unconfirmed"};
   }
   function nativeDiagnostic(state,context={},now=Date.now()){
-    const selection=select(state,context),saved=context.record,studioJobId=selection.studioJobId,nativeJobId=id(saved?.extensionJobId)||id(`studio_${studioJobId}`);
+    const safeContext=object(context)?context:{};
+    const selection=select(state,safeContext),saved=safeContext.record,studioJobId=selection.studioJobId,nativeJobId=id(saved?.extensionJobId)||id(`studio_${studioJobId}`);
     if(!studioJobId||selection.ambiguous||!nativeJobId)return null;
     const job=selection.jobs.find(item=>item.id===nativeJobId),results=job?list(job.results):null;
-    if(job&&(job.studio?.contractHash!==context.pending?.contractHash||job.studio?.contractHash!==saved?.contractHash))return null;
+    if(job&&(job.studio?.contractHash!==safeContext.pending?.contractHash||job.studio?.contractHash!==saved?.contractHash))return null;
     const logs=list(state?.logs).filter(log=>object(log)&&log.jobId===nativeJobId&&timestamp(log.at)).sort((a,b)=>a.at-b.at);
     const stage=job?choice(job.status,stages)||"unknown":"missing";
     const events={preparing:"preparing",preview_preparing:"preparing",prepared:"prepared",submitted:"monitoring_completion",results_detected:"renaming",generated:"generated",downloaded:"complete"};
@@ -167,7 +168,7 @@
     }
     const armed=job?state?.nativeDownload?.jobId===nativeJobId:null;
     const states=results?.map(item=>item.downloadState)||[];
-    const verified=ownFlag(context,"verifiedReceipt")?!!context.verifiedReceipt:null;
+    const verified=ownFlag(safeContext,"verifiedReceipt")?!!safeContext.verifiedReceipt:null;
     const downloadStatus=verified===true?"complete":states.includes("interrupted")?"interrupted":armed||stage==="downloading"||states.includes("in_progress")?"in_progress":states.length>0&&states.every(item=>item==="complete")?"complete":job&&results.length===0?"not_started":"unknown";
     const original=error(job?.error||saved?.lastError),previous=sanitizeNativeDiagnostic(saved?.nativeDiagnostic);
     const retain=previous?.error.present&&!previous.error.redacted&&previous.error.code!=="studio_generic_review"&&(!original.present||original.redacted||original.code==="studio_generic_review");
