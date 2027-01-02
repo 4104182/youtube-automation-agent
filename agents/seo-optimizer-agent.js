@@ -242,12 +242,14 @@ Keep tags under YouTube's 500 character total guidance. Avoid fabricated statist
     description += '⏱️ TIMESTAMPS:\n';
     description += '00:00 Introduction\n';
     let timestamp = 20;
-    if (script.mainContent && script.mainContent.sections) {
+    if (Array.isArray(script.mainContent?.sections)) {
       script.mainContent.sections.forEach(section => {
+        if (!section || typeof section !== 'object') return;
         const minutes = Math.floor(timestamp / 60);
         const seconds = timestamp % 60;
         description += `${minutes.toString().padStart(2, '0')}:${seconds.toString().padStart(2, '0')} ${section.title || 'Section'}\n`;
-        timestamp += section.duration || 60;
+        const duration = Number(section.duration);
+        timestamp += Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 60;
       });
     }
     description += '\n';
