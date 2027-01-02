@@ -35,6 +35,7 @@ function approvedPauseHold(shot, adjacent, direction = 'previous') {
 
 /** Validates the complete ordered timeline; the technical batch size is not an image quota. */
 function validateTimeline(shots, narration = {}) {
+  narration = narration && typeof narration === 'object' ? narration : {};
   const blockers = [], timeline = [], seenIds = new Set(), seenImages = new Set();
   const duration = narration.duration;
   if (!Array.isArray(shots) || !shots.length) blockers.push('No image shots have been planned');
