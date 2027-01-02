@@ -5,8 +5,32 @@ const { Database } = require('./database/db');
 const { Logger } = require('./utils/logger');
 const chalk = require('chalk');
 const inquirer = require('inquirer');
-const fs = require('fs').promises;
+const crypto = require('crypto');
+const fsSync = require('fs');
+const fs = fsSync.promises;
 const path = require('path');
+
+async function writePrivateFile(filePath, contents) {
+  const tmpPath = `${filePath}.${process.pid}.${crypto.randomBytes(8).toString('hex')}.tmp`;
+  const flags =
+    fsSync.constants.O_WRONLY |
+    fsSync.constants.O_CREAT |
+    fsSync.constants.O_EXCL |
+    (fsSync.constants.O_NOFOLLOW || 0);
+  let handle;
+  try {
+    handle = await fs.open(tmpPath, flags, 0o600);
+    await handle.writeFile(contents, 'utf8');
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await fs.rename(tmpPath, filePath);
+  } catch (error) {
+    if (handle) await handle.close().catch(() => {});
+    await fs.unlink(tmpPath).catch(() => {});
+    throw error;
+  }
+}
 
 class YouTubeAutomationSetup {
   constructor() {
@@ -169,7 +193,7 @@ SAVE_SCREENSHOTS=false
 SCREENSHOT_PATH=./debug/screenshots
 `;
 
-    await fs.writeFile(path.join(__dirname, '.env'), envContent);
+    await writePrivateFile(path.join(__dirname, '.env'), envContent);
     console.log(chalk.green('✅ Environment file created'));
   }
 
