@@ -1,12 +1,16 @@
 const { buildFlowMetadata } = require('./scene-repair-service');
 
 function buildOriginalStoryboard(candidate, lessons) {
-  if (candidate.key !== 'birch_problem') return null;
+  if (!candidate || typeof candidate !== 'object' || candidate.key !== 'birch_problem') return null;
   const character = 'NEW ORIGINAL PROPOSED CHARACTER, not approved: Aru, an explicitly fictional unnamed-era maker; soft angular oval head, dark teal contour, small separated oval eyes and independent brows, slim stick limbs with clear joint bends, muted clay shoulder wrap and no copied hair/face/wardrobe. Preserve every previously approved project character reference.';
   const continuity = 'P1 pale strip of birch bark; P2 dark irregular stone point; P3 light wooden handle with a visible notch; P4 russet work mat. Same notch, stone orientation, hand dominance and prop positions across beats. Garments and camp are illustrative, not verified site reconstruction.';
-  const trace = lessons.map(lesson => ({ lessonId: lesson.id, sourceUrl: lesson.evidence.sourceUrl, competitorChannelId: lesson.evidence.competitorChannelId,
-    observation: lesson.title, principle: lesson.evidence.hypothesis, originalDecision: lesson.rationale,
-    humanApproval: lesson.status === 'approved' ? 'approved' : 'pending', generationId: lesson.evidence.generationId }));
+  const safeLessons = Array.isArray(lessons) ? lessons.filter(lesson => lesson && typeof lesson === 'object') : [];
+  const trace = safeLessons.map(lesson => {
+    const evidence = lesson.evidence && typeof lesson.evidence === 'object' ? lesson.evidence : {};
+    return { lessonId: lesson.id, sourceUrl: evidence.sourceUrl ?? null, competitorChannelId: evidence.competitorChannelId ?? null,
+      observation: lesson.title, principle: evidence.hypothesis ?? null, originalDecision: lesson.rationale,
+      humanApproval: lesson.status === 'approved' ? 'approved' : 'pending', generationId: evidence.generationId ?? null };
+  });
   const specs = [
     ['The joint fails', 18, 'Medium shot from work-mat height: the maker presses the stone into the handle, lifts it, and catches the slipping point safely over the mat.', 'Frustration shown through a lowered shoulder and tightened brow; no dialogue.', 'Illustrative woodland work area, pale birch trunks in soft depth; no named camp or date.'],
     ['Find the actual problem', 30, 'Extreme close-up of the unchanged notch, stone base and gap; bark enters from one side. The problem is the connection, not a new sharper point.', 'Pause the hand so the viewer can inspect the gap.', 'Same mat and daylight direction; background simplified for legibility.'],
@@ -21,7 +25,7 @@ function buildOriginalStoryboard(candidate, lessons) {
       propsContinuity: continuity, cameraFraming: index === 1 || index === 4 ? 'Purposeful close-up, clear prop silhouette, 16:9' : '16:9 cinematic framing with a readable action and layered depth',
       visualType: factual ? 'supporting_diagram' : 'story_scene', evidenceTier: factual ? 'scholarly_interpretation' : 'dramatized_illustration',
       reconstructionNote: factual ? 'The study interpretation requires factual review; no universal cognition or first-invention claim.' : 'Clearly labelled original illustrative reconstruction; no ancient dialogue or asserted event.',
-      sourceUrls: candidate.evidence.filter(source => source.sourceType === 'scholarly_research').map(source => source.url) }, index, specs.length, { visualPolicy: candidate.visualPolicy });
+      sourceUrls: (Array.isArray(candidate.evidence) ? candidate.evidence : []).filter(source => source && typeof source === 'object' && source.sourceType === 'scholarly_research').map(source => source.url) }, index, specs.length, { visualPolicy: candidate.visualPolicy });
     return { number: index + 1, label, duration, action, emotion, setting, ...flow, informedByLessonIds: trace.map(item => item.lessonId) };
   });
   return { status: 'provisional_for_creator_review', productionAuthorized: false, paidGeneration: false, generationId: candidate.generationId,
