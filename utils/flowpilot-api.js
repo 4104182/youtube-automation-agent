@@ -21,7 +21,9 @@ function registerFlowPilotAPI(studio,protect) {
       res.set('Access-Control-Allow-Private-Network','true');return res.status(204).end();
     }
     if(pairing||restoring)return next();
-    try {req.flowpilotPair=await service.authenticate(String(req.get('authorization')||'').replace(/^Bearer /,''),origin);return next();}
+    const authMatch=String(req.get('authorization')||'').match(/^Bearer\s+(\S+)$/);
+    if(!authMatch)return res.status(401).json({error:'FlowPilot pairing authentication required'});
+    try {req.flowpilotPair=await service.authenticate(authMatch[1],origin);return next();}
     catch(e){return res.status(e.status||401).json({error:e.message});}
   });
   studio.app.get(root+'/local/status',protect,route(()=>service.status()));
