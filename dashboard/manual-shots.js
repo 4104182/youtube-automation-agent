@@ -5,7 +5,7 @@ const MANUAL_SHOT_CHECKS=['action_readable','expression_readable','character_con
 const MANUAL_REFERENCE_SLOTS=['front','three_quarter','side','curiosity','frustration','uncertainty','relief','effort','pointing'];
 const manualShotBase=id=>`/api/content/${encodeURIComponent(id)}/manual-flow`;
 const manualShotLabel=value=>String(value||'').replaceAll('_',' ');
-const manualShotTime=value=>Number.isFinite(Number(value))&&value!==null?`${Number(value).toFixed(2)}s`:'Not aligned';
+const manualShotTime=value=>(typeof value==='number'||(typeof value==='string'&&value.trim()!==''))&&Number.isFinite(Number(value))?`${Number(value).toFixed(2)}s`:'Not aligned';
 const manualAssetURL=value=>typeof value==='string'&&/^\/api\/(?:content|visual-production)\//.test(value)?value:'';
 const manualShotNode=id=>document.querySelector(`[data-manual-production="${id}"]`);
 const manualShotCurrent=detail=>detail?.shots?.[0]||null;
