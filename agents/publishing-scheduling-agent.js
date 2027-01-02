@@ -104,10 +104,12 @@ class PublishingSchedulingAgent {
       if (this.db.getLatestReadinessRun) {
         const readiness = await this.db.getLatestReadinessRun();
         if (readiness?.status === 'failed') {
-          const failures = readiness.checks
-            .filter(check => check.blocking && check.status === 'failed')
+          const checks = Array.isArray(readiness.checks) ? readiness.checks : [];
+          const failures = checks
+            .filter(check => check && typeof check === 'object' && check.blocking && check.status === 'failed')
             .map(check => check.id);
-          const error = new Error(`Publishing is blocked by the production readiness gate. Fix ${failures.join(', ')} and run the check again.`);
+          const details = failures.length ? ` Fix ${failures.join(', ')} and run the check again.` : ' Run the check again.';
+          const error = new Error(`Publishing is blocked by the production readiness gate.${details}`);
           error.status = 409;
           error.code = 'READINESS_BLOCKED';
           throw error;
