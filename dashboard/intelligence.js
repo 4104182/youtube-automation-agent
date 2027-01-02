@@ -30,7 +30,8 @@ const formatIdentityBinding = status => {
 };
 
 function renderChannelEvidence(channel = {}) {
-  const videos = channel.videos || [];
+  if (!channel || typeof channel !== 'object') channel = {};
+  const videos = Array.isArray(channel.videos) ? channel.videos : [];
   const published = videos.filter(item => item.publicationStatus === 'public_published');
   $('#refresh-channel-evidence').disabled = !channel.channelId;
   $('#channel-evidence').innerHTML = channel.channelId ? `
