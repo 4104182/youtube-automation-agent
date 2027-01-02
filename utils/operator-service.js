@@ -320,11 +320,20 @@ class OperatorService {
     const webhookUrl = process.env.NOTIFICATION_WEBHOOK_URL;
     if (webhookUrl) {
       try {
+        const parsedWebhook = new URL(webhookUrl);
+        if (parsedWebhook.protocol !== 'https:' && parsedWebhook.protocol !== 'http:') {
+          throw new Error(`Unsupported webhook protocol: ${parsedWebhook.protocol}`);
+        }
         await axios.post(webhookUrl, {
           text: `${notification.title}: ${notification.message}`,
           content: `${notification.title}: ${notification.message}`,
           ...notification
-        }, { timeout: 5000 });
+        }, {
+          timeout: 5000,
+          maxRedirects: 0,
+          maxBodyLength: 1024 * 1024,
+          maxContentLength: 1024 * 1024
+        });
       } catch (error) {
         this.logger.warn(`Notification webhook failed: ${error.message}`);
       }
