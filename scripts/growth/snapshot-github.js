@@ -1,4 +1,5 @@
 const { execFileSync } = require('child_process');
+const GH_TIMEOUT_MS = 60_000;
 const fs = require('fs');
 const path = require('path');
 
@@ -22,7 +23,8 @@ function ghApi(endpoint, { paginate = false, accept } = {}) {
   const output = execFileSync('gh', args, {
     encoding: 'utf8',
     maxBuffer: 50 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe']
+    stdio: ['ignore', 'pipe', 'pipe'],
+    timeout: GH_TIMEOUT_MS
   });
   const parsed = JSON.parse(output);
   return paginate ? parsed.flat() : parsed;

@@ -30,9 +30,17 @@ function sha256Buffer(buffer) {
   return crypto.createHash('sha256').update(buffer).digest('hex');
 }
 
+const GIT_TIMEOUT_MS = 30_000;
+
 async function sha256File(filePath) {
-  const buf = await fsp.readFile(filePath);
-  return sha256Buffer(buf);
+  const hash = crypto.createHash('sha256');
+  await new Promise((resolve, reject) => {
+    const stream = fs.createReadStream(filePath);
+    stream.on('data', (chunk) => hash.update(chunk));
+    stream.on('error', reject);
+    stream.on('end', resolve);
+  });
+  return hash.digest('hex');
 }
 
 function isForbiddenSecretFile(filePath) {
@@ -394,25 +402,25 @@ async function verifyStudioBackup(options = {}) {
 }
 
 function preparePrivateGitRemote(remoteUrl) {
-  const remotes = execFileSync('git', ['remote', '-v'], { cwd: PROJECT_ROOT, encoding: 'utf8' });
-  const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: PROJECT_ROOT, encoding: 'utf8' }).trim();
-  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: PROJECT_ROOT, encoding: 'utf8' }).trim();
+  const remotes = execFileSync('git', ['remote', '-v'], { cwd: PROJECT_ROOT, encoding: 'utf8', timeout: GIT_TIMEOUT_MS });
+  const branch = execFileSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: PROJECT_ROOT, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }).trim();
+  const commit = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: PROJECT_ROOT, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }).trim();
 
   if (remoteUrl) {
-    const existingRemotes = execFileSync('git', ['remote'], { cwd: PROJECT_ROOT, encoding: 'utf8' })
+    const existingRemotes = execFileSync('git', ['remote'], { cwd: PROJECT_ROOT, encoding: 'utf8', timeout: GIT_TIMEOUT_MS })
       .trim()
       .split(/\r?\n/);
     if (existingRemotes.includes('private-backup')) {
-      execFileSync('git', ['remote', 'set-url', 'private-backup', remoteUrl], { cwd: PROJECT_ROOT });
+      execFileSync('git', ['remote', 'set-url', 'private-backup', remoteUrl], { cwd: PROJECT_ROOT, timeout: GIT_TIMEOUT_MS });
     } else {
-      execFileSync('git', ['remote', 'add', 'private-backup', remoteUrl], { cwd: PROJECT_ROOT });
+      execFileSync('git', ['remote', 'add', 'private-backup', remoteUrl], { cwd: PROJECT_ROOT, timeout: GIT_TIMEOUT_MS });
     }
   }
 
   return {
     branch,
     commit,
-    remotes: execFileSync('git', ['remote', '-v'], { cwd: PROJECT_ROOT, encoding: 'utf8' }).trim(),
+    remotes: execFileSync('git', ['remote', '-v'], { cwd: PROJECT_ROOT, encoding: 'utf8', timeout: GIT_TIMEOUT_MS }).trim(),
     status: remoteUrl ? 'PRIVATE_REMOTE_CONFIGURED_NO_PUSH' : 'PREPARED_AWAITING_CREATOR_PRIVATE_REPO_URL',
     previousRemotes: remotes.trim()
   };
