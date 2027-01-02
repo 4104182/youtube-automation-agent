@@ -4,6 +4,7 @@ const path = require('path');
 const chalk = require('chalk');
 const http = require('http');
 const { URL } = require('url');
+const crypto = require('crypto');
 
 // The command that opens an address in the default browser without a shell. On Windows not cmd.exe:
 // it ends the command at the first "&", so Google would get only the first parameter of the address.
@@ -30,6 +31,17 @@ class ModernAuth {
     this.credentialsPath = path.join(__dirname, 'config', 'credentials.json');
     this.tokensPath = path.join(__dirname, 'config', 'tokens.json');
     this.server = null;
+    this.expectedState = null;
+  }
+
+  isValidState(state) {
+    if (typeof state !== 'string' || typeof this.expectedState !== 'string' || !this.expectedState) {
+      return false;
+    }
+    const actual = Buffer.from(state);
+    const expected = Buffer.from(this.expectedState);
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
   }
 
   async authenticate() {
@@ -68,11 +80,13 @@ class ModernAuth {
       // Start a temporary local server at the exact redirect URI used in the OAuth request.
       await this.startTempServer(redirect, oauth2Client);
       
-      // Generate auth URL
+      // Generate auth URL with CSRF state parameter
+      this.expectedState = crypto.randomBytes(32).toString('hex');
       const authUrl = oauth2Client.generateAuthUrl({
         access_type: 'offline',
         scope: scopes,
-        prompt: 'consent'
+        prompt: 'consent',
+        state: this.expectedState
       });
 
       console.log(chalk.cyan('🔗 Please visit this URL to authorize:'));
@@ -133,6 +147,7 @@ class ModernAuth {
       if (url.pathname === redirect.pathname) {
         const code = url.searchParams.get('code');
         const error = url.searchParams.get('error');
+        const state = url.searchParams.get('state');
         
         if (error) {
           res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
@@ -146,6 +161,16 @@ class ModernAuth {
         }
         
         if (code) {
+          if (!this.isValidState(state)) {
+            res.writeHead(400, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(`
+              <h1>❌ Invalid OAuth State</h1>
+              <p>Authorization state mismatch or expired.</p>
+              <p>You can close this window.</p>
+            `);
+            return;
+          }
+          this.expectedState = null;
           try {
             const { tokens } = await oauth2Client.getToken(code);
             
