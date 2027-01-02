@@ -10,6 +10,7 @@ class AutonomousChannelOperator {
     this.notify = options.notify || (async () => null);
     this.logger = new Logger('AutonomousOperator');
     this.activeRuns = new Map();
+    this.starting = false;
   }
 
   async start(strategy) {
@@ -18,19 +19,29 @@ class AutonomousChannelOperator {
       error.status = 409;
       throw error;
     }
-    const active = await this.db.getActiveOperatorRun();
-    if (active || this.activeRuns.size) {
+    if (this.starting || this.activeRuns.size) {
       const error = new Error('An autonomous operator run is already active');
       error.status = 409;
       throw error;
     }
+    this.starting = true;
+    try {
+      const active = await this.db.getActiveOperatorRun();
+      if (active || this.activeRuns.size) {
+        const error = new Error('An autonomous operator run is already active');
+        error.status = 409;
+        throw error;
+      }
 
-    const run = await this.db.createOperatorRun(strategy.id);
-    const work = this.execute(run.id, strategy)
-      .catch(error => this.logger.error(`Operator run ${run.id} failed:`, error))
-      .finally(() => this.activeRuns.delete(run.id));
-    this.activeRuns.set(run.id, work);
-    return run;
+      const run = await this.db.createOperatorRun(strategy.id);
+      const work = this.execute(run.id, strategy)
+        .catch(error => this.logger.error(`Operator run ${run.id} failed:`, error))
+        .finally(() => this.activeRuns.delete(run.id));
+      this.activeRuns.set(run.id, work);
+      return run;
+    } finally {
+      this.starting = false;
+    }
   }
 
   async resume(runId, strategy) {
@@ -50,24 +61,34 @@ class AutonomousChannelOperator {
       error.status = 409;
       throw error;
     }
-    const active = await this.db.getActiveOperatorRun();
-    if (active || this.activeRuns.size) {
+    if (this.starting || this.activeRuns.size) {
       const error = new Error('An autonomous operator run is already active');
       error.status = 409;
       throw error;
     }
-    await this.update(runId, {
-      status: 'queued',
-      stage: 'resuming',
-      error: null,
-      cancelRequested: false,
-      completedAt: null
-    });
-    const work = this.execute(runId, strategy, { resume: true })
-      .catch(error => this.logger.error(`Resumed operator run ${runId} failed:`, error))
-      .finally(() => this.activeRuns.delete(runId));
-    this.activeRuns.set(runId, work);
-    return this.db.getOperatorRun(runId);
+    this.starting = true;
+    try {
+      const active = await this.db.getActiveOperatorRun();
+      if (active || this.activeRuns.size) {
+        const error = new Error('An autonomous operator run is already active');
+        error.status = 409;
+        throw error;
+      }
+      await this.update(runId, {
+        status: 'queued',
+        stage: 'resuming',
+        error: null,
+        cancelRequested: false,
+        completedAt: null
+      });
+      const work = this.execute(runId, strategy, { resume: true })
+        .catch(error => this.logger.error(`Resumed operator run ${runId} failed:`, error))
+        .finally(() => this.activeRuns.delete(runId));
+      this.activeRuns.set(runId, work);
+      return this.db.getOperatorRun(runId);
+    } finally {
+      this.starting = false;
+    }
   }
 
   async execute(runId, strategy, options = {}) {
