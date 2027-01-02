@@ -104,7 +104,7 @@ class GrowthExperimentService {
   async approve(id, input = {}) {
     const experiment = await this.requireExperiment(id);
     if (experiment.status !== 'draft') throw this.error('Only a draft experiment can be approved', 409);
-    if (input.confirmed !== true) throw this.error('Confirm the complete experiment plan before approval', 409, 'EXPERIMENT_CONFIRMATION_REQUIRED');
+    if (input?.confirmed !== true) throw this.error('Confirm the complete experiment plan before approval', 409, 'EXPERIMENT_CONFIRMATION_REQUIRED');
     return this.db.updateGrowthExperiment(id, { status: 'approved', approvedAt: this.isoNow() });
   }
 
@@ -113,7 +113,7 @@ class GrowthExperimentService {
     if (experiment.status !== 'approved' || !experiment.approvedAt) {
       throw this.error('Approve the experiment plan before starting it', 409, 'EXPERIMENT_APPROVAL_REQUIRED');
     }
-    if (input.confirmed !== true) throw this.error('Confirm activation before changing live YouTube packaging', 409, 'EXPERIMENT_CONFIRMATION_REQUIRED');
+    if (input?.confirmed !== true) throw this.error('Confirm activation before changing live YouTube packaging', 409, 'EXPERIMENT_CONFIRMATION_REQUIRED');
     const baseline = await this.captureMetrics(experiment.videoId);
     const arm = experiment.arms[0];
     const startedAt = this.isoNow();
