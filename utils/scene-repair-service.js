@@ -139,11 +139,13 @@ function buildFlowMetadata(rawScene = {}, index = 0, totalScenes = 1, script = {
 }
 
 function scriptScenes(script = {}) {
-  if (Array.isArray(script.scenes) && script.scenes.length > 0) {
-    return script.scenes.map((scene, index) => {
+  script = script && typeof script === 'object' ? script : {};
+  const explicitScenes = Array.isArray(script.scenes) ? script.scenes.filter(scene => scene && typeof scene === 'object') : [];
+  if (explicitScenes.length > 0) {
+    return explicitScenes.map((scene, index) => {
       const label = scene.label || scene.title || `Scene ${index + 1}`;
       const scriptText = String(scene.scriptText || scene.narration || textFromSection(scene) || '').trim();
-      const flowMetadata = buildFlowMetadata({ ...scene, label, scriptText }, index, script.scenes.length, script);
+      const flowMetadata = buildFlowMetadata({ ...scene, label, scriptText }, index, explicitScenes.length, script);
       return {
         label,
         scriptText,
