@@ -290,6 +290,7 @@ class ProductionManagementAgent {
   }
 
   async processThumbnail(thumbnail = {}, script = {}, { manualFlowStage = false } = {}) {
+    thumbnail = thumbnail && typeof thumbnail === 'object' ? thumbnail : {};
     if (manualFlowStage) {
       const available = thumbnail.path && await fs.access(thumbnail.path).then(() => true).catch(() => false);
       return {
