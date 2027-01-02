@@ -15,6 +15,24 @@ function openUrlCommand(platform, url) {
   }[platform] || null;
 }
 
+function writePrivateFileSync(filePath, contents) {
+  const temporary = filePath + '.' + require('node:crypto').randomUUID() + '.tmp';
+  const flags = fs.constants.O_WRONLY | fs.constants.O_CREAT | fs.constants.O_EXCL | (fs.constants.O_NOFOLLOW || 0);
+  const fd = fs.openSync(temporary, flags, 0o600);
+  try {
+    try {
+      fs.writeFileSync(fd, contents, 'utf8');
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
+    fs.renameSync(temporary, filePath);
+  } catch (error) {
+    try { fs.unlinkSync(temporary); } catch {}
+    throw error;
+  }
+}
+
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
     '&': '&amp;',
@@ -151,8 +169,7 @@ class ModernAuth {
             
             // Save tokens
             const tokenData = { youtube: tokens };
-            fs.writeFileSync(this.tokensPath, JSON.stringify(tokenData, null, 2), { mode: 0o600 });
-            fs.chmodSync(this.tokensPath, 0o600);
+            writePrivateFileSync(this.tokensPath, JSON.stringify(tokenData, null, 2));
             
             res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
             res.end(`
