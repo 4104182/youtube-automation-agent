@@ -162,22 +162,25 @@ class AnalyticsOptimizationAgent {
       id: videoId
     });
     
-    if (!response.data.items.length) {
+    const items = Array.isArray(response?.data?.items) ? response.data.items : [];
+    if (!items.length || !items[0]) {
       throw new Error(`Video not found: ${videoId}`);
     }
     
-    const video = response.data.items[0];
+    const video = items[0];
+    const snippet = video.snippet || {};
+    const statistics = video.statistics || {};
     return {
       id: videoId,
-      title: video.snippet.title,
-      description: video.snippet.description,
-      tags: video.snippet.tags || [],
-      publishedAt: video.snippet.publishedAt,
-      duration: video.contentDetails.duration,
+      title: snippet.title,
+      description: snippet.description,
+      tags: Array.isArray(snippet.tags) ? snippet.tags : [],
+      publishedAt: snippet.publishedAt,
+      duration: video.contentDetails?.duration ?? null,
       statistics: {
-        viewCount: parseInt(video.statistics.viewCount) || 0,
-        likeCount: parseInt(video.statistics.likeCount) || 0,
-        commentCount: parseInt(video.statistics.commentCount) || 0
+        viewCount: parseInt(statistics.viewCount, 10) || 0,
+        likeCount: parseInt(statistics.likeCount, 10) || 0,
+        commentCount: parseInt(statistics.commentCount, 10) || 0
       }
     };
   }
