@@ -152,8 +152,10 @@ class ShortsRepurposingService {
     }
     if (input.description !== undefined) changes.description = String(input.description).trim().slice(0, 5000);
     if (input.tags !== undefined) {
-      const tags = Array.isArray(input.tags) ? input.tags : String(input.tags).split(',');
-      changes.tags = [...new Set(tags.map(tag => String(tag).trim()).filter(Boolean))].slice(0, 30);
+      const tags = Array.isArray(input.tags)
+        ? input.tags
+        : (typeof input.tags === 'string' ? input.tags.split(',') : []);
+      changes.tags = [...new Set(tags.filter(tag => typeof tag === 'string' || typeof tag === 'number').map(tag => String(tag).trim()).filter(Boolean))].slice(0, 30);
     }
     if (input.layout !== undefined) {
       if (!LAYOUTS.has(input.layout)) throw new Error('Short layout must be blur, crop, or stacked');
