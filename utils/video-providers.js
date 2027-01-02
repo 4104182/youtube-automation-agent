@@ -6,10 +6,14 @@ const Replicate = require('replicate');
 
 const DEFAULT_PROVIDER_ORDER = ['seedance', 'minimax_h3', 'google_omni', 'kling', 'wan', 'slideshow'];
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
+const clamp = (value, min, max) => {
+  const num = Number(value);
+  return Math.max(min, Math.min(max, Number.isFinite(num) ? num : min));
+};
 
 function normalizeCredentials(input = {}) {
-  return input.credentials || input;
+  const safe = input && typeof input === 'object' ? input : {};
+  return safe.credentials && typeof safe.credentials === 'object' ? safe.credentials : safe;
 }
 
 function base64Url(value) {
@@ -49,15 +53,16 @@ class VideoProvider {
   isAvailable() { return false; }
 
   supports(request = {}) {
-    const duration = Number(request.duration || 0);
+    const safeRequest = request && typeof request === 'object' ? request : {};
+    const duration = Number(safeRequest.duration || 0);
     if (duration && this.capabilities.minDuration && duration < this.capabilities.minDuration) return false;
     if (duration && Number.isFinite(this.capabilities.maxDuration) && duration > this.capabilities.maxDuration) return false;
-    if (request.firstFrame && !this.capabilities.firstFrame) return false;
-    if (request.lastFrame && !this.capabilities.lastFrame) return false;
-    if (request.generateAudio && !this.capabilities.nativeAudio) return false;
-    if ((request.referenceImages || []).length > Number(this.capabilities.referenceImages || 0)) return false;
-    if ((request.referenceVideos || []).length > Number(this.capabilities.referenceVideos || 0)) return false;
-    if ((request.referenceAudios || []).length > Number(this.capabilities.referenceAudios || 0)) return false;
+    if (safeRequest.firstFrame && !this.capabilities.firstFrame) return false;
+    if (safeRequest.lastFrame && !this.capabilities.lastFrame) return false;
+    if (safeRequest.generateAudio && !this.capabilities.nativeAudio) return false;
+    if ((Array.isArray(safeRequest.referenceImages) ? safeRequest.referenceImages : []).length > Number(this.capabilities.referenceImages || 0)) return false;
+    if ((Array.isArray(safeRequest.referenceVideos) ? safeRequest.referenceVideos : []).length > Number(this.capabilities.referenceVideos || 0)) return false;
+    if ((Array.isArray(safeRequest.referenceAudios) ? safeRequest.referenceAudios : []).length > Number(this.capabilities.referenceAudios || 0)) return false;
     return true;
   }
 
@@ -71,18 +76,19 @@ class VideoProvider {
   }
 
   normalizeRequest(request = {}) {
+    const safeRequest = request && typeof request === 'object' ? request : {};
     const minimum = this.capabilities.minDuration || 4;
     const maximum = this.capabilities.maxDuration || 10;
     return {
-      ...request,
-      prompt: String(request.prompt || '').slice(0, this.capabilities.maxPromptLength || 2000),
-      duration: clamp(request.duration || minimum, minimum, maximum),
-      aspectRatio: request.aspectRatio || '16:9',
-      resolution: request.resolution || this.capabilities.defaultResolution || '720p',
-      generateAudio: request.generateAudio === true,
-      referenceImages: request.referenceImages || [],
-      referenceVideos: request.referenceVideos || [],
-      referenceAudios: request.referenceAudios || []
+      ...safeRequest,
+      prompt: String(safeRequest.prompt || '').slice(0, this.capabilities.maxPromptLength || 2000),
+      duration: clamp(safeRequest.duration || minimum, minimum, maximum),
+      aspectRatio: safeRequest.aspectRatio || '16:9',
+      resolution: safeRequest.resolution || this.capabilities.defaultResolution || '720p',
+      generateAudio: safeRequest.generateAudio === true,
+      referenceImages: Array.isArray(safeRequest.referenceImages) ? safeRequest.referenceImages : [],
+      referenceVideos: Array.isArray(safeRequest.referenceVideos) ? safeRequest.referenceVideos : [],
+      referenceAudios: Array.isArray(safeRequest.referenceAudios) ? safeRequest.referenceAudios : []
     };
   }
 
