@@ -3,6 +3,7 @@ const { google } = require('googleapis');
 const fs = require('fs');
 const path = require('path');
 const chalk = require('chalk');
+const crypto = require('crypto');
 
 function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (ch) => ({
@@ -18,22 +19,30 @@ class OAuthServer {
   constructor() {
     this.app = express();
     this.server = null;
+    this.expectedState = null;
     this.setupRoutes();
   }
 
   setupRoutes() {
     this.app.get('/auth/callback', async (req, res) => {
-      const { code, error } = req.query;
+      const { code, error, state } = req.query;
       
       if (error) {
         res.status(400).send(`<h1>❌ Authentication Error</h1><p>${escapeHtml(error)}</p>`);
         return;
       }
 
-      if (!code) {
+      if (!this.isValidState(state)) {
+        res.status(400).send(`<h1>❌ Invalid OAuth State</h1><p>Authorization state mismatch or expired</p>`);
+        return;
+      }
+
+      if (typeof code !== 'string' || !code.trim()) {
         res.status(400).send(`<h1>❌ No Authorization Code</h1><p>No authorization code received</p>`);
         return;
       }
+
+      this.expectedState = null;
 
       try {
         // Exchange code for tokens
@@ -73,6 +82,16 @@ class OAuthServer {
         </style>
       `);
     });
+  }
+
+  isValidState(state) {
+    if (typeof state !== 'string' || typeof this.expectedState !== 'string' || !this.expectedState) {
+      return false;
+    }
+    const actual = Buffer.from(state);
+    const expected = Buffer.from(this.expectedState);
+    if (actual.length !== expected.length) return false;
+    return crypto.timingSafeEqual(actual, expected);
   }
 
   async exchangeCodeForTokens(code) {
@@ -139,10 +158,12 @@ class OAuthServer {
       'https://www.googleapis.com/auth/youtube.force-ssl'
     ];
 
+    this.expectedState = crypto.randomBytes(32).toString('hex');
     const authUrl = oauth2Client.generateAuthUrl({
       access_type: 'offline',
       scope: scopes,
-      prompt: 'consent'
+      prompt: 'consent',
+      state: this.expectedState
     });
 
     console.log(chalk.cyan.bold('\n🎬 YouTube Automation Agent - OAuth Setup'));
