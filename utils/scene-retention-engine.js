@@ -8,9 +8,10 @@ class SceneRetentionEngine {
   }
 
   async capture(retentionReport = {}, context = {}, measurementWindow = 'rolling', exposure = {}) {
-    if (retentionReport.simulated || retentionReport.available === false) return null;
+    if (!retentionReport || typeof retentionReport !== 'object' || retentionReport.simulated || retentionReport.available === false) return null;
+    const safeContext = context && typeof context === 'object' ? context : {};
     const points = this.normalizePoints(retentionReport.points || []);
-    const sourceScenes = Array.isArray(context.retentionScenes) ? context.retentionScenes : [];
+    const sourceScenes = Array.isArray(safeContext.retentionScenes) ? safeContext.retentionScenes.filter(scene => scene && typeof scene === 'object') : [];
     if (points.length < 10 || !sourceScenes.length) {
       this.logger.warn(`Retention curve for ${retentionReport.videoId || 'unknown video'} was not stored because it lacks real curve or scene evidence`);
       return null;
@@ -19,7 +20,7 @@ class SceneRetentionEngine {
     const durationSeconds = Math.max(
       1,
       this.number(retentionReport.durationSeconds) ||
-      this.number(context.retentionDuration) ||
+      this.number(safeContext.retentionDuration) ||
       sourceScenes.reduce((sum, scene) => sum + this.number(scene.duration), 0)
     );
     const timeline = this.scaleTimeline(sourceScenes, durationSeconds);
@@ -30,12 +31,12 @@ class SceneRetentionEngine {
     const summary = this.summarize(sceneMetrics, points);
     const snapshot = await this.db.saveRetentionSnapshot({
       videoId: retentionReport.videoId,
-      productionId: context.productionId || null,
-      shortClipId: context.shortClipId || null,
-      title: retentionReport.title || context.title || '',
-      surface: context.contentFormat === 'short' ? 'shorts' : 'long_form',
+      productionId: safeContext.productionId || null,
+      shortClipId: safeContext.shortClipId || null,
+      title: retentionReport.title || safeContext.title || '',
+      surface: safeContext.contentFormat === 'short' ? 'shorts' : 'long_form',
       measurementWindow,
-      publishedAt: retentionReport.publishedAt || context.publishedAt || null,
+      publishedAt: retentionReport.publishedAt || safeContext.publishedAt || null,
       durationSeconds,
       points: points.map(point => ({
         ...point,
