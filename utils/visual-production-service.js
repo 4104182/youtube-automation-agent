@@ -132,7 +132,8 @@ class VisualProductionService {
       else {
         try {
           const resolved=await fs.realpath(front.path),root=await fs.realpath(this.dataRoot);
-          if (!resolved.toLowerCase().startsWith((root+path.sep).toLowerCase())) throw new Error('outside asset root');
+          const prefix=root+path.sep,inside=process.platform==='win32'?resolved.toLowerCase().startsWith(prefix.toLowerCase()):resolved.startsWith(prefix);
+          if (!inside) throw new Error('outside asset root');
           const buffer=await fs.readFile(resolved),info=await this.image(buffer);
           if (info.sha256!==front.sha256 || buffer.length>8*1024*1024) throw new Error('changed or too large');
           source={masterId:parent.id,revision:parent.revision,slot:'front',sha256:front.sha256,width:info.width,height:info.height,format:info.format,type:`image/${info.format}`,size:buffer.length,byteLength:buffer.length,
