@@ -19,7 +19,7 @@ function registerManualProductionAPI(studio,protect){
   studio.app.post(`${base}/alignment/review`,protect,route(req=>service.reviewAlignment(req.params.id,req.body)));
   studio.app.patch(`${base}/shots/:shotId`,protect,route(req=>service.update(req.params.id,req.params.shotId,req.body)));
   studio.app.put(`${base}/shots/:shotId/asset`,protect,express.raw({type:'image/*',limit:'30mb'}),route(req=>service.importImage(req.params.id,req.params.shotId,file(req))));
-  studio.app.get(`${base}/shots/:shotId/asset`,send(async req=>(await service.shot(req.params.id,req.params.shotId)).asset?.path));
+  studio.app.get(`${base}/shots/:shotId/asset`,send(async req=>(await service.shot(req.params.id,req.params.shotId))?.asset?.path));
   studio.app.post(`${base}/shots/:shotId/review`,protect,route(req=>service.review(req.params.id,req.params.shotId,req.body)));
   for(const kind of ['split','merge'])studio.app.post(`${base}/${kind}`,protect,route(req=>service.restructure(req.params.id,req.body,kind)));
   studio.app.post(`${base}/shots/:shotId/move`,protect,route(req=>service.restructure(req.params.id,{...req.body,shotId:req.params.shotId},'move')));
