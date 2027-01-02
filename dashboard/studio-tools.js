@@ -239,6 +239,7 @@
     const key = localApiKey();
     const res = await fetch(url, { // no timeout: this sends files, a large one can take minutes
       method,
+      redirect: 'error',
       body,
       headers: { ...(key ? { 'x-api-key': key } : {}), ...headers }
     });
