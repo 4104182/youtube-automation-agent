@@ -35,8 +35,9 @@ function renderCharacterReferencePanel(master) {
 }
 function characterAuthorizationReady(panel) {
   const model=panel.querySelector('[data-character-model]')?.value.trim(),credits=panel.querySelector('[data-character-credits]');
+  const creditText=typeof credits?.value==='string'?credits.value.trim():'';
   const review=panel.querySelector('[data-character-settings-reviewed]'),age=Date.now()-Date.parse(review?.dataset.reviewedAt);
-  return Boolean(panel.dataset.characterReady==='true'&&model&&credits?.value!==''&&Number.isFinite(Number(credits?.value))&&Number(credits.value)>=0&&panel.querySelector('[data-character-requirements]')?.checked&&review?.checked&&Number.isFinite(age)&&age>=-30000&&age<=15*60000&&panel.querySelector('[data-character-credit-consent]')?.checked);
+  return Boolean(panel.dataset.characterReady==='true'&&model&&creditText!==''&&Number.isFinite(Number(creditText))&&Number(creditText)>=0&&panel.querySelector('[data-character-requirements]')?.checked&&review?.checked&&Number.isFinite(age)&&age>=-30000&&age<=15*60000&&panel.querySelector('[data-character-credit-consent]')?.checked);
 }
 document.addEventListener('input',event=>{
   const panel=event.target.closest('[data-character-reference]');if(!panel)return;
