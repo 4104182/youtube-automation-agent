@@ -2,6 +2,7 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
+const EXEC_TIMEOUT_MS = 60_000;
 const root = path.resolve(__dirname, '../..');
 const source = require('../../package.json');
 const output = path.join(root, 'temp');
@@ -30,7 +31,7 @@ try {
   const npm = process.env.npm_execpath;
   if (!npm) throw Error('Run npm run pack:offline from the project root.');
   const packed = JSON.parse(execFileSync(process.execPath, [npm, 'pack', '--offline', '--ignore-scripts', '--json'],
-    { cwd: stage, encoding: 'utf8' }));
+    { cwd: stage, encoding: 'utf8', timeout: EXEC_TIMEOUT_MS }));
   const [archive] = Array.isArray(packed) ? packed : Object.values(packed);
   const allowed = new Set([...files, 'index.js', 'README.md', 'package.json']);
   if (archive.files.length !== allowed.size || archive.files.some(entry => !allowed.has(entry.path))) {
@@ -41,7 +42,7 @@ try {
   try {
     const archivePath = path.join(stage, archive.filename);
     execFileSync(process.execPath, [npm, 'install', '--offline', '--ignore-scripts', '--no-audit',
-      '--no-fund', '--prefix', consumer, archivePath], { cwd: consumer });
+      '--no-fund', '--prefix', consumer, archivePath], { cwd: consumer, timeout: EXEC_TIMEOUT_MS });
     execFileSync(process.execPath, ['-e', `
       const assert = require('node:assert/strict');
       const { spawnSync } = require('node:child_process');
@@ -74,7 +75,8 @@ try {
       function runBin(entry, args, input) {
         const run = spawnSync(process.execPath, [entry, ...args], {
           encoding: 'utf8',
-          input
+          input,
+          timeout: 30_000
         });
         assert.equal(run.status, 0, entry + ' failed: ' + run.stderr);
         return run;
@@ -102,7 +104,7 @@ try {
         assert.match(fromFile.stderr, /Draft only/);
         assert.match(fromStdin.stderr, /Draft only/);
       }
-    `], { cwd: consumer, stdio: 'inherit' });
+    `], { cwd: consumer, stdio: 'inherit', timeout: EXEC_TIMEOUT_MS });
   } finally {
     fs.rmSync(consumer, { recursive: true, force: true });
   }

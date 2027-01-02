@@ -59,7 +59,10 @@ async function waitForHealth(baseUrl, timeoutMs = 60000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     try {
-      const response = await fetch(`${baseUrl}/health`);
+      const response = await fetch(`${baseUrl}/health`, {
+        signal: AbortSignal.timeout(4000),
+        redirect: 'error'
+      });
       if (response.ok) return response.json();
     } catch {
       // not up yet
