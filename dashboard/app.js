@@ -47,6 +47,7 @@ async function api(url, options = {}, retry = true) {
   try {
     response = await fetch(url, {
       ...options,
+      redirect: 'error',
       signal: options.signal || controller?.signal,
       headers: {
         ...(options.body ? { 'Content-Type': 'application/json' } : {}),
