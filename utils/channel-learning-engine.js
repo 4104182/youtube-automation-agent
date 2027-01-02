@@ -162,20 +162,23 @@ class ChannelLearningEngine {
   }
 
   calculateBaseline(snapshots) {
+    const list = Array.isArray(snapshots) ? snapshots.filter(snapshot => snapshot && typeof snapshot === 'object') : [];
     const keys = [
       'views', 'impressions', 'ctr', 'retention', 'averageViewDuration', 'watchMinutes', 'watchHours',
       'engagementRate', 'performanceScore', 'netSubscribers', 'subscribersPerThousandImpressions',
       'estimatedRevenue', 'revenuePerThousandViews', 'productionCost', 'netRevenue', 'roi'
     ];
     return Object.fromEntries(keys.map(key => [key, this.median(
-      snapshots.map(snapshot => this.optionalNumber(snapshot.metrics?.[key])).filter(value => value !== null)
+      list.map(snapshot => this.optionalNumber(snapshot.metrics?.[key])).filter(value => value !== null)
     )]));
   }
 
   calculateDeltas(metrics, baseline) {
+    if (!metrics || typeof metrics !== 'object') return {};
+    const safeBaseline = baseline && typeof baseline === 'object' ? baseline : {};
     return Object.fromEntries(Object.entries(metrics).map(([key, value]) => {
       const numericValue = this.optionalNumber(value);
-      const reference = this.optionalNumber(baseline[key]);
+      const reference = this.optionalNumber(safeBaseline[key]);
       return [key, numericValue !== null && reference !== null && reference !== 0
         ? Number((((numericValue - reference) / Math.abs(reference)) * 100).toFixed(1))
         : null];
