@@ -354,7 +354,10 @@ class ProductionManagementAgent {
   calculatePublishTime(strategy = {}) {
     // Use strategy's recommended time or calculate optimal time
     if (strategy?.bestPublishTime) {
-      return strategy.bestPublishTime;
+      const parsed = new Date(strategy.bestPublishTime);
+      if (!Number.isNaN(parsed.getTime())) {
+        return parsed.toISOString();
+      }
     }
     
     // Default: next optimal publishing window
