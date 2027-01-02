@@ -14,32 +14,35 @@ class ProvenanceService {
     const existing = await this.db.getContentProvenance(productionId);
     if (existing) return existing;
 
-    const sources = this.normalizeSources(production.strategy?.researchSources || []);
+    const safeProduction = production && typeof production === 'object' ? production : {};
+    const sources = this.normalizeSources(safeProduction.strategy?.researchSources || []);
     const sourceIdByUrl = new Map(sources.map(source => [source.url, source.id]));
-    const claims = this.normalizeClaims(production.script?.claims || [], sources, sourceIdByUrl);
+    const claims = this.normalizeClaims(safeProduction.script?.claims || [], sources, sourceIdByUrl);
     // Generated research is a draft. Only a separate review can grant approval.
     for (const source of sources) if (source.status === 'verified') source.status = 'pending';
     for (const claim of claims) if (['supported', 'waived'].includes(claim.status)) claim.status = 'pending';
-    const provenance = this.build({ sources, claims, containsSyntheticMedia: production.containsSyntheticMedia === true });
+    const provenance = this.build({ sources, claims, containsSyntheticMedia: safeProduction.containsSyntheticMedia === true });
     await this.db.saveContentProvenance(productionId, provenance);
     return this.db.getContentProvenance(productionId);
   }
 
   async review(productionId, input = {}) {
+    const safeInput = input && typeof input === 'object' ? input : {};
     const existing = await this.db.getContentProvenance(productionId) || {};
     const provenance = this.build({
-      sources: input.sources ?? existing.sources ?? [],
-      claims: input.claims ?? existing.claims ?? [],
-      containsSyntheticMedia: input.containsSyntheticMedia ?? existing.containsSyntheticMedia ?? false
+      sources: safeInput.sources ?? existing.sources ?? [],
+      claims: safeInput.claims ?? existing.claims ?? [],
+      containsSyntheticMedia: safeInput.containsSyntheticMedia ?? existing.containsSyntheticMedia ?? false
     });
     await this.db.saveContentProvenance(productionId, provenance);
     return this.db.getContentProvenance(productionId);
   }
 
   build(input = {}) {
-    const sources = this.normalizeSources(input.sources === undefined ? [] : input.sources);
+    const safeInput = input && typeof input === 'object' ? input : {};
+    const sources = this.normalizeSources(safeInput.sources === undefined ? [] : safeInput.sources);
     const sourceIds = new Set(sources.map(source => source.id));
-    const claims = this.normalizeClaims(input.claims === undefined ? [] : input.claims, sources, new Map(sources.map(source => [source.url, source.id])));
+    const claims = this.normalizeClaims(safeInput.claims === undefined ? [] : safeInput.claims, sources, new Map(sources.map(source => [source.url, source.id])));
 
     for (const claim of claims) {
       claim.sourceIds = claim.sourceIds.filter(id => sourceIds.has(id));
@@ -62,7 +65,7 @@ class ProvenanceService {
     return {
       sources,
       claims,
-      containsSyntheticMedia: input.containsSyntheticMedia === true,
+      containsSyntheticMedia: safeInput.containsSyntheticMedia === true,
       status,
       reviewedAt: status === 'verified' ? new Date().toISOString() : null,
       summary: {
