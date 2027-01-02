@@ -7,7 +7,11 @@ neither the generated document nor runtime artwork belongs in source Git.
 
 import argparse
 import json
+import os
+import stat
 from pathlib import Path
+
+MAX_SOURCE_BYTES = 1024 * 1024
 
 from docx import Document
 from docx.enum.table import WD_TABLE_ALIGNMENT, WD_CELL_VERTICAL_ALIGNMENT
@@ -18,6 +22,43 @@ from docx.shared import Inches, Pt, RGBColor
 
 def _reject_json_constant(value: str) -> None:
     raise ValueError(f'non-finite JSON constant: {value}')
+
+
+def _read_regular_nofollow(path: Path, max_bytes: int = MAX_SOURCE_BYTES) -> str:
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags)
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            raise ValueError(f"Expected a regular file: {path}")
+        if st.st_size > max_bytes:
+            raise ValueError(f"Input file exceeds {max_bytes} bytes: {path}")
+        chunks = []
+        total = 0
+        while True:
+            chunk = os.read(fd, 65536)
+            if not chunk:
+                break
+            total += len(chunk)
+            if total > max_bytes:
+                raise ValueError(f"Input file exceeds {max_bytes} bytes: {path}")
+            chunks.append(chunk)
+        return b"".join(chunks).decode("utf-8")
+    finally:
+        os.close(fd)
+
+
+def _resolve_image_within_root(root: Path, raw_path: str) -> Path:
+    rel = Path(raw_path)
+    if rel.is_absolute():
+        raise ValueError(f"Image path must be relative: {raw_path}")
+    root_resolved = root.resolve()
+    candidate = (root_resolved / rel).resolve()
+    try:
+        candidate.relative_to(root_resolved)
+    except ValueError as exc:
+        raise ValueError(f"Image path escapes root: {raw_path}") from exc
+    return candidate
 
 
 def xml_value(parent, tag, **attributes):
@@ -79,7 +120,7 @@ def table(document, block):
 
 
 def build(source, target, root):
-    content = json.loads(source.read_text(encoding="utf-8"), parse_constant=_reject_json_constant)
+    content = json.loads(_read_regular_nofollow(source), parse_constant=_reject_json_constant)
     document = Document()
     section = document.sections[0]
     section.page_width, section.page_height = Inches(8.5), Inches(11)
@@ -158,7 +199,7 @@ def build(source, target, root):
                     run.italic = True
                     run.font.color.rgb = RGBColor.from_string("43575A")
             elif kind == "image":
-                image = root / block["path"]
+                image = _resolve_image_within_root(root, block["path"])
                 if image.is_file():
                     item = document.add_paragraph()
                     item.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -199,4 +240,4 @@ if __name__ == "__main__":
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     args = parser.parse_args()
-    build(args.source.resolve(), args.out.resolve(), args.root.resolve())
+    build(args.source, args.out.resolve(), args.root.resolve())
