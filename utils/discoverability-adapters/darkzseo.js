@@ -223,7 +223,9 @@ class DarkzSEOAdapter {
         }
       });
       child.stderr.on('data', chunk => {
-        stderr += chunk.toString('utf8');
+        if (Buffer.byteLength(stderr, 'utf8') >= this.maxOutputBytes) return;
+        const remaining = this.maxOutputBytes - Buffer.byteLength(stderr, 'utf8');
+        stderr += chunk.subarray(0, remaining).toString('utf8');
       });
       child.on('close', code => {
         if (settled) return;
@@ -247,6 +249,7 @@ class DarkzSEOAdapter {
         }
       });
 
+      child.stdin.on('error', () => {});
       child.stdin.end(JSON.stringify(contentPackage));
     });
   }
