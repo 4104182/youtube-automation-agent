@@ -32,10 +32,11 @@ class ProductionReadinessService {
       };
     }
     const age = this.now().getTime() - new Date(latest.completed_at || latest.created_at).getTime();
+    const checks = Array.isArray(latest.checks) ? latest.checks : [];
     return {
       ...latest,
-      stale: age > STALE_AFTER_MS,
-      blockingFailures: latest.checks.filter(check => check.blocking && check.status === 'failed').map(check => check.id)
+      stale: !Number.isFinite(age) || age > STALE_AFTER_MS,
+      blockingFailures: checks.filter(check => check && check.blocking && check.status === 'failed').map(check => check.id)
     };
   }
 
