@@ -159,8 +159,8 @@ class ThumbnailDesignerAgent {
   }
 
   generateSecondaryText(script) {
-    if (script.metadata && script.metadata.strategy) {
-      const strategy = script.metadata.strategy;
+    const strategy = script?.metadata?.strategy;
+    if (strategy && typeof strategy === 'object') {
       
       if (strategy.contentType === 'Tutorial') {
         return 'STEP BY STEP';
