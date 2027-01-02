@@ -47,16 +47,20 @@ class ProductionManagementAgent {
   }
 
   async resolveProductionRoute(contentData = {}) {
-    const script = contentData.script || {};
-    const strategy = contentData.strategy || script.metadata?.strategy || {};
+    const safeContent = contentData && typeof contentData === 'object' ? contentData : {};
+    const script = safeContent.script && typeof safeContent.script === 'object' ? safeContent.script : {};
+    const strategy = (safeContent.strategy && typeof safeContent.strategy === 'object' ? safeContent.strategy : null)
+      || (script.metadata?.strategy && typeof script.metadata.strategy === 'object' ? script.metadata.strategy : null)
+      || {};
     // An existing explicit route wins over the channel default, including legacy false flags.
-    for (const source of [contentData, script, strategy]) {
+    for (const source of [safeContent, script, strategy]) {
       if (typeof source.manualFlowStage === 'boolean') return source.manualFlowStage;
-      if (typeof source.productionRoute === 'string' && source.productionRoute.trim()) {
-        return ['manual_google_flow', 'manual-google-flow'].includes(source.productionRoute);
+      if (typeof source.productionRoute === 'string') {
+        const route = source.productionRoute.trim().toLowerCase();
+        if (route) return ['manual_google_flow', 'manual-google-flow'].includes(route);
       }
     }
-    let format = contentData.visualPolicy?.format || script.visualPolicy?.format || strategy.visualPolicy?.format ||
+    let format = safeContent.visualPolicy?.format || script.visualPolicy?.format || strategy.visualPolicy?.format ||
       strategy.creativeContext?.editorialMetadata?.visualPolicy?.format || strategy.editorialMetadata?.visualPolicy?.format;
     if (!format) {
       const profile = await this.db.getChannelProfile?.();
