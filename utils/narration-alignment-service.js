@@ -20,9 +20,10 @@ function unassigned(segments,reason){return segments.map(s=>({...s,start:null,en
 function anchorRecognizedPhrases(text,phrases){
   const source=tokenize(text),output=[],starts=new Map();let cursor=0;
   for(const [index,word]of source.entries()){if(!starts.has(word.key))starts.set(word.key,[]);starts.get(word.key).push(index);}
-  for(const phrase of phrases||[]){
-    const tokens=tokenize(phrase.phraseText||''),words=phrase.words||[],candidates=[];
-    if(!tokens.length||words.length!==tokens.length||words.some((word,index)=>tokenize(word.text).length!==1||tokenize(word.text)[0].key!==tokens[index].key))continue;
+  for(const phrase of (Array.isArray(phrases)?phrases:[])){
+    if(!phrase||typeof phrase!=='object')continue;
+    const tokens=tokenize(phrase.phraseText||''),words=Array.isArray(phrase.words)?phrase.words:[],candidates=[];
+    if(!tokens.length||words.length!==tokens.length||words.some((word,index)=>!word||typeof word!=='object'||tokenize(word.text).length!==1||tokenize(word.text)[0].key!==tokens[index].key))continue;
     for(const at of starts.get(tokens[0].key)||[])if(at>=cursor&&at+tokens.length<=source.length&&tokens.every((token,index)=>token.key===source[at+index].key))candidates.push(at);
     if(!candidates.length)continue;
     const start=candidates[0];cursor=start+tokens.length;
