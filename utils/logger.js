@@ -16,6 +16,14 @@ function logValue(key, value) {
   return typeof value === 'string' ? redactText(value) : value;
 }
 
+function safeLogComponentName(component) {
+  const sanitized = String(component || 'system')
+    .toLowerCase()
+    .replace(/[^a-z0-9_-]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+  return sanitized || 'system';
+}
+
 class Logger {
   constructor(component = 'System') {
     this.component = component;
@@ -51,7 +59,7 @@ class Logger {
         
         // Write agent-specific logs
         new winston.transports.File({
-          filename: path.join(logDir, `${this.component.toLowerCase()}.log`),
+          filename: path.join(logDir, `${safeLogComponentName(this.component)}.log`),
           maxsize: 2097152, // 2MB
           maxFiles: 3,
         })
