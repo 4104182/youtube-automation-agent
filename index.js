@@ -773,8 +773,10 @@ class YouTubeAutomationAgent {
         const resolved = path.resolve(filePath);
         const shortsRoot = path.resolve(__dirname, 'data', 'shorts');
         if (!resolved.startsWith(`${shortsRoot}${path.sep}`)) return res.status(403).json({ error: 'Short asset path is not allowed' });
-        await fs.access(resolved);
-        return res.sendFile(resolved);
+        const realTarget = await fs.realpath(resolved);
+        const realShortsRoot = await fs.realpath(shortsRoot).catch(() => null);
+        if (!realShortsRoot || !realTarget.startsWith(`${realShortsRoot}${path.sep}`)) return res.status(403).json({ error: 'Short asset path is not allowed' });
+        return res.sendFile(realTarget, { dotfiles: 'deny' });
       } catch (_error) {
         return res.status(404).json({ error: 'Short asset not found' });
       }
@@ -846,8 +848,10 @@ class YouTubeAutomationAgent {
         const resolved = path.resolve(scene.assetPath);
         const dataRoot = path.resolve(__dirname, 'data');
         if (!resolved.startsWith(`${dataRoot}${path.sep}`)) return res.status(403).json({ error: 'Scene asset path is not allowed' });
-        await fs.access(resolved);
-        return res.sendFile(resolved);
+        const realTarget = await fs.realpath(resolved);
+        const realDataRoot = await fs.realpath(dataRoot).catch(() => null);
+        if (!realDataRoot || !realTarget.startsWith(`${realDataRoot}${path.sep}`)) return res.status(403).json({ error: 'Scene asset path is not allowed' });
+        return res.sendFile(realTarget, { dotfiles: 'deny' });
       } catch (_error) {
         return res.status(404).json({ error: 'Scene asset not found' });
       }
@@ -931,8 +935,10 @@ class YouTubeAutomationAgent {
         const allowedPath = [dataRoot, experimentRoot]
           .some(root => resolved.startsWith(`${root}${path.sep}`));
         if (!allowedPath) return res.status(403).json({ error: 'Asset path is not allowed' });
-        await fs.access(resolved);
-        return res.sendFile(resolved);
+        const realTarget = await fs.realpath(resolved);
+        const realRoots = (await Promise.all([dataRoot, experimentRoot].map(root => fs.realpath(root).catch(() => null)))).filter(Boolean);
+        if (!realRoots.some(root => realTarget.startsWith(`${root}${path.sep}`))) return res.status(403).json({ error: 'Asset path is not allowed' });
+        return res.sendFile(realTarget, { dotfiles: 'deny' });
       } catch (_error) {
         return res.status(404).json({ error: 'Asset not found' });
       }
