@@ -116,7 +116,12 @@ class GenerationRecoveryService {
   }
 
   resumePoint(checkpoints = []) {
-    const byStage = new Map(checkpoints.map(checkpoint => [checkpoint.stage, checkpoint]));
+    const safeCheckpoints = Array.isArray(checkpoints) ? checkpoints : [];
+    const byStage = new Map(
+      safeCheckpoints
+        .filter(checkpoint => checkpoint && typeof checkpoint === 'object' && typeof checkpoint.stage === 'string')
+        .map(checkpoint => [checkpoint.stage, checkpoint])
+    );
     return GENERATION_STAGES.find(stage => byStage.get(stage)?.status !== 'completed') || 'quality_review';
   }
 
