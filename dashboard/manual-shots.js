@@ -9,7 +9,7 @@ const manualShotTime=value=>Number.isFinite(Number(value))&&value!==null?`${Numb
 const manualAssetURL=value=>typeof value==='string'&&/^\/api\/(?:content|visual-production)\//.test(value)?value:'';
 const manualShotNode=id=>document.querySelector(`[data-manual-production="${id}"]`);
 const manualShotCurrent=detail=>detail?.shots?.[0]||null;
-const manualShotScene=(detail,shot)=>(detail.sceneSummaries||[]).find(scene=>scene.id===shot?.parentSceneId);
+const manualShotScene=(detail,shot)=>shot?.parentSceneId&&Array.isArray(detail?.sceneSummaries)?detail.sceneSummaries.find(scene=>scene?.id===shot.parentSceneId):undefined;
 const manualBoundary=value=>typeof value==='number'&&Number.isFinite(value)?value:null;
 const manualSegmentValid=(segment,duration)=>manualBoundary(segment.start)!==null&&manualBoundary(segment.end)!==null&&segment.start>=0&&segment.end>segment.start&&segment.end<=duration+0.001;
 function manualAlignmentEditor(state){
