@@ -129,6 +129,7 @@ module.exports = {
 };
 // Public page/feed parsing is read-only. Never execute embedded page JavaScript.
 function extractYouTubeJSON(html, marker) {
+  if (typeof html !== 'string' || typeof marker !== 'string' || !marker) return null;
   const at = html.indexOf(marker);
   if (at < 0) return null;
   const start = html.indexOf('{', at + marker.length);
@@ -168,7 +169,7 @@ function validPublishDate(value) {
 }
 
 function parsePublicYouTubeVideo(html, expectedId, expectedChannelId = null) {
-  const assignment = /\bytInitialPlayerResponse\s*=(?!=)/.exec(html);
+  const assignment = typeof html === 'string' ? /\bytInitialPlayerResponse\s*=(?!=)/.exec(html) : null;
   const player = assignment ? extractYouTubeJSON(html.slice(assignment.index), assignment[0]) : null;
   const details = player?.videoDetails;
   const publication = player?.microformat?.playerMicroformatRenderer;
