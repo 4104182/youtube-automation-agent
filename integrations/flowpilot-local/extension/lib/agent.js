@@ -42,9 +42,9 @@
     const ops=["click","fill","select","set","hover","key","scroll","wait","configure","set_setting","rename_media","rename_project","add_reference","generate","download","download_project","done"];
     if(!ops.includes(action.op))throw Error("AI returned an unsupported action.");
     if(["click","fill","select","set","hover"].includes(action.op)&&!/^c\d+$/.test(action.controlId||""))throw Error("AI must select a control from the current page snapshot.");
-    if(action.op==="generate"&&(!action.job||typeof action.job.prompt!=="string"))throw Error("Generate requires a complete scene prompt.");
+    if(action.op==="generate"&&(!action.job||typeof action.job.prompt!=="string"||!action.job.prompt.trim()))throw Error("Generate requires a complete scene prompt.");
     if(action.op==="add_reference"&&typeof action.name!=="string")throw Error("Reference name is required.");
-    if(['rename_media','rename_project'].includes(action.op)&&(!action.newName||String(action.newName).length>200))throw Error('Use a new title between 1 and 200 characters.');
+    if(['rename_media','rename_project'].includes(action.op)&&(typeof action.newName!=='string'||!action.newName.trim()||action.newName.length>200))throw Error('Use a new title between 1 and 200 characters.');
     return action;
   }
   root.FlowAgent={localPlan,validateAIAction};
