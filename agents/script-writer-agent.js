@@ -4,31 +4,37 @@ const { editorialPillars, editorialNarrativeMode, EVIDENCE_TIERS, EVIDENCE_POLIC
 
 class ScriptWriterAgent {
   static prepareScriptRequest(strategy, { preview = false } = {}) {
-    const context = strategy.creativeContext || {};
+    const safeStrategy = strategy && typeof strategy === 'object' ? strategy : {};
+    const context = safeStrategy.creativeContext && typeof safeStrategy.creativeContext === 'object' ? safeStrategy.creativeContext : {};
     const candidate = context.requiresReReview ? null : context.creatorReviewedCandidate;
     const decision = context.storyDecision || candidate?.storyDecision;
-    const editorial = context.editorialMetadata || strategy.editorialMetadata || {};
+    const editorial = context.editorialMetadata || safeStrategy.editorialMetadata || {};
     const usable = candidate && decision && !context.requiresReReview && (preview || candidate.creatorReview);
-    const pendingCreativeApproval = [...(decision?.appliedLessons || []), ...(candidate?.creativeInsights || [])].some(lesson =>
-      (lesson.generationId || lesson.approvalStatus || lesson.humanApproval) && lesson.approvalStatus !== 'approved');
+    const appliedLessons = Array.isArray(decision?.appliedLessons) ? decision.appliedLessons : [];
+    const creativeInsights = Array.isArray(candidate?.creativeInsights) ? candidate.creativeInsights : [];
+    const pendingCreativeApproval = [...appliedLessons, ...creativeInsights].some(lesson =>
+      lesson && typeof lesson === 'object' && (lesson.generationId || lesson.approvalStatus || lesson.humanApproval) && lesson.approvalStatus !== 'approved');
+    const rawSources = Array.isArray(candidate?.evidence)
+      ? candidate.evidence
+      : Array.isArray(safeStrategy.researchSources) ? safeStrategy.researchSources : [];
     return {
-      topic: strategy.topic, language: context.language || 'English', profileRevision: context.profileRevision || null,
+      topic: safeStrategy.topic, language: context.language || 'English', profileRevision: context.profileRevision || null,
       previewOnly: preview, productionAuthorized: false,
       pendingCreativeApproval, competitorGeneration: context.competitorGeneration || null,
       originalVisualBible: context.originalVisualBible || null,
       storyboardPlan: candidate?.storyboardPlan || null,
-      contentPillars: candidate?.pillars || editorialPillars(strategy),
-      narrativeMode: candidate?.narrativeMode || editorialNarrativeMode(strategy),
+      contentPillars: candidate?.pillars || editorialPillars(safeStrategy),
+      narrativeMode: candidate?.narrativeMode || editorialNarrativeMode(safeStrategy),
       editorialStrategyVersion: editorial.strategyVersion || 'legacy',
       identityBinding: editorial.identityBinding || { status: 'unlinked_pending_creator_confirmation' },
       visualPolicy: editorial.visualPolicy || VISUAL_POLICY,
       evidencePolicy: editorial.evidencePolicy || EVIDENCE_POLICY,
       evidenceClasses: candidate?.reconstruction || { established_evidence: [], scholarly_interpretation: [], uncertain_or_debated: ['Factual explanations still require supplied supporting sources.'], dramatized_illustration: ['Everyday characters and situations are fictional illustrations.'] },
-      researchSources: (candidate?.evidence || strategy.researchSources || []).filter(source => source.sourceType === 'scholarly_research'),
+      researchSources: rawSources.filter(source => source && typeof source === 'object' && source.sourceType === 'scholarly_research'),
       storyPlan: usable ? {
         openingAction: decision.openingAction, openingHook: decision.hook, immediateConsequence: decision.immediateConsequence,
         characterConflict: candidate.conflict, payoff: decision.payoff,
-        visualBeats: [decision.visualBeat, ...candidate.scenes.slice(1)], beforeLearning: decision.before
+        visualBeats: [decision.visualBeat, ...(Array.isArray(candidate.scenes) ? candidate.scenes.slice(1) : [])], beforeLearning: decision.before
       } : null,
       sourceTrace: usable ? decision.appliedLessons : [],
       missingEvidence: candidate?.uncertainty || [],
