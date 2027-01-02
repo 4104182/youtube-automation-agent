@@ -130,9 +130,11 @@ class OperatorService {
             ? 'Intentional silence requires an operator confirmation and reason of at least 10 characters'
             : 'Narration is missing or unusable; regenerate it before approval'));
 
-    const matchedBannedTopics = bannedTopics.filter(topic =>
-      topic && combinedText.includes(String(topic).toLowerCase())
-    );
+    const matchedBannedTopics = bannedTopics.filter(topic => {
+      if (typeof topic !== 'string' && typeof topic !== 'number') return false;
+      const normalized = String(topic).trim().toLowerCase();
+      return Boolean(normalized) && combinedText.includes(normalized);
+    });
     checks.push(this.check('brand_policy', matchedBannedTopics.length === 0,
       matchedBannedTopics.length
         ? `Content matches blocked terms: ${matchedBannedTopics.join(', ')}`
