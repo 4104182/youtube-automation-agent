@@ -71,9 +71,13 @@ async function pcmDuration(filename){
     throw Error('Decoded PCM sample count unavailable');
   }finally{await handle.close();}
 }
+function isInsideRoot(target,root){
+  const prefix=root+path.sep;
+  return process.platform==='win32'?target.toLowerCase().startsWith(prefix.toLowerCase()):target.startsWith(prefix);
+}
 async function removeControlledWork(work,root){
   const cleanup=await fs.realpath(work);
-  if(!cleanup.toLowerCase().startsWith((root+path.sep).toLowerCase()))throw Error('Refused alignment cleanup outside the controlled media root.');
+  if(!isInsideRoot(cleanup,root))throw Error('Refused alignment cleanup outside the controlled media root.');
   await fs.rm(cleanup,{recursive:true,force:true});
 }
 
@@ -116,7 +120,7 @@ class NarrationAlignmentService {
   async align({audio,text,segments=makeSegments(text)}){
     if(!normalized(text)||!segments.length)throw Object.assign(Error('Approved spoken text is required before automatic alignment.'),{status:409});
     const root=await fs.realpath(this.dataRoot),filename=await fs.realpath(audio.path);
-    if(!filename.toLowerCase().startsWith((root+path.sep).toLowerCase()))throw Object.assign(Error('Narration is outside the controlled media root.'),{status:403});
+    if(!isInsideRoot(filename,root))throw Object.assign(Error('Narration is outside the controlled media root.'),{status:403});
     const original=await fs.readFile(filename);if(sha(original)!==audio.sha256)throw Object.assign(Error('Narration hash changed; refresh the exact audio identity before alignment.'),{status:409});
     const work=await fs.mkdtemp(path.join(root,'alignment-work-'));
     try{
