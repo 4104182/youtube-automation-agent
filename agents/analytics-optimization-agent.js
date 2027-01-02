@@ -7,9 +7,11 @@ const CHANNEL_SNAPSHOT_CACHE_MS = 3 * 60 * 1000;
 // Explains a googleapis failure in operator terms. A Google Cloud project must
 // enable each API separately; OAuth consent alone is not enough.
 function describeGoogleApiError(error, apiName) {
-  const body = error?.response?.data?.error || {};
-  const message = String(body.message || error?.message || 'Unknown error');
-  const reasons = (body.errors || []).map(item => item.reason).concat(body.status || []);
+  const rawError = error?.response?.data?.error;
+  const body = rawError && typeof rawError === 'object' ? rawError : {};
+  const message = String(body.message || (typeof rawError === 'string' ? rawError : '') || error?.message || 'Unknown error');
+  const errorsList = Array.isArray(body.errors) ? body.errors : [];
+  const reasons = errorsList.filter(item => item && typeof item === 'object').map(item => item.reason).concat(body.status || []);
   const activationUrl = (message.match(/https:\/\/console\.(?:developers|cloud)\.google\.com\/[^\s"']+/) || [])[0] || null;
   if (activationUrl || reasons.some(reason => /accessNotConfigured|SERVICE_DISABLED/i.test(reason)) || /has not been used|is disabled/i.test(message)) {
     return { reason: `${apiName} is not enabled for your Google Cloud project. Enable it, wait a minute, then refresh.`, activationUrl };
