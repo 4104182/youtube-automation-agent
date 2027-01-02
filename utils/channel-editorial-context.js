@@ -49,12 +49,14 @@ function inferContentPillars(value = '') {
   return result;
 }
 function editorialPillars(strategy = {}) {
+  strategy = strategy && typeof strategy === 'object' ? strategy : {};
   const explicit = strategy.contentPillars || strategy.pillars;
   if (Array.isArray(explicit) && explicit.length) return [...new Set(explicit.filter(id => CONTENT_PILLARS.some(pillar => pillar.id === id)))];
   if (CONTENT_PILLARS.some(pillar => pillar.id === strategy.contentPillar)) return [strategy.contentPillar];
   return inferContentPillars(`${strategy.topic || ''} ${strategy.angle || ''}`);
 }
 function editorialNarrativeMode(strategy = {}) {
+  strategy = strategy && typeof strategy === 'object' ? strategy : {};
   if (NARRATIVE_MODES.includes(strategy.narrativeMode)) return strategy.narrativeMode;
   const pillars = editorialPillars(strategy);
   if (pillars.includes('science_human_nature') && /genetic|epas1|adaptation|scientific/i.test(strategy.topic || '')) return 'scientific_explainer';
@@ -84,6 +86,7 @@ function validateEditorialMetadata(input, current = {}) {
   return next;
 }
 function learningCohort(attributes = {}) {
+  attributes = attributes && typeof attributes === 'object' ? attributes : {};
   if (attributes.learningCohort) return attributes.learningCohort;
   return `legacy:${attributes.pillar || 'unclassified'}:${attributes.formatFamily || attributes.format || 'unknown'}:${attributes.surface || 'long_form'}`;
 }
