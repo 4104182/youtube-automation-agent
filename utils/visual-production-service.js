@@ -310,10 +310,14 @@ class VisualProductionService {
     return this.bundle(id);
   }
   async validLesson(lesson,proof) {
-    if (!lesson || lesson.status!=='approved' || lesson.evidence.generationId!==proof.generationId) return false;
-    if (JSON.parse(await this.db.getSetting('competitor_learning_generation')||'{}').id!==proof.generationId) return false;
+    if (!lesson || lesson.status!=='approved' || lesson.evidence?.generationId!==proof?.generationId) return false;
+    let generation, metadata;
+    try { generation = JSON.parse(await this.db.getSetting('competitor_learning_generation')||'null'); } catch (_error) { return false; }
+    if (!generation || typeof generation!=='object' || generation.id!==proof.generationId) return false;
     const reference=await this.db.getRow('SELECT * FROM channel_references WHERE id=?',[lesson.evidence.referenceId]);
-    return reference && !reference.archived && JSON.parse(reference.metadata||'{}').generationId===proof.generationId && lesson.evidence.inspectedMaterials?.includes('VIDEO_VISUALLY_REVIEWED');
+    if (!reference || reference.archived) return false;
+    try { metadata = JSON.parse(reference.metadata||'null'); } catch (_error) { return false; }
+    return Boolean(metadata && typeof metadata==='object' && metadata.generationId===proof.generationId && lesson.evidence.inspectedMaterials?.includes('VIDEO_VISUALLY_REVIEWED'));
   }
   async importNarration(id,sceneId,file) {
     const bundle=await this.scenes.getEditableBundle(id); await this.bundle(id);
