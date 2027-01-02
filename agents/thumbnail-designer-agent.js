@@ -130,17 +130,21 @@ class ThumbnailDesignerAgent {
 
   formatThumbnailTitle(title) {
     // Shorten title for thumbnail
-    const words = title.split(' ');
+    const safeTitle = typeof title === 'string' ? title.trim().replace(/\s+/g, ' ') : '';
+    if (!safeTitle) return '';
+    const words = safeTitle.split(' ');
     if (words.length > 5) {
       return words.slice(0, 5).join(' ') + '...';
     }
-    return title;
+    return safeTitle;
   }
 
   extractPrimaryText(title) {
+    const safeTitle = typeof title === 'string' ? title.trim() : '';
+    if (!safeTitle) return 'WATCH';
     // Extract most impactful words
     const impactWords = ['ultimate', 'complete', 'secret', 'truth', 'how', 'why', 'best', 'top', 'guide', 'master'];
-    const titleWords = title.toLowerCase().split(' ');
+    const titleWords = safeTitle.toLowerCase().split(/\s+/);
     
     const foundImpactWords = titleWords.filter(word => impactWords.includes(word));
     
@@ -149,7 +153,7 @@ class ThumbnailDesignerAgent {
     }
     
     // Extract numbers if present
-    const numbers = title.match(/\d+/);
+    const numbers = safeTitle.match(/\d+/);
     if (numbers) {
       return numbers[0];
     }
