@@ -49,15 +49,19 @@ class DiscoverabilityService {
   normalizeReport(report, platform) {
     return {
       ...report,
-      findings: (report.findings || []).map(finding => ({
-        ruleId: String(finding.ruleId || 'unknown'),
-        category: String(finding.category || 'SEO').toUpperCase(),
-        severity: String(finding.severity || 'INFO').toUpperCase(),
-        applicability: Array.isArray(finding.applicability) ? finding.applicability : [platform, 'content'],
-        message: String(finding.message || 'Discoverability review required'),
-        remediation: finding.remediation ? String(finding.remediation) : null,
-        fingerprint: this.fingerprint(platform, finding)
-      }))
+      findings: (report.findings || []).map(finding => {
+        const ruleId = String(finding.ruleId || 'unknown');
+        const message = String(finding.message || 'Discoverability review required');
+        return {
+          ruleId,
+          category: String(finding.category || 'SEO').toUpperCase(),
+          severity: String(finding.severity || 'INFO').toUpperCase(),
+          applicability: Array.isArray(finding.applicability) ? finding.applicability : [platform, 'content'],
+          message,
+          remediation: finding.remediation ? String(finding.remediation) : null,
+          fingerprint: this.fingerprint(platform, { ruleId, message })
+        };
+      })
     };
   }
 
