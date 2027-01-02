@@ -21,8 +21,9 @@ async function prepareVisualProof(base='http://127.0.0.1:3457') {
     palette:'Mineral teal outline, muted clay wrap, pale birch face/body; charcoal detail, restrained amber focus. Soft daylight from camera left; consistent shadow direction.',
     historicalVariant:'Illustrative temperate birch woodland maker. No identified historical individual, exact site, date, camp architecture or climate claim. Any later setting variant needs a separate proposed master and creator approval.'
   });
-  const intelligence=await request('/api/intelligence'), candidate=intelligence.recommendations.find(item=>item.key==='birch_problem');
-  const proof=await request('/api/visual-production/proofs',{candidateId:candidate?.id,masterId:master.id});
+  const intelligence=await request('/api/intelligence'), candidate=(intelligence?.recommendations||[]).find(item=>item.key==='birch_problem');
+  if(!candidate?.id) throw new Error('Required birch_problem recommendation was not found.');
+  const proof=await request('/api/visual-production/proofs',{candidateId:candidate.id,masterId:master.id});
   return {masterId:master.id,masterStatus:master.status,proofId:proof.id,status:proof.status,scenes:proof.scenes.length,duration:proof.scenes.reduce((sum,s)=>sum+s.duration,0),canonicalMediaCreated:false};
 }
 if(require.main===module) prepareVisualProof().then(result=>console.log(JSON.stringify(result,null,2))).catch(error=>{console.error(error.message);process.exitCode=1;});
