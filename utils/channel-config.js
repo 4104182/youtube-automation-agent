@@ -38,7 +38,8 @@ function loadChannelConfig(file = PRIVATE_CONFIG) {
     if (!/^[\w.-]{3,30}$/.test(item.handle)) throw new Error(field + '.handle is invalid.');
     return { ...item, url: `https://www.youtube.com/@${item.handle}` };
   });
-  return { ownChannelId: config.ownChannelId || null, competitors };
+  const ownChannelId = typeof config.ownChannelId === 'string' && config.ownChannelId.trim() ? config.ownChannelId.trim() : null;
+  return { ownChannelId, competitors };
 }
 
 module.exports = { loadChannelConfig, PRIVATE_CONFIG, EXAMPLE_CONFIG };
