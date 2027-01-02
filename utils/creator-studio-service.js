@@ -151,7 +151,7 @@ function parseSubtitles(rawText) {
     const start = parseTimestamp(match[1]);
     const end = parseTimestamp(match[2]);
     const text = lines.slice(timeIdx + 1).join('\n').trim();
-    if (start === null || end === null || !text) continue;
+    if (start === null || end === null || end <= start || !text) continue;
     cues.push({ id: makeId('cue'), start, end, text });
   }
   return cues;
