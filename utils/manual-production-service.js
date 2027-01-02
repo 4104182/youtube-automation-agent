@@ -126,7 +126,7 @@ class ManualProductionService {
     const directory=path.join(this.dataRoot,'manual-flow',id,shotId);await fs.mkdir(directory,{recursive:true});
     const filename=path.join(directory,`${crypto.randomUUID()}.${info.format==='jpeg'?'jpg':info.format}`);await fs.writeFile(filename,file.buffer,{flag:'wx'});
     const next={...shot,assetHistory:[...(shot.assetHistory||[]),...(shot.asset?[shot.asset]:[])],asset:{...info,path:filename,rightsConfirmed:true,importedAt:now(),specHash:this.specHash(shot)},approval:{status:'pending'},visualStale:false};
-    try{await this.bundle(id,true);await this.saveShot(id,next,shot.revision);await this.writeState(id,state,{invalidate:true,status:'awaiting_artwork'});}catch(error){if(!(await this.shot(id,shotId)).asset?.path?.includes(path.basename(filename)))await fs.unlink(filename).catch(()=>{});throw error;}
+    try{await this.bundle(id,true);await this.saveShot(id,next,shot.revision);await this.writeState(id,state,{invalidate:true,status:'awaiting_artwork'});}catch(error){const current=await this.shot(id,shotId).catch(()=>null);if(!current?.asset?.path?.includes(path.basename(filename)))await fs.unlink(filename).catch(()=>{});throw error;}
     return this.status(id,{shotId});
   });}
   async review(id,shotId,input={}){return this.locked(id,async()=>{
