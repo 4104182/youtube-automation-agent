@@ -14,7 +14,8 @@ class ChannelLearningEngine {
   async getCreativeMemory(channelId = 'default', { includePending = false } = {}) {
     const rows = await this.db.getAllRows(`SELECT * FROM learning_recommendations WHERE category = 'creative_observation' AND status IN (${includePending ? "'approved','pending'" : "'approved'"}) ORDER BY created_at, id`);
     const raw = await this.db.getSetting('competitor_learning_generation');
-    const generation = raw ? JSON.parse(raw) : null;
+    let generation = null;
+    if (raw) { try { generation = JSON.parse(raw); } catch { generation = null; } }
     return rows.map(row => this.db.parseLearningRecommendation(row)).filter(item => item.evidence?.channelId === channelId && (!generation || item.evidence.generationId === generation.id || item.evidence.firstParty === true));
   }
 
