@@ -164,7 +164,7 @@
     state.jobs=[{title:"The opening",prompt:"A cinematic opening…",status:"complete"},{title:"Meet the character",prompt:"Introduce the character…",status:"generated"},{title:"A new beginning",prompt:"Morning light…",status:"pending"}].map((j,i)=>({...C.validateJob(j,i),status:j.status}));
     state.lastMessage="Dashboard preview. No browser actions are active.";
   }else {
-    chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.flowpilot){state=changes.flowpilot.newValue;render();}});
+    chrome.storage.onChanged.addListener((changes,area)=>{if(area==="local"&&changes.flowpilot?.newValue){state=changes.flowpilot.newValue;render();}});
     setInterval(()=>{api("TICK").catch(()=>{});},2500);
     window.addEventListener("beforeunload",()=>{if(agentRunning)api('PAUSE').catch(()=>{});});
   }
