@@ -22,7 +22,7 @@ function registerVisualProductionAPI(studio, protect) {
   studio.app.get('/api/visual-production/masters/:id/assets/:slot',send(async req=>(await service.master(req.params.id))?.assets[req.params.slot]?.path));
   studio.app.post('/api/visual-production/proofs',protect,route(async req=>{
     const candidates=await (await studio.getChannelIntelligence()).recommendations();
-    return service.createProof(candidates.find(item=>item.id===req.body.candidateId),req.body.masterId);
+    return service.createProof(candidates.find(item=>item.id===req.body?.candidateId),req.body?.masterId);
   }));
   studio.app.get('/api/visual-production/proofs/:id',route(req=>service.detail(req.params.id)));
   studio.app.post('/api/visual-production/proofs/:id/editorial-review',protect,route(req=>service.editorial(req.params.id,req.body)));
