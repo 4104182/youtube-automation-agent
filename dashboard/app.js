@@ -492,6 +492,16 @@ async function loadChannelSnapshot(refresh = false) {
   }
 }
 
+function safeLinkHref(value) {
+  if (typeof value !== 'string') return '';
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
 function renderChannelSnapshot(snapshot) {
   const container = $('#channel-snapshot');
   const note = $('#channel-snapshot-note');
@@ -519,7 +529,8 @@ function renderChannelSnapshot(snapshot) {
       + tile('Subscribers gained', count(recent.subscribersGained), `${count(recent.subscribersLost)} lost`)
       + tile('Net subscribers', `${net > 0 ? '+' : ''}${count(net)}`);
   } else {
-    html += `<div class="empty">${escapeHTML(recent.reason || '28-day analytics are unavailable.')}${recent.activationUrl ? ` <a href="${escapeHTML(recent.activationUrl)}" target="_blank" rel="noopener noreferrer">Enable YouTube Analytics API</a>` : ''}</div>`;
+    const activationHref = safeLinkHref(recent.activationUrl);
+    html += `<div class="empty">${escapeHTML(recent.reason || '28-day analytics are unavailable.')}${activationHref ? ` <a href="${escapeHTML(activationHref)}" target="_blank" rel="noopener noreferrer">Enable YouTube Analytics API</a>` : ''}</div>`;
   }
   container.innerHTML = html;
   note.textContent = 'Whole-channel totals from YouTube, including videos published outside YouTube Automation Agent. Analytics data lags about two days.';
@@ -1053,7 +1064,7 @@ function renderSourceEditor(source = {}, disabled = false) {
       ], source.status || 'pending')}</select></label>
     </div>
     <label><span>Evidence notes</span><textarea data-field="notes" rows="2" maxlength="1000" ${disabled ? 'disabled' : ''}>${escapeHTML(source.notes || '')}</textarea></label>
-    ${source.url ? `<a class="source-link" href="${escapeHTML(source.url)}" target="_blank" rel="noopener">Open source ↗</a>` : ''}
+    ${safeLinkHref(source.url) ? `<a class="source-link" href="${escapeHTML(safeLinkHref(source.url))}" target="_blank" rel="noopener noreferrer">Open source ↗</a>` : ''}
   </article>`;
 }
 
