@@ -7,7 +7,7 @@ const manualShotBase=id=>`/api/content/${encodeURIComponent(id)}/manual-flow`;
 const manualShotLabel=value=>String(value||'').replaceAll('_',' ');
 const manualShotTime=value=>Number.isFinite(Number(value))&&value!==null?`${Number(value).toFixed(2)}s`:'Not aligned';
 const manualAssetURL=value=>typeof value==='string'&&/^\/api\/(?:content|visual-production)\//.test(value)?value:'';
-const manualShotNode=id=>document.querySelector(`[data-manual-production="${id}"]`);
+const manualShotNode=id=>Array.from(document.querySelectorAll('[data-manual-production]')).find(node=>node.dataset.manualProduction===String(id))||null;
 const manualShotCurrent=detail=>detail?.shots?.[0]||null;
 const manualShotScene=(detail,shot)=>(detail.sceneSummaries||[]).find(scene=>scene.id===shot?.parentSceneId);
 const manualBoundary=value=>typeof value==='number'&&Number.isFinite(value)?value:null;
