@@ -94,6 +94,7 @@ async function doctor({ json, health }) {
   else console.log('Optional Windows speech, live providers and YouTube access are not checked.');
 }
 function dashboardStatus(health) {
+  if (!health || typeof health !== 'object' || Array.isArray(health)) throw Error('Invalid dashboard health response');
   const expected = health.setupRequired ? 'setup_required' : 'healthy';
   if (typeof health.setupRequired !== 'boolean' || health.status !== expected ||
     (!health.setupRequired && health.initialized !== true)) throw Error();
