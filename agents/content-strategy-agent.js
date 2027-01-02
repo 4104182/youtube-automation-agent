@@ -137,7 +137,13 @@ class ContentStrategyAgent {
         type: 'video'
       });
 
-      const videoIds = response.data.items.map(item => item.id.videoId).join(',');
+      const videoIds = (response?.data?.items || [])
+        .map(item => item?.id?.videoId)
+        .filter(Boolean)
+        .join(',');
+      if (!videoIds) {
+        return [];
+      }
       
       const videoDetails = await youtube.videos.list({
         part: 'statistics,snippet',
