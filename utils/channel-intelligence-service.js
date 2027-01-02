@@ -331,8 +331,12 @@ class ChannelIntelligenceService {
   }
 
   async fetchPublic(url, json = false) {
-    const response = await this.fetch(url, { redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: json ? 'application/json' : 'text/html' } });
+    let parsed;
+    try { parsed = new URL(url); } catch { fail('Invalid public metadata URL.', 400); }
+    if (parsed.protocol !== 'https:') fail('Public metadata requests must use HTTPS.', 400);
+    const response = await this.fetch(parsed.href, { redirect: 'error', signal: AbortSignal.timeout(12000), headers: { Accept: json ? 'application/json' : 'text/html' } });
     if (!response.ok) fail(`Public metadata unavailable (HTTP ${response.status}). Saved reference retained.`, 502);
+    if (!response.body) fail('Public metadata response was empty.', 502);
     const reader = response.body.getReader();
     const chunks = []; let size = 0;
     try {
@@ -343,7 +347,7 @@ class ChannelIntelligenceService {
         if (size > 4 * 1024 * 1024) fail('Public metadata response exceeded 4 MB', 502);
         chunks.push(Buffer.from(value));
       }
-    } finally { await reader.cancel(); }
+    } finally { await reader.cancel().catch(() => {}); }
     const body = Buffer.concat(chunks).toString('utf8');
     return json ? JSON.parse(body) : body;
   }
