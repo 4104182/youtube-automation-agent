@@ -140,3 +140,10 @@ test('AI planner cannot invent CSS selectors instead of current control IDs',()=
   assert.throws(()=>A.validateAIAction({op:'eval',code:'bad'}),/unsupported/);
   assert.equal(A.validateAIAction({op:'click',controlId:'c1'}).controlId,'c1');
 });
+
+test('parseImport rejects JSON null with domain error instead of TypeError', () => {
+  assert.throws(
+    () => C.parseImport('null', 'json'),
+    { message: 'No jobs found. Import an array, {jobs: [...]}, CSV, or prompts separated by ---.' }
+  );
+});

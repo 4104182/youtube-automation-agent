@@ -178,7 +178,7 @@
     let rows;
     if (kind === "csv") rows = parseCSV(text);
     else if (kind === "txt") rows = text.split(/^\s*---\s*$/m).map(prompt => ({prompt: prompt.trim()})).filter(x => x.prompt);
-    else { const parsed = JSON.parse(text); rows = Array.isArray(parsed) ? parsed : parsed.jobs; }
+    else { const parsed = JSON.parse(text); rows = Array.isArray(parsed) ? parsed : parsed?.jobs; }
     if (!Array.isArray(rows) || !rows.length) throw Error("No jobs found. Import an array, {jobs: [...]}, CSV, or prompts separated by ---.");
     if (rows.length > 500) throw Error("Import at most 500 scenes at a time.");
     return rows.map((v, i) => validateJob(v, i));
