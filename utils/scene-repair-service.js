@@ -181,16 +181,18 @@ function scriptScenes(script = {}) {
       prompt: `${scriptText}. Establishing visual, clear subject, coherent lighting, no captions or on-screen text.`
     });
   }
-  const mainSections = Array.isArray(script.mainContent)
+  const mainSections = (Array.isArray(script.mainContent)
     ? script.mainContent
-    : (script.mainContent?.sections || []);
+    : (Array.isArray(script.mainContent?.sections) ? script.mainContent.sections : []))
+    .filter(section => section && typeof section === 'object');
   for (const [index, section] of mainSections.entries()) {
     const scriptText = textFromSection(section);
+    const hasNumericDuration = section.duration !== null && section.duration !== undefined && section.duration !== '' && Number.isFinite(Number(section.duration));
     rawScenes.push({
       narrationWarnings:(Array.isArray(section.content)?section.content:[section.content]).filter(line=>typeof line==='string'&&templateLine(line)).map(line=>`Unfilled template instruction excluded from spoken text; review the source narration: ${line}`),
       label: section.title || `Scene ${index + 1}`,
       scriptText,
-      duration: Number.isFinite(Number(section.duration))
+      duration: hasNumericDuration
         ? Number(section.duration)
         : (typeof section.duration === 'string' && parseFloat(section.duration) > 0 ? parseFloat(section.duration) : undefined),
       visualType: section.visualType,
@@ -209,7 +211,7 @@ function scriptScenes(script = {}) {
     });
   }
   if (script.conclusion) {
-    const scriptText = [...(script.conclusion.recap || []), script.conclusion.finalThought].filter(Boolean).join(' ');
+    const scriptText = [...(Array.isArray(script.conclusion.recap) ? script.conclusion.recap : []), script.conclusion.finalThought].filter(Boolean).join(' ');
     if (scriptText) rawScenes.push({
       label: 'Conclusion',
       scriptText,
