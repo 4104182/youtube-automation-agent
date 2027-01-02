@@ -12,7 +12,8 @@
       model:text.match(/(?:model\s*[:=]\s*)([^\n;]+)/i)?.[1]?.trim()||defaults.model||""};
     config.resolution=header.match(/(?:resolution|quality)\s*[:=]\s*([^\n;]+)/i)?.[1]?.trim()||'';
     config.duration=header.match(/duration\s*[:=]\s*([^\n;]+)/i)?.[1]?.trim()||'';
-    const flowSettings=header.match(/flow settings\s*:\s*(\{[^\n]+\})/i)?.[1];if(flowSettings)config.flowSettings=JSON.parse(flowSettings);
+    const flowSettings=header.match(/flow settings\s*:\s*([^\n]+)/i)?.[1]?.trim();
+    if(flowSettings){let parsed;try{parsed=JSON.parse(flowSettings);}catch{throw Error('Flow settings must be a valid JSON object.');}if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))throw Error('Flow settings must be a valid JSON object.');config.flowSettings=parsed;}
     const mediaName=header.match(/media name\s*:\s*([^\n]+)/i)?.[1]?.trim()||'',downloadName=header.match(/(?:download name|file name)\s*:\s*([^\n]+)/i)?.[1]?.trim()||'';
     const nativeAgent=/native (?:flow )?agent|flow agent (?:on|mode)/i.test(text);
     const promptMatch=text.match(/(?:^|\n)\s*prompt\s*:\s*([\s\S]+)$/i);
