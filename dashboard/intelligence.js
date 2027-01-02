@@ -109,7 +109,8 @@ window.renderIntelligence = function renderIntelligence(data) {
 
 function renderReferences(references = ui.state?.intelligence?.references || []) {
   const filter = $('#reference-filter').value;
-  const visible = references.filter(item => filter === 'all' || item.archived === (filter === 'archived'));
+  const safeReferences = Array.isArray(references) ? references.filter(item => item && typeof item === 'object') : [];
+  const visible = safeReferences.filter(item => filter === 'all' || item.archived === (filter === 'archived'));
   $('#reference-list').innerHTML = visible.length ? visible.map(item => `
     <article class="reference-card">
       <p class="provisional-label">${intelText(intelligenceLabels[item.category])} · ${item.kind}${item.archived ? ' · archived' : ''}</p>
