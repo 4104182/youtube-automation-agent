@@ -19,7 +19,7 @@ function masterAssetUrl(master,slot='front') {
 }
 function renderMasterComparison(master,masters) {
   const root=master.lineage?.rootId||master.id;
-  const family=masters.filter(item=>item.id===root||item.lineage?.rootId===root).sort((a,b)=>a.revision-b.revision||a.created_at.localeCompare(b.created_at));
+  const family=(Array.isArray(masters)?masters:[]).filter(item=>item&&(item.id===root||item.lineage?.rootId===root)).sort((a,b)=>a.revision-b.revision||String(a.created_at||'').localeCompare(String(b.created_at||'')));
   return `<details class="master-comparison"><summary>Compare revisions (${family.length})</summary><p>Each revision is a separate proposal. Creating a revision preserves its parent image, metadata and approval record. An empty proposal has no replacement image yet.</p><div class="master-comparison-grid">${family.map(item=>`<figure><figcaption><b>${escapeHTML(item.spec.name)} · r${item.revision}</b><br>${item.id===master.id?'Current card · ':''}${escapeHTML(item.status)} · ${escapeHTML(frontDecisionLabel(item))}</figcaption>${item.assets.front?`<a href="${escapeHTML(masterAssetUrl(item))}" target="_blank" rel="noopener noreferrer"><img src="${escapeHTML(masterAssetUrl(item))}" alt="Preserved front design revision ${item.revision}"></a><p class="master-hash">SHA-256 ${escapeHTML(item.assets.front.sha256)}</p>`:'<p class="preview-placeholder">No front image imported in this revision.</p>'}${item.lineage?`<p>Reason: ${escapeHTML(item.lineage.reason)}</p>`:'<p>Original proposal</p>'}</figure>`).join('')}</div></details>`;
 }
 function renderMasterFrontReview(master) {
