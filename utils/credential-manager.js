@@ -48,7 +48,8 @@ class CredentialManager {
   async loadCredentials() {
     try {
       const data = await fs.readFile(this.credentialsPath, 'utf8');
-      this.credentials = JSON.parse(data);
+      const parsed = JSON.parse(data);
+      this.credentials = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch (error) {
       this.credentials = {};
     }
@@ -57,7 +58,8 @@ class CredentialManager {
   async loadTokens() {
     try {
       const data = await fs.readFile(this.tokensPath, 'utf8');
-      this.tokens = JSON.parse(data);
+      const parsed = JSON.parse(data);
+      this.tokens = parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
     } catch (error) {
       this.tokens = {};
     }
