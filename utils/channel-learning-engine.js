@@ -115,7 +115,9 @@ class ChannelLearningEngine {
     };
   }
 
-  extractAttributes(report, context) {
+  extractAttributes(report, context = {}) {
+    report = report && typeof report === 'object' ? report : {};
+    context = context && typeof context === 'object' ? context : {};
     const strategy = context.strategy || {};
     const script = context.script || {};
     const thumbnail = context.thumbnail || {};
