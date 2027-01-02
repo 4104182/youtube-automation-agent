@@ -198,11 +198,22 @@ class ShortsRepurposingService {
     const sourceScenes = (bundle.scenes || []).filter(scene => clip.sourceSceneIds.includes(scene.id));
     if (!sourceScenes.length) throw new Error('The selected source scenes no longer exist');
 
-    const directory = path.join(this.dataRoot, productionId);
+    const rootDir = path.resolve(this.dataRoot);
+    const directory = path.resolve(rootDir, String(productionId));
+    if (!directory.startsWith(`${rootDir}${path.sep}`)) {
+      const error = new Error('Short output directory is not allowed');
+      error.status = 403;
+      throw error;
+    }
+    const outputPath = path.resolve(directory, `${clip.id}.mp4`);
+    if (!outputPath.startsWith(`${directory}${path.sep}`)) {
+      const error = new Error('Short output path is not allowed');
+      error.status = 403;
+      throw error;
+    }
     await fs.mkdir(directory, { recursive: true });
-    const outputPath = path.join(directory, `${clip.id}.mp4`);
     const captions = this.buildCaptions(sourceScenes, clip.duration);
-    const captionsPath = captions ? path.join(directory, `${clip.id}.srt`) : null;
+    const captionsPath = captions ? path.resolve(directory, `${clip.id}.srt`) : null;
     if (captionsPath) await fs.writeFile(captionsPath, captions, 'utf8');
     await this.db.updateShortClip(clip.id, { status: 'rendering', error: null });
 
