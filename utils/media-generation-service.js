@@ -227,13 +227,20 @@ class MediaGenerationService {
   }
 
   async isValidVideo(filePath) {
+    let handle;
     try {
-      const buffer = await fs.readFile(filePath);
-      if (buffer.length < 1000 || !buffer.subarray(4, 32).toString('ascii').includes('ftyp')) return false;
+      handle = await fs.open(filePath, 'r');
+      const stats = await handle.stat();
+      if (stats.size < 1000) return false;
+      const header = Buffer.alloc(32);
+      const { bytesRead } = await handle.read(header, 0, header.length, 0);
+      if (bytesRead < 8 || !header.subarray(4, bytesRead).toString('ascii').includes('ftyp')) return false;
       await runFFmpeg(['-v', 'error', '-i', filePath, '-f', 'null', '-']);
       return true;
     } catch (_error) {
       return false;
+    } finally {
+      if (handle) await handle.close().catch(() => {});
     }
   }
 }
