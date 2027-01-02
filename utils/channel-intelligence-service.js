@@ -51,8 +51,9 @@ function safeThumbnail(value) {
   } catch { return null; }
 }
 
+const HTML_ENTITIES = { '&quot;': '"', '&#39;': "'", '&apos;': "'", '&amp;': '&', '&lt;': '<', '&gt;': '>' };
 function decode(value = '') {
-  return value.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+  return value.replace(/&(?:quot|#39|apos|amp|lt|gt);/g, entity => HTML_ENTITIES[entity]);
 }
 function meta(html, property) {
   for (const tag of html.match(/<meta\s[^>]*>/gi) || []) {
