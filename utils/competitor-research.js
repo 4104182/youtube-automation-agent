@@ -19,7 +19,10 @@ function channelIdentity(html, approved) {
   const data = extractYouTubeJSON(html, 'ytInitialData =') || extractYouTubeJSON(html, 'ytInitialData=');
   const info = data?.metadata?.channelMetadataRenderer;
   const vanity = info?.vanityChannelUrl;
-  if (!/^UC[\w-]{22}$/.test(info?.externalId || '') || !vanity || new URL(vanity).pathname.toLowerCase() !== `/@${approved.handle}`.toLowerCase()) throw new Error(`Exact handle identity could not be verified: ${approved.handle}`);
+  let parsed;
+  try { parsed = vanity ? new URL(vanity) : null; } catch { parsed = null; }
+  const validHost = parsed && ['http:', 'https:'].includes(parsed.protocol) && ['www.youtube.com', 'youtube.com', 'm.youtube.com'].includes(parsed.hostname.toLowerCase());
+  if (!/^UC[\w-]{22}$/.test(info?.externalId || '') || !validHost || parsed.pathname.toLowerCase() !== `/@${approved.handle}`.toLowerCase()) throw new Error(`Exact handle identity could not be verified: ${approved.handle}`);
   return { title: info.title, verifiedChannelId: info.externalId, verifiedHandle: approved.handle, identityVerified: true,
     description: String(info.description || '').slice(0, 6000), sourceUrl: approved.url, retrievedAt: timestamp(),
     identityMethod: 'Public channel metadata externalId and vanityChannelUrl match the exact creator-submitted handle',
