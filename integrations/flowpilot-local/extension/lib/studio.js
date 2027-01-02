@@ -46,7 +46,7 @@
     if(!Array.isArray(value.references)||value.references.length>5)throw Error("Studio scene supports at most five exact image references.");
     if(character&&value.references.length!==1)throw Error("A character front revision requires its exact preserved parent reference.");
     const references=value.references.map(reference=>{
-      if(!id(reference.id)||!hash(reference.sha256)||!imageType(reference.type)||!Number.isInteger(reference.size)||reference.size<1||reference.size>MAX_REFERENCE)throw Error("A Studio reference is invalid or larger than FlowPilot's 8 MB limit.");
+      if(!reference||typeof reference!=="object"||Array.isArray(reference)||!id(reference.id)||!hash(reference.sha256)||!imageType(reference.type)||!Number.isInteger(reference.size)||reference.size<1||reference.size>MAX_REFERENCE)throw Error("A Studio reference is invalid or larger than FlowPilot's 8 MB limit.");
       const url=new URL(reference.url,BASE),expected=`${PATH}/jobs/${encodeURIComponent(value.id)}/references/${encodeURIComponent(reference.id)}`;
       if(url.origin!==BASE||url.pathname!==expected||url.search||url.hash||url.username||url.password)throw Error("Reference transfer must stay on the paired Studio endpoint.");
       return {id:reference.id,label:String(reference.label||reference.id).slice(0,180),sha256:reference.sha256.toLowerCase(),type:reference.type,size:reference.size,url:url.href};
