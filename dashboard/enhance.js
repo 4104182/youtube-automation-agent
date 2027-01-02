@@ -876,14 +876,15 @@
   if (typeof origShowToast === 'function') {
     window.showToast = function (message, type = 'success') {
       const toast = $('#toast');
-      const iconPath = type === 'error'
+      const safeType = type === 'error' || type === 'warning' || type === 'info' ? type : 'success';
+      const iconPath = safeType === 'error'
         ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 7.5v5.5M12 16.5v.5"/></svg>'
-        : type === 'warning'
+        : safeType === 'warning'
           ? '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 2.5 20h19z"/><path d="M12 10v4M12 17v.5"/></svg>'
           : '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="m8 12.5 2.8 2.8L16.5 9"/></svg>';
-      toast.innerHTML = `<span class="toast-icon ${type}">${iconPath}</span><span class="toast-msg"></span>`;
+      toast.innerHTML = `<span class="toast-icon ${safeType}">${iconPath}</span><span class="toast-msg"></span>`;
       toast.querySelector('.toast-msg').textContent = message;
-      toast.className = `toast ${type}`;
+      toast.className = `toast ${safeType}`;
       void toast.offsetWidth;
       toast.classList.add('armed');
       clearTimeout(ui.toastTimer);
