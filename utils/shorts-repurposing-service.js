@@ -138,6 +138,7 @@ class ShortsRepurposingService {
   }
 
   async update(productionId, clipId, input = {}) {
+    input = input && typeof input === 'object' ? input : {};
     const clip = await this.requireClip(productionId, clipId);
     if (['approved', 'scheduled', 'uploading', 'published', 'reconciliation_required'].includes(clip.status)) {
       const error = new Error('This Short is locked after approval');
