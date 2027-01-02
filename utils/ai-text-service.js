@@ -89,7 +89,7 @@ class AITextService {
       return;
     }
 
-    if (provider && PROVIDERS[provider] && apiKey) {
+    if (typeof provider === 'string' && Object.hasOwn(PROVIDERS, provider) && apiKey) {
       return this._initOpenAICompatible(PROVIDERS[provider], apiKey, model);
     }
 
