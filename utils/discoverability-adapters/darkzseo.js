@@ -31,8 +31,15 @@ function syllables(value) {
 function hasAuthoritySource(sources) {
   return sources.some(source => {
     try {
-      const hostname = new URL(String(source?.url || '')).hostname.toLowerCase();
-      return AUTHORITY_DOMAINS.some(domain => hostname.endsWith(domain) || hostname.includes(domain));
+      const parsed = new URL(String(source?.url || ''));
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+      const hostname = parsed.hostname.toLowerCase().replace(/\.$/, '');
+      if (!hostname) return false;
+      return AUTHORITY_DOMAINS.some(domain => (
+        domain.startsWith('.')
+          ? hostname.length > domain.length && hostname.endsWith(domain)
+          : hostname === domain || hostname.endsWith(`.${domain}`)
+      ));
     } catch (_error) {
       return false;
     }
