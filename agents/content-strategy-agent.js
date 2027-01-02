@@ -152,14 +152,17 @@ class ContentStrategyAgent {
   }
 
   analyzeVideoPerformance(videos) {
-    if (!videos || videos.length === 0) {
+    const validVideos = Array.isArray(videos)
+      ? videos.filter(video => typeof video?.snippet?.title === 'string')
+      : [];
+    if (validVideos.length === 0) {
       return { topTopics: [], avgViews: 0, frequency: 0 };
     }
 
     const topics = Object.create(null);
     let totalViews = 0;
 
-    videos.forEach(video => {
+    validVideos.forEach(video => {
       const title = video.snippet.title.toLowerCase();
       const views = parseInt(video.statistics?.viewCount, 10) || 0;
       totalViews += views;
@@ -188,8 +191,8 @@ class ContentStrategyAgent {
 
     return {
       topTopics,
-      avgViews: totalViews / videos.length,
-      frequency: videos.length
+      avgViews: totalViews / validVideos.length,
+      frequency: validVideos.length
     };
   }
 
