@@ -99,7 +99,16 @@ function catalogFindings(videos) {
 
 class CompetitorResearch {
   constructor(db, readPublic) { this.db = db; this.readPublic = readPublic; }
-  async generation() { const raw = await this.db.getSetting('competitor_learning_generation'); return raw ? JSON.parse(raw) : null; }
+  async generation() {
+    const raw = await this.db.getSetting('competitor_learning_generation');
+    if (!raw) return null;
+    try {
+      const parsed = JSON.parse(raw);
+      return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : null;
+    } catch (_error) {
+      return null;
+    }
+  }
   async recordReview(reference, input) {
     const video = reference.metadata.catalog?.find(v => v.videoId === input.videoId);
     const generation = await this.generation();
