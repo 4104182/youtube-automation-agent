@@ -605,7 +605,7 @@ class CreatorStudioService {
     const originalName = sanitizeFileName(meta.fileName || `asset${detected.ext}`);
     const relName = `${id}${detected.ext}`;
     const fullPath = this.safePath(relName);
-    await fsp.writeFile(fullPath, buffer);
+    await fsp.writeFile(fullPath, buffer, { flag: 'wx' });
     let width = null, height = null, durationSec = null;
     if (detected.group === 'image' || detected.group === 'video' || detected.group === 'audio') {
       const probe = await this.probeMediaFile(fullPath);
@@ -1139,7 +1139,7 @@ class CreatorStudioService {
 
     const relPath = `${id}_${fileName}`;
     const fullPath = this.safePath(relPath, this.exportsDir);
-    await fsp.writeFile(fullPath, contentBuf);
+    await fsp.writeFile(fullPath, contentBuf, { flag: 'wx' });
     const stat = await fsp.stat(fullPath);
     if (stat.size <= 0) throw httpError(500, 'Export produced an empty file');
     const hash = sha256Buffer(contentBuf);
