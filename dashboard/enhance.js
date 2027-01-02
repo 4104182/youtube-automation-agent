@@ -337,16 +337,17 @@
       return;
     }
     let lastGroup = '';
+    const escapeAttr = value => String(value || '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
     notifBody.innerHTML = items.map(item => {
-      const head = item.group !== lastGroup ? `<div class="notif-group-label">${item.group}</div>` : '';
+      const head = item.group !== lastGroup ? `<div class="notif-group-label">${escapeAttr(item.group)}</div>` : '';
       lastGroup = item.group;
       const isRead = readSet.has(item.key);
       const timeText = item.ts && typeof window.timeAgo === 'function' ? window.timeAgo(item.ts) : '';
-      const safeTitle = String(item.title || '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-      const safeMsg = String(item.message || '').replace(/[<>&"]/g, c => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-      return `${head}<button type="button" class="notif-item ${item.level}${isRead ? ' read' : ''}" data-notif-key="${item.key.replace(/"/g, '&quot;')}" data-notif-view="${item.view || ''}" data-notif-content="${item.contentId || ''}">
+      const safeTitle = escapeAttr(item.title);
+      const safeMsg = escapeAttr(item.message);
+      return `${head}<button type="button" class="notif-item ${escapeAttr(item.level)}${isRead ? ' read' : ''}" data-notif-key="${escapeAttr(item.key)}" data-notif-view="${escapeAttr(item.view)}" data-notif-content="${escapeAttr(item.contentId)}">
         <span class="notif-item-dot" aria-hidden="true"></span>
-        <span class="notif-item-copy"><strong>${safeTitle}</strong><span>${safeMsg}</span>${timeText ? `<small>${timeText}</small>` : ''}</span>
+        <span class="notif-item-copy"><strong>${safeTitle}</strong><span>${safeMsg}</span>${timeText ? `<small>${escapeAttr(timeText)}</small>` : ''}</span>
       </button>`;
     }).join('');
   }
