@@ -18,7 +18,7 @@
       const f=fields.find(x=>x.name===name);if(f)$(id).value=name==='Output count'?String(f.value).replace(/^x/,''):f.value;
     }
     for(const [name,id] of [['Video resolution','resolutionSuggestions'],['Image resolution','resolutionSuggestions'],['Video duration','durationSuggestions']]){
-      const f=fields.find(x=>x.name===name);if(f)$(id).innerHTML=f.options.filter(o=>!o.disabled).map(o=>`<option value="${esc(o.value)}">`).join('');
+      const f=fields.find(x=>x.name===name);if(f)$(id).innerHTML=(Array.isArray(f.options)?f.options:[]).filter(o=>!o.disabled).map(o=>`<option value="${esc(o.value)}">`).join('');
     }
   }
   async function scan(scope=$('flowSettingsScope').value){renderSettings(await P.api('SETTINGS_SCAN',{scope}));}
