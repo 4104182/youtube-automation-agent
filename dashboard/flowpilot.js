@@ -2,6 +2,17 @@
 let flowpilotState=null;
 const FLOWPILOT_VISUAL_CHECKS=['action_readable','expression_readable','character_consistent','prop_geometry','historical_setting','composition','environment_relevant','scale_legible','no_unexpected_text','distinct_scene','anatomy_objects','no_logo_or_copied_art','framing_16_9','evidence_boundary'];
 const flowpilotActive=['queued','received','running','completed','needs_review','importing'];
+function flowpilotSafeUrl(value) {
+  const raw = String(value || '').trim();
+  if (!raw) return '#';
+  if (raw.startsWith('/') && !raw.startsWith('//')) return escapeHTML(raw);
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? escapeHTML(parsed.href) : '#';
+  } catch {
+    return '#';
+  }
+}
 function flowpilotDiagnosticTime(value) {
   const date=Number.isSafeInteger(value)&&value>0?new Date(value):null;
   return date&&Number.isFinite(date.getTime())?date.toISOString():'Not recorded';
@@ -24,7 +35,7 @@ function renderCharacterReferencePanel(master) {
   if(!state||state.error)return `<section class="character-reference-panel"><h4>Character front preparation</h4><p>${escapeHTML(state?.error||'Refresh Studio to load the exact revision plan.')}</p></section>`;
   const plan=state.plan,source=plan.source,job=state.jobs.find(item=>item.state!=='cancelled'&&item.state!=='failed')||state.jobs[0];
   return `<section class="character-reference-panel" data-character-reference="${escapeHTML(master.id)}" data-character-job="${escapeHTML(job?.id||'')}" data-character-ready="${state.readyForAuthorization}"><h4>Aru r${master.revision} front · one reference job</h4><p>Character reference generation is separate from canonical story scenes. The nine-reference production gate stays in place. Preparing a job does not submit it or authorize credits.</p>
-    ${source?`<div class="character-source"><a href="${escapeHTML(source.previewUrl||source.url)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHTML(source.previewUrl||source.url)}" alt="Actual preserved parent front used only as a revision reference"></a><div><p>Actual parent r${source.revision} · ${escapeHTML(source.approvalStatus)}. It is not the approved r${master.revision} design.</p><p class="master-hash">SHA-256 ${escapeHTML(source.sha256)} · ${source.size} bytes</p><a href="${escapeHTML(source.previewUrl||source.url)}" download>Save exact r1 reference for manual Flow attachment</a><p>The paired adapter uploads these exact hash-checked bytes through FlowPilot's existing Assets path after authorization. Manual Flow: save this file, attach it as the image reference, then use the exact prompt below.</p></div></div>`:'<p>The preserved parent reference is unavailable; generation preparation is blocked.</p>'}
+    ${source?`<div class="character-source"><a href="${flowpilotSafeUrl(source.previewUrl||source.url)}" target="_blank" rel="noopener noreferrer"><img src="${flowpilotSafeUrl(source.previewUrl||source.url)}" alt="Actual preserved parent front used only as a revision reference"></a><div><p>Actual parent r${source.revision} · ${escapeHTML(source.approvalStatus)}. It is not the approved r${master.revision} design.</p><p class="master-hash">SHA-256 ${escapeHTML(source.sha256)} · ${source.size} bytes</p><a href="${flowpilotSafeUrl(source.previewUrl||source.url)}" download>Save exact r1 reference for manual Flow attachment</a><p>The paired adapter uploads these exact hash-checked bytes through FlowPilot's existing Assets path after authorization. Manual Flow: save this file, attach it as the image reference, then use the exact prompt below.</p></div></div>`:'<p>The preserved parent reference is unavailable; generation preparation is blocked.</p>'}
     <label>Exact front revision prompt<textarea readonly rows="10" data-character-prompt>${escapeHTML(plan.prompt)}</textarea></label><button type="button" class="button secondary small" data-character-copy>Copy exact r2 front prompt</button><p class="master-hash">Prompt SHA-256 ${escapeHTML(plan.promptSha256)}</p>
     <p data-character-connection>${state.connection.connected?'Paired extension connected':'Extension heartbeat not current'} · ${state.connection.supportedTargetKinds.includes('character_reference')?'character target supported':'updated extension reload and refresh required'}</p>${state.blockers.length?`<ul>${state.blockers.map(message=>`<li>${escapeHTML(message)}</li>`).join('')}</ul>`:''}
     <label><input type="checkbox" data-character-requirements>I reviewed this exact revision prompt and preserved reference, and confirm rights to use them.</label><div class="scene-actions"><button type="button" class="button secondary" data-character-prepare ${state.readyForPreparation?'':'disabled'}>${job?.state==='prepared'?'Show existing prepared front job':'Prepare one front job · no credit use'}</button><button type="button" class="text-button" data-character-refresh>Refresh readiness</button></div>
