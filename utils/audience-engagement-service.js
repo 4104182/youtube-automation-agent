@@ -72,7 +72,9 @@ class AudienceEngagementService {
     if (!published || Number.isNaN(published.getTime())) return false;
     const ageHours = (now - published) / 3600000;
     if (ageHours > 24 * 30) return false;
-    const staleHours = (now - new Date(insight.lastSyncedAt)) / 3600000;
+    const lastSynced = new Date(insight.lastSyncedAt);
+    if (Number.isNaN(lastSynced.getTime())) return true;
+    const staleHours = (now - lastSynced) / 3600000;
     if (ageHours <= 48) return staleHours >= 4;
     if (ageHours <= 24 * 7) return staleHours >= 12;
     return staleHours >= 24;
