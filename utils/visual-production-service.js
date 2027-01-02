@@ -216,7 +216,12 @@ class VisualProductionService {
     return this.updateMasterSnapshot(master,{status:'approved',approval});
   }
   async intact(asset) {
-    try { return asset.sha256 === sha(await fs.readFile(asset.path)); } catch { return false; }
+    try {
+      const root = await fs.realpath(this.dataRoot);
+      const resolved = await fs.realpath(asset.path);
+      if (!resolved.toLowerCase().startsWith((root + path.sep).toLowerCase())) return false;
+      return asset.sha256 === sha(await fs.readFile(resolved));
+    } catch { return false; }
   }
   async bundle(id) {
     const bundle = await this.db.getProductionBundle(id);
