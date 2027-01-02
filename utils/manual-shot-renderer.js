@@ -148,9 +148,9 @@ class ManualShotRenderer {
           motion: ['slow_push_in', 'slow_pull_out'].includes(shot.motion) ? shot.motion : 'none'
         })), chunk);
       }
-      const quote = filename => filename.replace(/\\/g, '/').replace(/'/g, "'\\''");
-      await fs.writeFile(concat, chunks.map(filename => `file '${quote(filename)}'`).join('\n') + '\n');
-      await this.runFFmpeg(['-y', '-f', 'concat', '-safe', '0', '-i', concat, '-c:v', 'copy', '-an', visual]);
+      const quote = filename => path.basename(filename).replace(/'/g, "'\\''");
+      await fs.writeFile(concat, chunks.map(filename => `file '${quote(filename)}'`).join('\n') + '\n', { flag: 'wx' });
+      await this.runFFmpeg(['-y', '-f', 'concat', '-i', concat, '-c:v', 'copy', '-an', visual]);
       // The visual track already covers every real narration sample. Never use -shortest to hide an early visual cut.
       await this.runFFmpeg(['-y', '-i', visual, '-i', narration.path, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', output]);
       await this.runFFmpeg(['-v', 'error', '-xerror', '-i', output, '-map', '0:v:0', '-map', '0:a:0', '-f', 'null', '-']);
