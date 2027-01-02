@@ -25,8 +25,18 @@ class MediaGenerationService {
       provider,
       order,
       mode: process.env.VIDEO_GENERATION_MODE || stored.video_generation_mode || 'hybrid',
-      clipDuration: Math.max(3, Number(process.env.VIDEO_CLIP_DURATION || stored.video_clip_duration || 8)),
-      maxGeneratedSeconds: Math.max(0, Number(process.env.VIDEO_MAX_GENERATED_SECONDS || stored.video_max_generated_seconds || 60)),
+      clipDuration: (() => {
+        const raw = process.env.VIDEO_CLIP_DURATION ?? stored.video_clip_duration;
+        const text = typeof raw === 'string' ? raw.trim() : raw;
+        const num = text === '' || text === null || text === undefined ? NaN : Number(text);
+        return Number.isFinite(num) ? Math.max(3, num) : 8;
+      })(),
+      maxGeneratedSeconds: (() => {
+        const raw = process.env.VIDEO_MAX_GENERATED_SECONDS ?? stored.video_max_generated_seconds;
+        const text = typeof raw === 'string' ? raw.trim() : raw;
+        const num = text === '' || text === null || text === undefined ? NaN : Number(text);
+        return Number.isFinite(num) ? Math.max(0, num) : 60;
+      })(),
       generateAudio: false,
       resolution: process.env.VIDEO_RESOLUTION || stored.video_resolution || '720p',
       aspectRatio: process.env.VIDEO_ASPECT_RATIO || stored.video_aspect_ratio || '16:9'
