@@ -274,7 +274,8 @@ class ProductionReadinessService {
       .replace(/sk-[A-Za-z0-9_-]+/g, '[redacted]')
       .replace(/AIza[A-Za-z0-9_-]+/g, '[redacted]')
       .replace(/Bearer\s+[A-Za-z0-9._~-]+/gi, 'Bearer [redacted]')
-      .replace(/(access_token|refresh_token|api[_-]?key|token)=([^\s&]+)/gi, '$1=[redacted]')
+      .replace(/(access_token|refresh_token|client_secret|api[_-]?key|token)=([^\s&]+)/gi, '$1=[redacted]')
+      .replace(/(x-api-key|xi-api-key|ocp-apim-subscription-key)\s*[:=]\s*[^\s,;]+/gi, '$1: [redacted]')
       .slice(0, 500);
   }
 
