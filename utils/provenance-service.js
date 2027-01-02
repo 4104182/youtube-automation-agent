@@ -143,7 +143,8 @@ class ProvenanceService {
   validUrl(value) {
     try {
       const url = new URL(String(value || '').trim());
-      return ['http:', 'https:'].includes(url.protocol) ? url.toString() : '';
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return '';
+      return url.toString();
     } catch (_error) {
       return '';
     }
