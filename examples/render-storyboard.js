@@ -22,7 +22,7 @@ async function probeVideoStream(filePath, { ffprobePath = getFFprobePath() } = {
       '-show_entries', 'stream=codec_type,width,height',
       '-of', 'json',
       probeInput
-    ]));
+    ], { timeout: 30000, maxBuffer: 2 * 1024 * 1024, windowsHide: true }));
   } catch (error) {
     if (error && error.code === 'ENOENT') {
       throw new Error(
