@@ -19,6 +19,7 @@ function textFromSection(section = {}) {
 }
 
 function composeFlowPrompt(flow = {}, label = 'Scene', scriptText = '') {
+  flow = flow && typeof flow === 'object' ? flow : {};
   const visualType = flow.visualType === 'supporting_diagram' ? 'supporting_diagram' : 'story_scene';
   if (visualType === 'supporting_diagram') {
     return [
@@ -52,6 +53,8 @@ function composeFlowPrompt(flow = {}, label = 'Scene', scriptText = '') {
 }
 
 function buildFlowMetadata(rawScene = {}, index = 0, totalScenes = 1, script = {}) {
+  rawScene = rawScene && typeof rawScene === 'object' ? rawScene : {};
+  script = script && typeof script === 'object' ? script : {};
   const inferredDiagram = !rawScene.visualType && (
     /\b(diagram|framework|cycle|loop|matrix|chart|pattern map)\b/i.test(`${rawScene.label || ''} ${rawScene.scriptText || ''}`)
   );
