@@ -2345,7 +2345,7 @@
                   <td>${escapeHTML(e.exportKind)}</td>
                   <td>${fmtBytes(e.sizeBytes)}</td>
                   <td><span class="status ${e.status === 'completed' ? 'approved' : 'failed'}">${escapeHTML(e.status)}</span></td>
-                  <td>${e.downloadUrl ? `<a class="button ghost small" href="${escapeHTML(e.downloadUrl)}" download>Download</a>` : 'Unavailable'}</td>
+                  <td>${typeof e.downloadUrl === 'string' && /^\/api\/(?!\/)/.test(e.downloadUrl) ? `<a class="button ghost small" href="${escapeHTML(e.downloadUrl)}" download>Download</a>` : 'Unavailable'}</td>
                 </tr>`).join('') : '<tr><td colspan="5" class="muted-copy">No exports recorded yet.</td></tr>'}
             </tbody>
           </table>
