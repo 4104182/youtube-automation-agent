@@ -420,7 +420,8 @@ class FlowPilotService {
       let receipt=job.receipt;
       if(input.receipt) {
         const name=String(input.receipt.filename||'');
-        const filenamePattern=new RegExp(`^${job.contract.downloadName}(?: \\([1-9][0-9]*\\))?\\.(png|jpe?g|webp)$`,'i');
+        const escapedDownloadName=String(job.contract.downloadName||'').replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+        const filenamePattern=new RegExp(`^${escapedDownloadName}(?: \\([1-9][0-9]*\\))?\\.(png|jpe?g|webp)$`,'i');
         if(!Number.isSafeInteger(input.receipt.downloadId)||input.receipt.downloadId<0 || name!==path.basename(name) || /[\\/]/.test(name) || name.length>240 || !filenamePattern.test(name))error('An exact image download receipt for this job is required',400);
         receipt={downloadId:input.receipt.downloadId,filename:name,size:Number(input.receipt.size)>0?Number(input.receipt.size):null};
       }
