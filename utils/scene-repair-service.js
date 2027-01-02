@@ -744,7 +744,7 @@ class SceneRepairService {
     const directory = path.join(this.dataRoot, 'scene-assets', productionId);
     const outputPath = path.join(directory, `${scene.id}_r${scene.revision + 1}${file.flowpilot ? `_${crypto.randomUUID()}` : ''}${extension}`);
     await fs.mkdir(directory, { recursive: true });
-    await fs.writeFile(outputPath, file.buffer, file.flowpilot ? {flag:'wx'} : undefined);
+    await fs.writeFile(outputPath, file.buffer, { flag: 'wx' });
     try {
       if (assetType === 'video') {
         if (!await this.mediaGeneration?.isValidVideo?.(outputPath)) throw new Error('Video is not a valid, decodable MP4-compatible asset');
