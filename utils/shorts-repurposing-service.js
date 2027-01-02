@@ -41,6 +41,7 @@ class ShortsRepurposingService {
   }
 
   async propose(productionId, input = {}) {
+    input = input && typeof input === 'object' ? input : {};
     const bundle = await this.requireSource(productionId);
     const existing = await this.db.listShortClips(productionId);
     if (existing.length && input.replace !== true) return existing;
@@ -51,9 +52,9 @@ class ShortsRepurposingService {
     }
 
     const count = Math.round(clamp(input.count || 3, 1, 5));
-    const sourceScenes = bundle.scenes || [];
+    const sourceScenes = Array.isArray(bundle.scenes) ? bundle.scenes : [];
     const scenes = sourceScenes.filter(scene =>
-      scene.assetPath && scene.status === 'ready' &&
+      scene && typeof scene === 'object' && scene.assetPath && scene.status === 'ready' &&
       ['current', 'intentional_silence'].includes(scene.narrationStatus)
     );
     if (!scenes.length || scenes.length !== sourceScenes.length) {
