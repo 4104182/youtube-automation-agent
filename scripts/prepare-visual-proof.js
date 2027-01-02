@@ -5,7 +5,7 @@ async function prepareVisualProof(base='http://127.0.0.1:3457') {
     const timer=setTimeout(()=>controller.abort(),30000);
     let response;
     try {
-      response=await fetch(base+route,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal}:{signal:controller.signal});
+      response=await fetch(base+route,body?{method:'POST',redirect:'error',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),signal:controller.signal}:{redirect:'error',signal:controller.signal});
     } finally {
       clearTimeout(timer);
     }
