@@ -26,6 +26,16 @@ function escapeHTML(value) {
     .replaceAll("'", '&#039;');
 }
 
+function safeExternalUrl(value) {
+  if (typeof value !== 'string') return '';
+  try {
+    const parsed = new URL(value.trim());
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+}
+
 function apiKey() {
   return localStorage.getItem('yaa_api_key') || '';
 }
@@ -794,7 +804,7 @@ function renderEngagementDetail() {
     <article class="comment-card">
       <div class="learning-card-heading"><strong>${escapeHTML((flag.categories || []).join(', '))}</strong></div>
       <p class="comment-original">${escapeHTML(comment.text || '')}</p>
-      <a class="text-button" href="${escapeHTML(flag.permalink || '#')}" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
+      <a class="text-button" href="${escapeHTML(safeExternalUrl(flag.permalink) || '#')}" target="_blank" rel="noopener noreferrer">Open on YouTube</a>
     </article>`;
   }).join('') : empty('Nothing flagged as spam, scam, or toxic.');
 }
@@ -1282,7 +1292,7 @@ function renderShortsStudio(item) {
             <label><span>Privacy</span><select data-short-field="privacyStatus" ${locked ? 'disabled' : ''}><option value="private" ${clip.privacyStatus === 'private' ? 'selected' : ''}>Private</option><option value="unlisted" ${clip.privacyStatus === 'unlisted' ? 'selected' : ''}>Unlisted</option><option value="public" ${clip.privacyStatus === 'public' ? 'selected' : ''}>Public</option></select></label>
           </div>
           <p class="short-rationale">${escapeHTML(clip.rationale || '')}${clip.error ? `<br><span class="danger-text">${escapeHTML(clip.error)}</span>` : ''}</p>
-          ${clip.youtubeUrl ? `<a class="source-link" href="${escapeHTML(clip.youtubeUrl)}" target="_blank" rel="noopener">Open published Short ↗</a>` : ''}
+          ${safeExternalUrl(clip.youtubeUrl) ? `<a class="source-link" href="${escapeHTML(safeExternalUrl(clip.youtubeUrl))}" target="_blank" rel="noopener noreferrer">Open published Short ↗</a>` : ''}
           ${!locked ? `<div class="short-actions"><button type="button" class="text-button" data-short-save>Save draft</button><button type="button" class="button secondary small" data-short-render>${rendered ? 'Render again' : 'Render 9:16'}</button><button type="button" class="button primary small" data-short-approve ${!parentApproved || clip.status !== 'rendered' ? 'disabled' : ''} title="${!parentApproved ? 'Approve the source production first' : clip.status !== 'rendered' ? 'Render this Short first' : 'Confirm and schedule this Short'}">Approve &amp; schedule</button></div>` : ''}
         </div>
       </article>`;
