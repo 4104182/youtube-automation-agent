@@ -4,7 +4,7 @@ const inquirer = require('inquirer');
 const chalk = require('chalk');
 const fs = require('fs').promises;
 const path = require('path');
-const { exec } = require('child_process');
+const { execFile } = require('child_process');
 const { CredentialManager } = require('./utils/credential-manager');
 const {
   AITextService,
@@ -185,14 +185,21 @@ class SetupWalkthrough {
   }
 
   openBrowser(url) {
-    const commands = {
-      win32: `start "" "${url}"`,
-      darwin: `open "${url}"`,
-      linux: `xdg-open "${url}"`
+    let parsed;
+    try {
+      parsed = new URL(String(url || ''));
+    } catch (_error) {
+      return;
+    }
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return;
+    const launchers = {
+      win32: ['rundll32', ['url.dll,FileProtocolHandler', parsed.href], { windowsHide: true }],
+      darwin: ['open', [parsed.href], {}],
+      linux: ['xdg-open', [parsed.href], {}]
     };
-    const command = commands[process.platform];
-    if (command) {
-      exec(command, () => {}); // best effort — the URL is printed either way
+    const launcher = launchers[process.platform];
+    if (launcher) {
+      execFile(launcher[0], launcher[1], launcher[2], () => {}); // best effort — the URL is printed either way
     }
   }
 
