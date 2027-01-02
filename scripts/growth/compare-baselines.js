@@ -2,6 +2,7 @@
 
 const fs = require('node:fs');
 const fields = ['stars', 'forks', 'subscribers'];
+const MAX_BASELINE_BYTES = 1024 * 1024;
 
 function validCapture(value) {
   if (typeof value !== 'string' || !Number.isFinite(Date.parse(value))) return false;
@@ -12,7 +13,17 @@ function validCapture(value) {
 }
 
 function readBaseline(file) {
-  const snapshot = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+  const fd = fs.openSync(file, flags);
+  let raw;
+  try {
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile() || stat.size > MAX_BASELINE_BYTES) throw new Error('Invalid baseline.');
+    raw = fs.readFileSync(fd, 'utf8');
+  } finally {
+    fs.closeSync(fd);
+  }
+  const snapshot = JSON.parse(raw);
   const repo = snapshot?.repository;
   if (snapshot?.schemaVersion !== 1 || typeof repo?.fullName !== 'string' || !repo.fullName.trim() ||
       !validCapture(snapshot.capturedAt) ||
