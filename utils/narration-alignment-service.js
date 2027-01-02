@@ -67,7 +67,7 @@ async function pcmDuration(filename){
     const header=Buffer.alloc(65536),{bytesRead}=await handle.read(header,0,header.length,0);
     if(header.toString('ascii',0,4)!=='RIFF'||header.toString('ascii',8,12)!=='WAVE')throw Error('Decoded PCM WAV header unavailable');
     let offset=12,rate=0,block=0;
-    while(offset+8<=bytesRead){const kind=header.toString('ascii',offset,offset+4),length=header.readUInt32LE(offset+4);if(kind==='fmt '){rate=header.readUInt32LE(offset+12);block=header.readUInt16LE(offset+20);}if(kind==='data'&&rate&&block)return length/block/rate;offset+=8+length+(length%2);}
+    while(offset+8<=bytesRead){const kind=header.toString('ascii',offset,offset+4),length=header.readUInt32LE(offset+4);if(kind==='fmt '){if(length<14||offset+22>bytesRead)throw Error('Decoded PCM WAV header unavailable');rate=header.readUInt32LE(offset+12);block=header.readUInt16LE(offset+20);}if(kind==='data'&&rate&&block)return length/block/rate;offset+=8+length+(length%2);}
     throw Error('Decoded PCM sample count unavailable');
   }finally{await handle.close();}
 }
