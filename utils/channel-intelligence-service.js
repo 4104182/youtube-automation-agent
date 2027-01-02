@@ -210,12 +210,13 @@ class ChannelIntelligenceService {
   }
 
   async onboardChannel(input = {}) {
-    if (!/^UC[\w-]{22}$/.test(input.channelId || '')) fail('Provide a valid creator channel ID.');
-    if (!Array.isArray(input.videos) || input.videos.length > 20 || input.videos.some(item => !/^[\w-]{11}$/.test(item.videoId || ''))) fail('Provide at most 20 valid historical video references.');
+    const safeInput = input && typeof input === 'object' ? input : {};
+    if (!/^UC[\w-]{22}$/.test(safeInput.channelId || '')) fail('Provide a valid creator channel ID.');
+    if (!Array.isArray(safeInput.videos) || safeInput.videos.length > 20 || safeInput.videos.some(item => !item || typeof item !== 'object' || !/^[\w-]{11}$/.test(item.videoId || ''))) fail('Provide at most 20 valid historical video references.');
     const previous = await this.getChannelEvidence();
-    if (previous.channelId && previous.channelId !== input.channelId) fail('Changing the connected channel requires a separately reviewed onboarding.', 409);
-    const historicalVideos = input.videos.map(item => ({ videoId: item.videoId, historicalSubject: text(item.subject || '', 200, 'Historical subject'), provenance: 'creator_provided_historical_reference', providedAt: now() }));
-    await this.db.setSetting('channel_public_evidence', JSON.stringify({ ...previous, channelId: input.channelId, historicalVideos, status: previous.identityVerified ? previous.status : 'historical_unverified' }), 'First-party historical and public channel evidence; separate from local productions.');
+    if (previous.channelId && previous.channelId !== safeInput.channelId) fail('Changing the connected channel requires a separately reviewed onboarding.', 409);
+    const historicalVideos = safeInput.videos.map(item => ({ videoId: item.videoId, historicalSubject: text(item.subject || '', 200, 'Historical subject'), provenance: 'creator_provided_historical_reference', providedAt: now() }));
+    await this.db.setSetting('channel_public_evidence', JSON.stringify({ ...previous, channelId: safeInput.channelId, historicalVideos, status: previous.identityVerified ? previous.status : 'historical_unverified' }), 'First-party historical and public channel evidence; separate from local productions.');
     return this.refreshChannelEvidence();
   }
 
