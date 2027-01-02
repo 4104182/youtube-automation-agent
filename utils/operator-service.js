@@ -150,8 +150,9 @@ class OperatorService {
 
     const discoverability = production.discoverability;
     if (discoverability) {
-      const actionable = (discoverability.findings || []).filter(finding =>
-        ['CRITICAL', 'HIGH'].includes(finding.severity) && finding.reviewStatus !== 'dismissed'
+      const findings = Array.isArray(discoverability.findings) ? discoverability.findings : [];
+      const actionable = findings.filter(finding =>
+        finding && ['CRITICAL', 'HIGH'].includes(finding.severity) && finding.reviewStatus !== 'dismissed'
       );
       const available = discoverability.status !== 'unavailable';
       checks.push(this.check(
@@ -161,7 +162,7 @@ class OperatorService {
           ? `DarkzSEO advisory audit is unavailable${discoverability.error ? `: ${discoverability.error}` : ''}`
           : actionable.length
             ? `${actionable.length} high-priority discoverability finding${actionable.length === 1 ? '' : 's'} await remediation or dismissal`
-            : `${discoverability.findings?.length || 0} discoverability finding${discoverability.findings?.length === 1 ? '' : 's'} recorded; no unresolved high-priority findings`,
+            : `${findings.length} discoverability finding${findings.length === 1 ? '' : 's'} recorded; no unresolved high-priority findings`,
         false
       ));
     }
