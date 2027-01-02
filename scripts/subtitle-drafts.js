@@ -22,7 +22,7 @@ Example:
 
 function timestamp(seconds, separator = ',', offsetMs = 0) {
   const ms = Math.round(seconds * 1000) + offsetMs;
-  if (!Number.isSafeInteger(ms)) throw Error('Cue time exceeds the safe millisecond range.');
+  if (!Number.isSafeInteger(ms) || ms < 0) throw Error('Cue time must be a nonnegative safe millisecond value.');
   const pad = n => String(n).padStart(2, '0');
   return pad(Math.floor(ms / 3600000)) + ':' + pad(Math.floor(ms / 60000) % 60) +
     ':' + pad(Math.floor(ms / 1000) % 60) + separator + String(ms % 1000).padStart(3, '0');
@@ -42,7 +42,7 @@ function draft(text, wordsPerMinute = 150, webVtt = false, offsetMs = 0) {
     ? value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;')
     : value;
   validatePace(wordsPerMinute);
-  if (!text.trim() || text.includes('\0')) throw Error('Provide a nonempty plain text script.');
+  if (typeof text !== 'string' || !text.trim() || text.includes('\0')) throw Error('Provide a nonempty plain text script.');
   const normalized = text.replace(/\r\n?/g, '\n');
   const plan = buildShotPlan([{ id: 'draft', scriptText: normalized }], { wordsPerMinute });
   return (webVtt ? 'WEBVTT\n\n' : '') + plan.shots.map((shot, index) => [
