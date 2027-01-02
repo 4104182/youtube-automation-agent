@@ -132,7 +132,7 @@ function extractYouTubeJSON(html, marker) {
   const at = html.indexOf(marker);
   if (at < 0) return null;
   const start = html.indexOf('{', at + marker.length);
-  if (start < 0) return null;
+  if (start < 0 || !/^\s*$/.test(html.slice(at + marker.length, start))) return null;
   let depth = 0, quoted = false, escaped = false;
   for (let i = start; i < html.length; i++) {
     const character = html[i];
