@@ -62,7 +62,8 @@ function registerCreatorStudioAPI(studio, protect) {
       if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'Asset file missing on disk' });
       res.type(row.mime_type);
       res.set('Cache-Control', 'private, max-age=300');
-      return res.sendFile(fullPath, { acceptRanges: true });
+      res.set('X-Content-Type-Options', 'nosniff');
+      return res.sendFile(fullPath, { acceptRanges: true, dotfiles: 'deny' });
     } catch (error) {
       return res.status(error.status || 404).json({ error: error.status ? error.message : 'Asset unavailable' });
     }
@@ -93,7 +94,8 @@ function registerCreatorStudioAPI(studio, protect) {
       const row = await service.getExportRow(req.params.exportId);
       const fullPath = service.safePath(row.relative_path, service.exportsDir);
       if (!fs.existsSync(fullPath)) return res.status(404).json({ error: 'Export file missing on disk' });
-      return res.download(fullPath, row.file_name);
+      res.set('X-Content-Type-Options', 'nosniff');
+      return res.download(fullPath, row.file_name, { dotfiles: 'deny' });
     } catch (error) {
       return res.status(error.status || 404).json({ error: error.status ? error.message : 'Export unavailable' });
     }
