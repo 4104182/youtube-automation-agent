@@ -234,7 +234,7 @@ class DarkzSEOAdapter {
         }
         try {
           const report = JSON.parse(stdout);
-          if (report.schemaVersion !== '1.0' || report.engine?.name !== 'darkzseo' || !Array.isArray(report.findings)) {
+          if (!report || typeof report !== 'object' || report.schemaVersion !== '1.0' || report.engine?.name !== 'darkzseo' || !Array.isArray(report.findings)) {
             const error = new Error('DarkzSEO returned an unsupported report schema');
             error.code = 'DARKZSEO_SCHEMA_MISMATCH';
             return finish(reject, error);
