@@ -294,7 +294,8 @@ class GrowthExperimentService {
     );
     const activeProductionIds = new Set(experiments.filter(item => ACTIVE_STATUSES.has(item.status)).map(item => item.productionId));
     const candidates = (await Promise.all(rows.map(async row => {
-      const packaging = this.parseJSON(row.editor_data, {}).packagingExperiment;
+      const editorData = this.parseJSON(row.editor_data, {});
+      const packaging = editorData && typeof editorData === 'object' ? editorData.packagingExperiment : null;
       if (!packaging?.sourceRecommendationId || activeProductionIds.has(row.production_id)) return null;
       const recommendation = await this.db.getLearningRecommendation(packaging.sourceRecommendationId);
       if (recommendation?.status !== 'approved') return null;
