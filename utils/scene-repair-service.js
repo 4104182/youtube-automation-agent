@@ -11,10 +11,11 @@ const IMAGE_EXTENSIONS = new Set(['.png', '.jpg', '.jpeg', '.webp']);
 const templateLine=line=>/^\s*(?:(?:example|case(?:\s+study)?)\s*\d*\s*:\s*)?\[(?:specific|insert|add|detailed|example|explain|describe|key|your)\b[^\]]*\]\s*[.!]?\s*$/i.test(line);
 
 function textFromSection(section = {}) {
+  if (!section || typeof section !== 'object') return '';
   if (typeof section.content === 'string') return templateLine(section.content)?'':section.content;
   if (Array.isArray(section.content)) return section.content.filter(item => typeof item === 'string'&&!templateLine(item)).join(' ');
-  if (Array.isArray(section.items)) return section.items.map(item => `${item.title || ''}. ${item.description || ''}`).join(' ');
-  if (Array.isArray(section.steps)) return section.steps.map(item => `${item.title || ''}. ${item.description || ''}${item.tip?' '+item.tip:''}`).join(' ');
+  if (Array.isArray(section.items)) return section.items.filter(item => item && typeof item === 'object').map(item => `${item.title || ''}. ${item.description || ''}`).join(' ');
+  if (Array.isArray(section.steps)) return section.steps.filter(item => item && typeof item === 'object').map(item => `${item.title || ''}. ${item.description || ''}${item.tip?' '+item.tip:''}`).join(' ');
   return '';
 }
 
