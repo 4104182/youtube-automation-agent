@@ -40,7 +40,7 @@ function registerCreatorStudioAPI(studio, protect) {
     handle(req => {
       const safeDecode = v => { try { return decodeURIComponent(String(v || '')); } catch { return String(v || ''); } };
       let tags = [];
-      try { tags = JSON.parse(req.get('x-asset-tags') || '[]'); } catch { tags = []; }
+      try { const parsedTags = JSON.parse(req.get('x-asset-tags') || '[]'); tags = Array.isArray(parsedTags) ? parsedTags : []; } catch { tags = []; }
       return service.uploadAsset(req.body, {
         kind: req.get('x-asset-kind') || 'image',
         fileName: safeDecode(req.get('x-file-name') || 'asset'),
