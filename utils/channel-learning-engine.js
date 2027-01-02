@@ -5,6 +5,9 @@ const { editorialPillars, learningCohort } = require('./channel-editorial-contex
 
 class ChannelLearningEngine {
   async saveCreativeObservation(observation) {
+    if (!observation || typeof observation !== 'object' || Array.isArray(observation)) {
+      throw new Error('Creative observation must be an object');
+    }
     // Explicit creator input is reusable memory, never an official performance measurement.
     const result = await this.db.saveLearningRecommendation({ ...observation, category: 'creative_observation', confidence: 'low' });
     if (observation.evidence?.observer !== 'creator' || observation.evidence.creatorApproved !== true) return result;
