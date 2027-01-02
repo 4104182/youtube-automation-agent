@@ -18,9 +18,11 @@ class SceneRetentionEngine {
 
     const durationSeconds = Math.max(
       1,
-      this.number(retentionReport.durationSeconds) ||
-      this.number(context.retentionDuration) ||
-      sourceScenes.reduce((sum, scene) => sum + this.number(scene.duration), 0)
+      [
+        this.number(retentionReport.durationSeconds),
+        this.number(context.retentionDuration),
+        sourceScenes.reduce((sum, scene) => sum + Math.max(0, this.number(scene.duration)), 0)
+      ].find(value => value > 0) || 0
     );
     const timeline = this.scaleTimeline(sourceScenes, durationSeconds);
     const sceneMetrics = this.mapPointsToScenes(points, timeline, durationSeconds);
