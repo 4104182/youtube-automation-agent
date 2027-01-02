@@ -104,7 +104,7 @@
     try{
       if(!current?.canImport)throw Error("A verified completed download for the current Studio image target is required.");
       if(!["image/png","image/jpeg","image/webp"].includes(file.type)||file.size>30*1024*1024)throw Error("Use this job's PNG, JPEG or WebP up to 30 MB.");
-      if(file.name!==current.receipt.filename||current.receipt.size&&file.size!==current.receipt.size)throw Error("Select the exact filename and known size shown in this job's download receipt.");
+      if(!current.receipt||file.name!==current.receipt.filename||current.receipt.size&&file.size!==current.receipt.size)throw Error("Select the exact filename and known size shown in this job's download receipt.");
       const bytes=new Uint8Array(await file.arrayBuffer());let binary="";for(let offset=0;offset<bytes.length;offset+=32768)binary+=String.fromCharCode(...bytes.subarray(offset,offset+32768));
       await invoke("STUDIO_IMPORT",{studioJobId:current.studioJobId,filename:file.name,type:file.type,size:file.size,base64:btoa(binary)});panel.notice("Imported into Studio. Inspect the original image there and complete creator visual approval.");await refresh();
     }catch(error){panel.notice(error.message,true);}finally{event.target.value="";}
