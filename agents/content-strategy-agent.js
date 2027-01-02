@@ -561,11 +561,49 @@ Avoid fabricated claims and unsupported numbers.`;
     try {
       return JSON.parse(withoutFences);
     } catch (error) {
-      const match = withoutFences.match(/\{[\s\S]*\}/);
-      if (!match) {
-        throw error;
+      let start = -1;
+      let depth = 0;
+      let inString = false;
+      let escaped = false;
+      for (let i = 0; i < withoutFences.length; i++) {
+        const ch = withoutFences[i];
+        if (start === -1) {
+          if (ch === "{") {
+            start = i;
+            depth = 1;
+            inString = false;
+            escaped = false;
+          }
+          continue;
+        }
+        if (inString) {
+          if (escaped) {
+            escaped = false;
+          } else if (ch === "\\") {
+            escaped = true;
+          } else if (ch === "\"") {
+            inString = false;
+          }
+          continue;
+        }
+        if (ch === "\"") {
+          inString = true;
+        } else if (ch === "{") {
+          depth++;
+        } else if (ch === "}") {
+          depth--;
+          if (depth === 0) {
+            const candidate = withoutFences.slice(start, i + 1);
+            try {
+              return JSON.parse(candidate);
+            } catch (_) {
+              i = start;
+              start = -1;
+            }
+          }
+        }
       }
-      return JSON.parse(match[0]);
+      throw error;
     }
   }
 
