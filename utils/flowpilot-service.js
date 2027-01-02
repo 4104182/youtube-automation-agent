@@ -263,7 +263,8 @@ class FlowPilotService {
   async referenceFile(id,label,asset) {
     if(!asset?.path || !asset.sha256)error(`${label}: approved reference image required`);
     const resolved=await fs.realpath(asset.path),root=await fs.realpath(this.dataRoot);
-    if(!resolved.toLowerCase().startsWith((root+path.sep).toLowerCase()))error('Reference must be an existing Studio asset',400);
+    const prefix=root+path.sep,inside=process.platform==='win32'?resolved.toLowerCase().startsWith(prefix.toLowerCase()):resolved.startsWith(prefix);
+    if(!inside)error('Reference must be an existing Studio asset',400);
     const buffer=await fs.readFile(resolved);
     if(hash(buffer)!==asset.sha256 || buffer.length>8*1024*1024)error(`${label}: reference missing, modified or larger than FlowPilot’s 8 MB limit`);
     const meta=await sharp(buffer).metadata();if(!['png','jpeg','webp'].includes(meta.format)||meta.pages>1)error('Reference must decode as a still PNG/JPEG/WebP',422);
