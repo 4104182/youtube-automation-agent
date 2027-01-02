@@ -7,7 +7,7 @@ function registerManualProductionAPI(studio,protect){
   const base='/api/content/:id/manual-flow';
   const route=handler=>async(req,res)=>{try{return res.json({success:true,result:await handler(req)});}catch(error){return res.status(error.status||400).json({error:error.message,code:error.code,blockers:error.blockers});}};
   const file=req=>({buffer:req.body,fileName:req.get('x-file-name'),rightsConfirmed:req.get('x-rights-confirmed')==='true',expectedRevision:Number(req.get('x-shot-revision'))});
-  const send=handler=>async(req,res)=>{try{const filename=await handler(req);if(!filename)return res.status(404).json({error:'Exact imported media is unavailable'});return res.sendFile(await service.safePath(filename));}catch(error){return res.status(error.status||404).json({error:error.message});}};
+  const send=handler=>async(req,res)=>{try{const filename=await handler(req);if(!filename)return res.status(404).json({error:'Exact imported media is unavailable'});res.set('X-Content-Type-Options', 'nosniff');return res.sendFile(await service.safePath(filename), {dotfiles:'deny'});}catch(error){return res.status(error.status||404).json({error:error.message});}};
   studio.app.get(base,route(req=>service.status(req.params.id,req.query)));
   studio.app.get(`${base}/manifest`,route(async req=>{
     const detail=await service.status(req.params.id),shots=await service.shots(req.params.id);

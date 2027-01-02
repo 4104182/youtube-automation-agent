@@ -8,7 +8,8 @@ function registerVisualProductionAPI(studio, protect) {
   const send=handler=>async(req,res)=>{try {
     const filename=await handler(req), root=path.resolve(service.dataRoot);
     if (!filename || !path.resolve(filename).startsWith(root+path.sep)) return res.status(404).json({error:'Asset unavailable'});
-    return res.sendFile(path.resolve(filename));
+    res.set('X-Content-Type-Options', 'nosniff');
+    return res.sendFile(path.resolve(filename), { dotfiles: 'deny' });
   } catch(error) {return res.status(error.status||404).json({error:error.message});}};
   studio.app.get('/api/visual-production',route(()=>service.summary()));
   studio.app.post('/api/visual-production/masters',protect,route(req=>service.propose(req.body)));
