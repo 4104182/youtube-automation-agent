@@ -58,6 +58,8 @@ class ChannelLearningEngine {
   }
 
   normalizeMetrics(report, context = {}) {
+    report = report && typeof report === 'object' ? report : {};
+    context = context && typeof context === 'object' ? context : {};
     const analytics = report.analytics || {};
     const views = analytics.views || {};
     const watchTime = analytics.watchTime || {};
