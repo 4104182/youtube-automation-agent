@@ -195,6 +195,7 @@ function pauseShot(unit,start,end,opening) {
 /** A timing-only proposal: never remove an existing ID, image, approval or review record. */
 function reconcileShotTiming(existingShots,options={}) {
   if(!Array.isArray(existingShots)||!existingShots.length)failure('Existing shots are required for safe reconciliation.');
+  if(existingShots.some(shot=>!shot||typeof shot!=='object'||Array.isArray(shot)))failure('Every existing shot must be an object before reconciliation.');
   const speech=existingShots.filter(shot=>!shot.isPause),text=speech.map(shot=>String(shot.spokenText||'')).join('\n\n');
   const duration=options.duration;
   if(!finite(duration)||duration<=0)failure('Measure the replacement narration duration before reconciling.');
