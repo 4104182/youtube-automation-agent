@@ -67,6 +67,7 @@ class AnonymousTelemetry {
     try {
       const response = await fetch(config.endpoint, {
         method: 'POST',
+        redirect: 'error',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
         signal: controller.signal
