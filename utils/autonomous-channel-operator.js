@@ -85,7 +85,9 @@ class AutonomousChannelOperator {
         completedAt: null
       });
       if (!plan.length) {
-        ({ research, plan } = await this.researchAndPlan(strategy));
+        const planned = await this.researchAndPlan(strategy);
+        research = planned?.research || {};
+        plan = Array.isArray(planned?.plan) ? planned.plan : [];
       }
       if (!plan.length) throw new Error('Research did not produce any usable content ideas');
       await this.assertNotCancelled(runId);
