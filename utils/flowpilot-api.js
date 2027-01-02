@@ -48,7 +48,13 @@ function registerFlowPilotAPI(studio,protect) {
   studio.app.post(bridge+'/jobs/:id/references/:referenceId',sendReference);
   studio.app.put(bridge+'/jobs/:id/result',express.raw({type:['image/png','image/jpeg','image/webp'],limit:'30mb'}),route(async req=>{
     const identity={productionId:req.get('x-production-id'),sceneId:req.get('x-scene-id'),contractHash:req.get('x-contract-hash'),extensionJobId:req.get('x-extension-job-id')};
-    if(req.get('x-target-kind'))identity.target={kind:req.get('x-target-kind'),masterId:req.get('x-master-id'),masterRevision:Number(req.get('x-master-revision')),slot:req.get('x-reference-slot')};
+    const targetKind=req.get('x-target-kind');
+    if(targetKind){
+      const rawRevision=String(req.get('x-master-revision')??'').trim();
+      const masterRevision=/^[1-9]\d*$/.test(rawRevision)?Number(rawRevision):NaN;
+      if(targetKind==='character_reference'&&!Number.isSafeInteger(masterRevision))throw Object.assign(new Error('Valid positive integer x-master-revision header is required'),{status:400});
+      identity.target={kind:targetKind,masterId:req.get('x-master-id'),masterRevision:Number.isSafeInteger(masterRevision)?masterRevision:NaN,slot:req.get('x-reference-slot')};
+    }
     const result=await service.importResult(req.flowpilotPair,req.params.id,identity,
       {buffer:req.body,filename:req.get('x-file-name'),downloadId:req.get('x-download-id'),contentType:req.get('content-type')});
     if(result.targetKind!=='character_reference')await studio.refreshContentReview(result.productionId,'FlowPilot image imported; creator visual approval required');return result;
