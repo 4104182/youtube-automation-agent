@@ -119,9 +119,16 @@ if (require.main === module) {
       console.log(HELP);
     } else {
       const { file, narration, check, text, tsv, wordsPerMinute } = parseArgs(args);
-      const stat = fs.statSync(file);
-      if (!stat.isFile() || stat.size > 1048576) throw new Error('Expected a file up to 1 MiB.');
-      const bytes = fs.readFileSync(file);
+      const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+      const fd = fs.openSync(file, flags);
+      let bytes;
+      try {
+        const stat = fs.fstatSync(fd);
+        if (!stat.isFile() || stat.size > 1048576) throw new Error('Expected a file up to 1 MiB.');
+        bytes = fs.readFileSync(fd);
+      } finally {
+        fs.closeSync(fd);
+      }
       let source;
       try {
         source = new TextDecoder('utf-8', { fatal: true }).decode(bytes);

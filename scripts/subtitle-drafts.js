@@ -55,9 +55,15 @@ function draft(text, wordsPerMinute = 150, webVtt = false, offsetMs = 0) {
 async function readScript(file) {
   const limit = 128 * 1024;
   if (file !== '-') {
-    const stat = fs.statSync(file);
-    if (!stat.isFile() || stat.size > limit) throw Error('Choose a text file up to 128 KiB.');
-    return fs.readFileSync(file);
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0) | (fs.constants.O_NONBLOCK || 0);
+    const fd = fs.openSync(file, flags);
+    try {
+      const stat = fs.fstatSync(fd);
+      if (!stat.isFile() || stat.size > limit) throw Error('Choose a text file up to 128 KiB.');
+      return fs.readFileSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 
   const chunks = [];
