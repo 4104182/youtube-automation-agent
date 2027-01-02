@@ -18,10 +18,12 @@ class DiscoverabilityService {
       : Array.isArray(script.mainContent?.sections) ? script.mainContent.sections
         : Array.isArray(script.mainContent) ? script.mainContent : [];
     const sections = sourceSections.length
-      ? sourceSections.map(section => ({
-          title: section.title || section.heading || '',
-          content: section.content || section.text || section.script || ''
-        }))
+      ? sourceSections
+          .filter(section => section && typeof section === 'object' && !Array.isArray(section))
+          .map(section => ({
+            title: section.title || section.heading || '',
+            content: section.content || section.text || section.script || ''
+          }))
       : [];
     return {
       id: production.id,
@@ -32,8 +34,8 @@ class DiscoverabilityService {
       transcript: script.fullScript || '',
       sections,
       chapters: Array.isArray(seo.chapters) ? seo.chapters : [],
-      sources: (provenance.sources || [])
-        .filter(source => source.status === 'verified')
+      sources: (Array.isArray(provenance.sources) ? provenance.sources : [])
+        .filter(source => source && typeof source === 'object' && source.status === 'verified')
         .map(source => ({ url: source.url, title: source.title, publisher: source.publisher })),
       hasComparisonTable: Boolean(script.hasComparisonTable),
       unitsExplained: Boolean(script.unitsExplained)
