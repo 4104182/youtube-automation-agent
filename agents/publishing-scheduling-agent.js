@@ -626,12 +626,20 @@ class PublishingSchedulingAgent {
   }
 
   calculatePublishingFrequency(published) {
-    if (published.length < 2) return 'Insufficient data';
-    
-    const dates = published.map(p => new Date(p.publishedAt)).sort((a, b) => a - b);
-    const totalDays = (dates[dates.length - 1] - dates[0]) / (1000 * 60 * 60 * 24);
-    const frequency = published.length / totalDays;
-    
+    if (!Array.isArray(published) || published.length < 2) return 'Insufficient data';
+
+    const timestamps = published
+      .map(p => new Date(p && p.publishedAt).getTime())
+      .filter(Number.isFinite)
+      .sort((a, b) => a - b);
+    if (timestamps.length < 2) return 'Insufficient data';
+
+    const totalDays = (timestamps[timestamps.length - 1] - timestamps[0]) / (1000 * 60 * 60 * 24);
+    if (!Number.isFinite(totalDays) || totalDays <= 0) return 'Insufficient data';
+
+    const frequency = timestamps.length / totalDays;
+    if (!Number.isFinite(frequency)) return 'Insufficient data';
+
     if (frequency >= 1) return `${frequency.toFixed(1)} videos per day`;
     if (frequency >= 0.14) return `${(frequency * 7).toFixed(1)} videos per week`;
     return `${(frequency * 30).toFixed(1)} videos per month`;
