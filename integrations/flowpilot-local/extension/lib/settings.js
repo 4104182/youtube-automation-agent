@@ -83,8 +83,10 @@
       } else {
         if(el.matches('[role="slider"]:not(input)'))throw Error('This custom slider requires trusted keyboard actions through the Agent control inspector.');
         if(el.matches('input[type="range"],input[type="number"]')) {
-          const n=Number(value),lo=el.getAttribute('min'),hi=el.getAttribute('max');
-          if(!Number.isFinite(n)||(lo!==null&&n<Number(lo))||(hi!==null&&n>Number(hi)))throw Error(`${name} is outside its displayed range.`);
+          const raw=typeof value==='string'?value.trim():value;
+          const n=(typeof raw==='number'||(typeof raw==='string'&&raw!==''))?Number(raw):NaN;
+          const lo=el.getAttribute('min'),hi=el.getAttribute('max');
+          if(!Number.isFinite(n)||(lo!==null&&lo!==''&&n<Number(lo))||(hi!==null&&hi!==''&&n>Number(hi)))throw Error(`${name} is outside its displayed range.`);
         }
         await fill(el,String(value),getSettings().trustedInput);el.blur();
         await until(()=>String(readValue(el))===String(value));
