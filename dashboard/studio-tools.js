@@ -187,7 +187,7 @@
       const start = parseTs(m[1]);
       const end = parseTs(m[2]);
       const body = lines.slice(ti + 1).join('\n').trim();
-      if (start !== null && end !== null && body) {
+      if (start !== null && end !== null && end > start && body) {
         out.push({ id: `cue_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`, start, end, text: body });
       } else invalidBlock ??= index + 1;
     }
