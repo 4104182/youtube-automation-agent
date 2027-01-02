@@ -526,7 +526,7 @@ function renderChannelSnapshot(snapshot) {
 }
 
 function formatOutcomeValue(value, kind = 'number', currency = 'USD') {
-  if (value === null || value === undefined) return 'Unavailable';
+  if (typeof value !== 'number' && !(typeof value === 'string' && value.trim() !== '')) return 'Unavailable';
   const number = Number(value);
   if (!Number.isFinite(number)) return 'Unavailable';
   if (kind === 'currency') {
