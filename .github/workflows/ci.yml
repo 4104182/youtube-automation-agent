@@ -8,14 +8,20 @@ on:
     branches:
       - master
 
+permissions:
+  contents: read
+
 jobs:
   test:
     # Playwright 1.55 ships a Chromium headless shell for Ubuntu 24.04.
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Setup Node
         uses: actions/setup-node@v4
