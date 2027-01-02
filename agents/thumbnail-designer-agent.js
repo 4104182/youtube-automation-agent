@@ -258,7 +258,8 @@ class ThumbnailDesignerAgent {
       'gold': '#FFD700'
     };
     
-    return colors[color] || '#000000';
+    const key = typeof color === 'string' ? color.trim().toLowerCase() : '';
+    return Object.hasOwn(colors, key) ? colors[key] : '#000000';
   }
 
   async addTextOverlay(imagePath, concept, suffix = '') {
