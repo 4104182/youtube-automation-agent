@@ -14,8 +14,10 @@ class GenerationRecoveryService {
     this.db = db;
     this.updateJobStage = options.updateJobStage || (async () => null);
     this.logger = options.logger || { info() {}, warn() {} };
-    this.maxAttempts = Math.max(1, Number(options.maxAttempts || process.env.GENERATION_STAGE_MAX_ATTEMPTS || 2));
-    this.baseDelayMs = Math.max(0, Number(options.baseDelayMs ?? process.env.GENERATION_RETRY_BASE_MS ?? 1000));
+    const rawMaxAttempts = Number(options.maxAttempts ?? process.env.GENERATION_STAGE_MAX_ATTEMPTS);
+    this.maxAttempts = Number.isFinite(rawMaxAttempts) && rawMaxAttempts >= 1 ? Math.floor(rawMaxAttempts) : 2;
+    const rawBaseDelayMs = Number(options.baseDelayMs ?? process.env.GENERATION_RETRY_BASE_MS);
+    this.baseDelayMs = Number.isFinite(rawBaseDelayMs) && rawBaseDelayMs >= 0 ? rawBaseDelayMs : 1000;
   }
 
   async run(jobId, stage, progress, producer) {
