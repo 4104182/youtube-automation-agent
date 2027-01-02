@@ -3,6 +3,7 @@ const fs = require('fs');
 const { promisify } = require('util');
 
 const execFileAsync = promisify(execFile);
+const PROBE_TIMEOUT_MS = 15_000;
 
 let cachedPath = null;
 
@@ -35,7 +36,7 @@ function getFFmpegPath() {
 
 async function checkFFmpeg() {
   try {
-    await execFileAsync(getFFmpegPath(), ['-version']);
+    await execFileAsync(getFFmpegPath(), ['-version'], { timeout: PROBE_TIMEOUT_MS });
     return true;
   } catch (error) {
     return false;
@@ -65,7 +66,7 @@ async function getMediaDuration(filePath) {
     const { stdout } = await execFileAsync(getFFprobePath(), [
       '-v', 'error', '-show_entries', 'format=duration',
       '-of', 'default=noprint_wrappers=1:nokey=1', probeInput
-    ]);
+    ], { timeout: PROBE_TIMEOUT_MS });
     const duration = Number(String(stdout || '').trim());
     if (Number.isFinite(duration) && duration > 0) return duration;
   } catch (_error) {
@@ -73,7 +74,7 @@ async function getMediaDuration(filePath) {
   }
 
   try {
-    await runFFmpeg(['-i', filePath]);
+    await runFFmpeg(['-i', probeInput]);
   } catch (error) {
     const match = String(error.stderr || '').match(/Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/i);
     if (match) {
