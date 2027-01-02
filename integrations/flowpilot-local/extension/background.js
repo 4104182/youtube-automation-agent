@@ -444,7 +444,7 @@ async function command(msg,sender) {
       if(!await chrome.permissions.contains({origins:["http://127.0.0.1:4318/*"]}))throw Error("Enable the local AI connection in Agent settings.");
       const {flowpilotAgentToken:token}=await chrome.storage.session.get("flowpilotAgentToken");if(!token)throw Error("Paste the companion's connection token first.");
       const response=await fetch("http://127.0.0.1:4318/plan",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${token}`},
-        body:JSON.stringify({task:String(msg.task).slice(0,20000),snapshot:msg.snapshot,history:(msg.history||[]).slice(-20)}),signal:AbortSignal.timeout(45000)});
+        body:JSON.stringify({task:String(msg.task).slice(0,20000),snapshot:msg.snapshot,history:(msg.history||[]).slice(-20)}),credentials:"omit",redirect:"error",referrerPolicy:"no-referrer",cache:"no-store",signal:AbortSignal.timeout(45000)});
       let result;try{result=await response.json();}catch{throw Error("The local AI companion returned an invalid response.");}
       if(!response.ok)throw Error(result.error||"AI planning failed.");
       result.action=FlowAgent.validateAIAction(result.action);return result;
