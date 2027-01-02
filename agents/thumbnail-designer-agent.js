@@ -218,7 +218,7 @@ class ThumbnailDesignerAgent {
     const width = 1280;
     const height = 720;
     
-    const marker = suffix ? `_${suffix}` : '';
+    const marker = this.sanitizeSuffix(suffix);
     const outputPath = path.join(__dirname, '..', 'uploads', 'thumbnails', `thumbnail${marker}_${Date.now()}.png`);
     
     // Create gradient background
@@ -261,8 +261,23 @@ class ThumbnailDesignerAgent {
     return colors[color] || '#000000';
   }
 
+  escapeXml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, ch => ({
+      '&': '&amp;',
+      '<': '&lt;',
+      '>': '&gt;',
+      '"': '&quot;',
+      "'": '&#39;'
+    }[ch]));
+  }
+
+  sanitizeSuffix(suffix) {
+    const cleaned = String(suffix || '').replace(/[^a-zA-Z0-9_-]/g, '');
+    return cleaned ? `_${cleaned}` : '';
+  }
+
   async addTextOverlay(imagePath, concept, suffix = '') {
-    const marker = suffix ? `_${suffix}` : '';
+    const marker = this.sanitizeSuffix(suffix);
     const outputPath = path.join(__dirname, '..', 'uploads', 'thumbnails', `thumbnail_final${marker}_${Date.now()}.png`);
     
     // Create text overlay SVG
@@ -277,7 +292,7 @@ class ThumbnailDesignerAgent {
             text-anchor: middle;
           }
           .secondary { 
-            fill: ${concept.colors.accent}; 
+            fill: ${this.hexToRgb(concept.colors.accent)};
             font-size: 60px; 
             font-weight: bold; 
             font-family: Arial, sans-serif;
@@ -290,12 +305,12 @@ class ThumbnailDesignerAgent {
         </style>
         
         <!-- Shadow -->
-        <text x="642" y="302" class="primary shadow">${concept.primaryText}</text>
-        <text x="642" y="402" class="secondary shadow">${concept.secondaryText}</text>
+        <text x="642" y="302" class="primary shadow">${this.escapeXml(concept.primaryText)}</text>
+        <text x="642" y="402" class="secondary shadow">${this.escapeXml(concept.secondaryText)}</text>
         
         <!-- Main text -->
-        <text x="640" y="300" class="primary">${concept.primaryText}</text>
-        <text x="640" y="400" class="secondary">${concept.secondaryText}</text>
+        <text x="640" y="300" class="primary">${this.escapeXml(concept.primaryText)}</text>
+        <text x="640" y="400" class="secondary">${this.escapeXml(concept.secondaryText)}</text>
       </svg>
     `;
     
@@ -313,7 +328,7 @@ class ThumbnailDesignerAgent {
   }
 
   async optimizeForYouTube(imagePath, suffix = '') {
-    const marker = suffix ? `_${suffix}` : '';
+    const marker = this.sanitizeSuffix(suffix);
     const outputPath = path.join(__dirname, '..', 'uploads', 'thumbnails', `thumbnail_optimized${marker}_${Date.now()}.jpg`);
     
     // YouTube optimization: JPEG format, proper compression
