@@ -530,9 +530,9 @@ class DailyAutomation {
       
       for (const file of files) {
         const filePath = path.join(directory, file);
-        const stats = await fs.stat(filePath);
+        const stats = await fs.lstat(filePath);
         
-        if (stats.mtime.getTime() < cutoffTime) {
+        if (stats.isFile() && stats.mtime.getTime() < cutoffTime) {
           await fs.unlink(filePath);
         }
       }
